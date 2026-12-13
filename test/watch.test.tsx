@@ -67,7 +67,7 @@ describe('live reload from disk', () => {
     writeFileSync(file, config('second'));
     expect(await within2s(() => (app.lastFrame() ?? '').includes('second'))).toBe(true);
 
-    writeFileSync(file, config('third').replace('type: text', 'type: weather'));
+    writeFileSync(file, config('third').replace('type: text', 'type: no-such-widget'));
     expect(await within2s(() => (app.lastFrame() ?? '').includes('Config not applied'))).toBe(true);
     expect(app.lastFrame()).toContain('second');
   });

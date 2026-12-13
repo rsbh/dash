@@ -1,0 +1,89 @@
+import { Box, Text } from 'ink';
+import { useMemo, useState } from 'react';
+import { useTheme } from '../theme/context.js';
+import type { RequirementStatus } from '../widgets/requirements.js';
+import type { AnyWidgetDef, DataContext, Size, WidgetCtx } from '../widgets/types.js';
+import { useResource, type ResourceState } from '../widgets/use-resource.js';
+
+type BodyProps = {
+  def: AnyWidgetDef;
+  options: unknown;
+  focused: boolean;
+  size: Size;
+  ctx: WidgetCtx;
+};
+
+const NO_DATA: ResourceState<undefined> = { status: 'ready', data: undefined, refreshing: false };
+
+/** A widget without a data source: always "ready". */
+function PlainBody({ def, ...props }: BodyProps) {
+  const { Component } = def;
+  return <Component {...props} data={NO_DATA} />;
+}
+
+/** A widget with a data source: dash loads it and hands the state to the component. */
+function DataBody({ def, dataContext, ...props }: BodyProps & { dataContext: DataContext }) {
+  // The body is keyed on the options and the terminal, so this runs once per mount.
+  const source = useMemo(
+    () => def.data!(props.options, dataContext),
+    [def, props.options, dataContext],
+  );
+  const resource = useResource((signal) => source.load(signal), {
+    ctx: props.ctx,
+    isEmpty: def.isEmpty,
+  });
+  const { Component } = def;
+  return <Component {...props} data={resource} />;
+}
+
+/** What is missing and how to fix each, in place of a widget that cannot load. */
+export function NeedsView({ missing }: { missing: readonly RequirementStatus[] }) {
+  const ui = useTheme();
+  return (
+    <Box flexDirection="column">
+      <Text color={ui.color.warning} bold={ui.monochrome} wrap="truncate">
+        Needs {missing.map((m) => m.name).join(', ')}
+      </Text>
+      {missing.map((m) => (
+        <Text
+          key={`${m.kind}:${m.name}`}
+          color={ui.color.muted}
+          dimColor={ui.monochrome}
+          wrap="wrap"
+        >
+          {m.name}: {m.fix}
+        </Text>
+      ))}
+    </Box>
+  );
+}
+
+/** Counts how often any of `values` changed (by identity) since the first render. */
+function useChangeCount(values: readonly unknown[]): number {
+  const [state, setState] = useState({ values, count: 0 });
+  if (values.length !== state.values.length || values.some((v, i) => v !== state.values[i])) {
+    const next = { values, count: state.count + 1 };
+    setState(next);
+    return next.count;
+  }
+  return state.count;
+}
+
+/**
+ * The inside of a widget's frame: the "needs" view when its requirements are
+ * not met, else the widget, with its data loaded if it has a source.
+ */
+export function WidgetBody({
+  missing,
+  dataContext,
+  ...props
+}: BodyProps & { missing: readonly RequirementStatus[]; dataContext: DataContext }) {
+  // New options (a config save) or a new data context (new terminal settings,
+  // even for the same adapter) remount the source: it loads again, and the old
+  // request is aborted. Compared by identity: options may hold values JSON
+  // cannot write, such as a bigint.
+  const generation = useChangeCount([props.def, props.options, dataContext]);
+  if (missing.length > 0) return <NeedsView missing={missing} />;
+  if (!props.def.data) return <PlainBody {...props} />;
+  return <DataBody key={generation} {...props} dataContext={dataContext} />;
+}

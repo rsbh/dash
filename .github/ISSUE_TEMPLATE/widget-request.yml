@@ -1,0 +1,34 @@
+name: Widget request
+description: Suggest a widget for dash, or offer to build one
+labels: [widget]
+body:
+  - type: textarea
+    id: shows
+    attributes:
+      label: What it shows
+      description: What would the widget show, and why would you want it on your home screen?
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Where the data comes from
+      description: A CLI you already use (like `gh`), an HTTPS API, or local files. Link to its docs if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: needs
+    attributes:
+      label: What it needs
+      description: Programs, API keys (as environment variables), or a terminal (Rex or Herdr).
+  - type: textarea
+    id: keys
+    attributes:
+      label: Keys and actions
+      description: Anything you would want to do from the widget, such as open an item in a new tab.
+  - type: checkboxes
+    id: build
+    attributes:
+      label: Building it
+      options:
+        - label: I would like to build this widget (see CONTRIBUTING.md)

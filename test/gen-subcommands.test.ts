@@ -63,14 +63,10 @@ describe('generated subcommand lists', () => {
   test('adding a command without regenerating fails the check with the fix', () => {
     const root = copyRepo('drift');
     writeFileSync(join(root, 'src/commands/doctor.ts'), fixtureCommand);
-    const check = spawnSync(
-      process.execPath,
-      [join(repo, 'scripts/gen-subcommands.ts'), '--check'],
-      {
-        env: { ...process.env, DASH_GEN_ROOT: root },
-        encoding: 'utf8',
-      },
-    );
+    const check = spawnSync(process.execPath, [join(repo, 'scripts/generate.ts'), '--check'], {
+      env: { ...process.env, DASH_GEN_ROOT: root },
+      encoding: 'utf8',
+    });
     expect(check.status).toBe(1);
     expect(check.stderr).toContain('src/commands/index.gen.ts');
     expect(check.stderr).toContain('bin/dash');
@@ -81,8 +77,8 @@ describe('generated subcommand lists', () => {
     const root = copyRepo('regen');
     writeFileSync(join(root, 'src/commands/doctor.ts'), fixtureCommand);
     const files = Object.fromEntries((await generate(root)).map((f) => [f.path, f.content]));
-    expect(files['bin/dash']).toContain("SUBCOMMANDS='doctor help themes'");
-    expect(files['src/shell-guard.ts']).toContain("['doctor', 'help', 'themes']");
+    expect(files['bin/dash']).toContain("SUBCOMMANDS='doctor help themes widgets'");
+    expect(files['src/shell-guard.ts']).toContain("['doctor', 'help', 'themes', 'widgets']");
     expect(files['src/commands/index.gen.ts']).toContain(
       "import doctorCommand from './doctor.js';",
     );

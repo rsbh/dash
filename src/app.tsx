@@ -16,7 +16,9 @@ import { ThemeProvider, useTheme } from './theme/context.js';
 import { builtinCatalog, themeNames, type ThemeCatalog } from './theme/load.js';
 import { Grid } from './grid/grid.js';
 import { computeLayout } from './grid/layout.js';
+import { createDataContext } from './widgets/context.js';
 import { widgetTypes as builtInTypes } from './widgets/registry.js';
+import { createHost } from './widgets/requirements.js';
 import { keyName } from './widgets/input.js';
 import type { AnyWidgetDef, KeyHint } from './widgets/types.js';
 
@@ -112,6 +114,10 @@ export type AppProps = {
   monochrome?: boolean;
   /** Makes the terminal adapter from the config's `terminal:` settings. Tests pass a fake. */
   terminal?: (settings: TerminalConfig) => TerminalAdapter;
+  /** Environment for widget requirements and data. Defaults to process.env. */
+  env?: Readonly<Record<string, string | undefined>>;
+  /** Operating system for widget requirements. Defaults to process.platform. */
+  platform?: string;
 };
 
 const DEFAULT_TERMINAL: TerminalConfig = { adapter: 'auto' };
@@ -122,6 +128,8 @@ export function App({
   widgetTypes = builtInTypes,
   monochrome = (process.env.NO_COLOR ?? '') !== '',
   terminal = terminalAdapter,
+  env = process.env,
+  platform = process.platform,
 }: AppProps) {
   const { exit } = useApp();
   const size = useWindowSize();
@@ -150,6 +158,9 @@ export function App({
     () => terminal(JSON.parse(terminalSettings) as TerminalConfig),
     [terminal, terminalSettings],
   );
+  // Programs are looked up once per adapter, not on every render.
+  const host = useMemo(() => createHost(env, adapter.id, platform), [env, adapter.id, platform]);
+  const dataContext = useMemo(() => createDataContext(adapter, env), [adapter, env]);
   const [status, setStatus] = useState<Status | undefined>();
 
   const banner = config !== undefined && issues.length > 0;
@@ -249,6 +260,8 @@ export function App({
             height={bodyHeight}
             focusedId={focused}
             widgetTypes={widgetTypes}
+            host={host}
+            dataContext={dataContext}
             registerRefresh={registerRefresh}
             setKeyHints={setKeyHints}
             setSelection={setSelection}

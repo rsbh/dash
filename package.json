@@ -35,8 +35,10 @@
     "pretest": "bun run generate",
     "test": "bun test",
     "format:check": "bun fmt --no-script --check",
-    "generate": "bun scripts/gen-subcommands.ts",
-    "generate:check": "bun scripts/gen-subcommands.ts --check"
+    "generate": "bun scripts/generate.ts",
+    "generate:check": "bun scripts/generate.ts --check",
+    "new-widget": "bun scripts/new-widget.ts",
+    "widget:dev": "bun --watch scripts/widget-dev.tsx"
   },
   "dependencies": {
     "chalk": "^6.0.1",

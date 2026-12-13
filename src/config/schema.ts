@@ -81,7 +81,7 @@ export type WidgetConfig = {
   title?: string;
   position: Position;
   refreshMs?: number;
-  /** Parsed by the widget type's optionsSchema. */
+  /** Parsed by the widget type's options schema. */
   options: unknown;
   theme?: TokenOverrides;
   /** Action names by key (`enter`, `space` or one character). */
@@ -165,7 +165,7 @@ export function buildConfigSchema(
             message: `unknown widget type "${widget.type}". Known types: ${known}`,
           });
         } else {
-          const parsed = def.optionsSchema.safeParse(widget.options ?? {});
+          const parsed = def.options.safeParse(widget.options ?? {});
           if (!parsed.success) {
             for (const issue of parsed.error.issues) {
               ctx.addIssue({
@@ -236,7 +236,7 @@ export function buildConfigSchema(
         title: w.title,
         position: w.position,
         refreshMs: w.refresh === undefined ? undefined : parseDuration(w.refresh),
-        options: byType.get(w.type)?.optionsSchema.safeParse(w.options ?? {}).data,
+        options: byType.get(w.type)?.options.safeParse(w.options ?? {}).data,
         theme: w.theme as TokenOverrides | undefined,
         actions: w.actions,
       })),

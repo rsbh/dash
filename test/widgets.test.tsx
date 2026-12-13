@@ -5,8 +5,6 @@ import { cleanup, render } from 'ink-testing-library';
 import { WidgetFrame } from '../src/grid/widget-frame.js';
 import { builtinThemes } from '../src/theme/builtins.js';
 import { ThemeProvider } from '../src/theme/context.js';
-import clock, { formatClock } from '../src/widgets/clock/index.js';
-import text from '../src/widgets/text/index.js';
 import type { WidgetCtx } from '../src/widgets/types.js';
 import { ResourceView, useResource } from '../src/widgets/use-resource.js';
 
@@ -114,6 +112,35 @@ describe('useResource', () => {
     expect(lastFrame()).toContain('No items.');
   });
 
+  test('an isEmpty that throws shows as an error, and a later load recovers', async () => {
+    let fail = true;
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    const { ctx, refresh } = fakeCtx();
+    function Probe() {
+      const resource = useResource(() => Promise.resolve([1]), {
+        ctx,
+        isEmpty: () => {
+          if (fail) throw new Error('cannot classify');
+          return false;
+        },
+      });
+      return (
+        <ResourceView resource={resource}>{(d) => <Text>items {d.length}</Text>}</ResourceView>
+      );
+    }
+    const { lastFrame } = render(<Probe />);
+    await tick();
+    expect(lastFrame()).toContain('cannot classify');
+    fail = false;
+    refresh();
+    await tick();
+    expect(lastFrame()).toContain('items 1');
+    process.off('unhandledRejection', onUnhandled);
+    expect(unhandled).toEqual([]);
+  });
+
   test('a failure shows the error without throwing', async () => {
     const fetcher = async () => {
       throw new Error('GitHub is down');
@@ -151,46 +178,5 @@ describe('review fixes: slow requests', () => {
     await tick(250);
     expect(lastFrame()).toContain('data:done');
     expect(started).toBeLessThanOrEqual(4);
-  });
-});
-
-describe('built-in widgets', () => {
-  const size = { w: 40, h: 5 };
-
-  test('text shows its text', () => {
-    const { lastFrame } = render(
-      <text.Component
-        options={{ text: 'hello', align: 'left' }}
-        focused={false}
-        size={size}
-        ctx={fakeCtx().ctx}
-      />,
-    );
-    expect(lastFrame()).toContain('hello');
-  });
-
-  test('clock shows the time and date', () => {
-    const { lastFrame } = render(
-      <clock.Component
-        options={{ seconds: false }}
-        focused={false}
-        size={size}
-        ctx={fakeCtx().ctx}
-      />,
-    );
-    const { time, date } = formatClock(new Date(), { seconds: false });
-    expect(lastFrame()).toContain(time);
-    expect(lastFrame()).toContain(date);
-  });
-
-  test('formatClock honours hour24, seconds and time zone', () => {
-    const noon = new Date('2026-01-02T12:34:56Z');
-    const { time, date } = formatClock(noon, { hour24: true, seconds: true, timeZone: 'UTC' });
-    expect(time).toContain('12:34:56');
-    expect(date).toContain('2026');
-  });
-
-  test('clock rejects an unknown time zone', () => {
-    expect(clock.optionsSchema.safeParse({ timeZone: 'Mars/Base' }).success).toBe(false);
   });
 });

@@ -26,11 +26,11 @@ jobs:
           node-version: 22
       - run: bun install --frozen-lockfile
 
-      # Must run before anything regenerates the lists (prebuild/pretest do).
-      - name: Generated subcommand lists are committed
+      # The widget registry, subcommand lists and widget docs. Must run before
+      # anything regenerates them (prebuild/pretest do). Missing files count too.
+      - name: Generated files are committed
         run: |
-          bun run generate
-          if ! git diff --exit-code; then
+          if ! bun run generate:check; then
             echo "::error::Generated files are out of date. Run 'bun run generate' and commit the result."
             exit 1
           fi
@@ -42,4 +42,5 @@ jobs:
         run: |
           command -v shellcheck >/dev/null || brew install shellcheck
           shellcheck bin/dash
+      # Includes the widget contract checks (test/contract) for every widget folder.
       - run: bun run test

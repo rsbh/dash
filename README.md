@@ -20,13 +20,18 @@ bun run build        # bundle to dist/ (runs on Node)
 bun run start        # run the built app with Node
 ```
 
-| Command                | What it does                       |
-| ---------------------- | ---------------------------------- |
-| `bun test`             | run the tests                      |
-| `bun run typecheck`    | type-check with `bun check`        |
-| `bun run lint`         | lint with [oxlint](https://oxc.rs) |
-| `bun run format`       | format with `bun fmt`              |
-| `bun run format:check` | check formatting without writing   |
+| Command                | What it does                                              |
+| ---------------------- | --------------------------------------------------------- |
+| `bun test`             | run the tests                                             |
+| `bun run typecheck`    | type-check with `bun check`                               |
+| `bun run lint`         | lint with [oxlint](https://oxc.rs)                        |
+| `bun run format`       | format with `bun fmt`                                     |
+| `bun run format:check` | check formatting without writing                          |
+| `bun run generate`     | regenerate the widget registry, subcommand lists and docs |
+| `bun run new-widget`   | create a widget folder from the template                  |
+| `bun run widget:dev`   | preview one widget with fixture data                      |
+
+Adding a widget is one folder in `src/widgets/`: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Using dash
 
@@ -45,6 +50,9 @@ Colors come from a theme: `theme: dark` in the config, `T` to cycle themes while
 dash runs, and `dash themes` to list them. See [docs/themes.md](docs/themes.md) for
 custom themes.
 
+`dash widgets` lists the widgets and whether this machine has what each one needs;
+[docs/widgets](docs/widgets/README.md) has a page per widget.
+
 ### dash and the system `dash` shell
 
 Many systems already have a shell called `dash` (`/bin/dash`), and scripts call it by name. To keep
@@ -57,6 +65,12 @@ them working, the `dash` command checks how it was called:
   `--help`.
 
 To start the interactive shell itself, run `/bin/dash` or `dash -i`.
+
+## Contributing
+
+Widgets are the easiest place to start: `bun run new-widget <type>` gives you a working one to
+edit, and CI checks the rest. See [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
