@@ -1,5 +1,5 @@
 import { Box } from 'ink';
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useMemo } from 'react';
 import type { DashConfig, WidgetConfig } from '../config/schema.js';
 import { ThemeOverride } from '../theme/context.js';
 import { WidgetInputContext } from '../widgets/input.js';
@@ -24,6 +24,9 @@ export type GridProps = {
   registerRefresh: (id: string, reload: () => void) => () => void;
   setKeyHints: (id: string, hints: readonly KeyHint[]) => void;
   setSelection: (id: string, item: ActionItem | undefined) => void;
+  /** The widget taking text, which gets every key; undefined when none is. */
+  textEntryId: string | undefined;
+  setTextEntry: (id: string, active: boolean) => void;
 };
 
 type CellProps = {
@@ -36,6 +39,8 @@ type CellProps = {
   registerRefresh: GridProps['registerRefresh'];
   setKeyHints: GridProps['setKeyHints'];
   setSelection: GridProps['setSelection'];
+  capturesText: boolean;
+  setTextEntry: GridProps['setTextEntry'];
 };
 
 /** One widget. Memoized, so a refresh in one widget does not redraw the others. */
@@ -49,6 +54,8 @@ const Cell = memo(function Cell({
   registerRefresh,
   setKeyHints,
   setSelection,
+  capturesText,
+  setTextEntry,
 }: CellProps) {
   const missing = useMemo(() => missingRequirements(def, host), [def, host]);
   // A crashed widget gets another try with a new type or options (a config
@@ -64,16 +71,20 @@ const Cell = memo(function Cell({
       registerRefresh: (reload) => registerRefresh(widget.id, reload),
       setKeyHints: (hints) => setKeyHints(widget.id, hints),
       setSelection: (item) => setSelection(widget.id, item),
+      setTextEntry: (active) => setTextEntry(widget.id, active),
     }),
-    [widget.id, widget.refreshMs, registerRefresh, setKeyHints, setSelection],
+    [widget.id, widget.refreshMs, registerRefresh, setKeyHints, setSelection, setTextEntry],
   );
+  // A widget that goes away (config reload) stops taking text.
+  useEffect(() => () => setTextEntry(widget.id, false), [widget.id, setTextEntry]);
   const input = useMemo(
     () => ({
       focused,
       capturesArrows: def.capturesArrows ?? false,
       actionKeys: new Set(Object.keys(widget.actions ?? {})),
+      capturesText: focused && capturesText,
     }),
-    [focused, def.capturesArrows, widget.actions],
+    [focused, def.capturesArrows, widget.actions, capturesText],
   );
   return (
     <ThemeOverride overrides={widget.theme}>
@@ -115,6 +126,8 @@ export function Grid({
   registerRefresh,
   setKeyHints,
   setSelection,
+  textEntryId,
+  setTextEntry,
 }: GridProps) {
   const layout = useMemo(
     () => computeLayout(config.grid, config.widgets, { width, height }),
@@ -138,6 +151,8 @@ export function Grid({
             registerRefresh={registerRefresh}
             setKeyHints={setKeyHints}
             setSelection={setSelection}
+            capturesText={widget.id === textEntryId}
+            setTextEntry={setTextEntry}
           />
         );
       })}

@@ -191,6 +191,12 @@ export function App({
     else selections.current.delete(id);
   }, []);
 
+  // The widget taking text gets every key; see WidgetCtx.setTextEntry.
+  const [textEntryId, setTextEntryId] = useState<string | undefined>();
+  const setTextEntry = useCallback((id: string, active: boolean) => {
+    setTextEntryId((current) => (active ? id : current === id ? undefined : current));
+  }, []);
+
   const focusedWidget = config?.widgets.find((w) => w.id === focused);
   const bindings = Object.entries(focusedWidget?.actions ?? {});
   const runBound = (actionName: string) => {
@@ -206,6 +212,7 @@ export function App({
   };
 
   useInput((input, key) => {
+    if (textEntryId !== undefined && textEntryId === focused) return;
     if (input === 'q' || key.escape) return exit();
     if (input === 'R') return reload();
     if (input === 'T') return cycleTheme();
@@ -265,6 +272,8 @@ export function App({
             registerRefresh={registerRefresh}
             setKeyHints={setKeyHints}
             setSelection={setSelection}
+            textEntryId={textEntryId}
+            setTextEntry={setTextEntry}
           />
         ) : (
           <ConfigErrors issues={issues} />

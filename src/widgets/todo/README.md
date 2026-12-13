@@ -1,0 +1,76 @@
+# Todo
+
+A to-do list on your home screen. Each item is to do, doing or done, and the list
+lives in a JSON file on your machine: no account, no service.
+
+## Keys
+
+While the widget has focus:
+
+| Key         | What it does                                       |
+| ----------- | -------------------------------------------------- |
+| `j` `k` ↑ ↓ | move between items                                 |
+| `space`     | next status: to do → doing → done → to do          |
+| `a`         | add an item: type it, Enter to save, Esc to cancel |
+| `e`         | edit the selected item                             |
+| `d` `d`     | delete the selected item (press d twice)           |
+
+While you type, every key goes into the text (`q` does not quit); Ctrl+U clears it.
+Actions bound on this widget get the selected item as `{{id}}`, `{{text}}` and
+`{{status}}`.
+
+## Example
+
+<!-- example:start -->
+
+```yaml
+widgets:
+  - id: todo
+    type: todo
+    position: { col: 0, row: 0, rowSpan: 2 }
+```
+
+<!-- example:end -->
+
+## Options
+
+<!-- options:start -->
+
+| Option     | Type    | Default | Description                                                                                                  |
+| ---------- | ------- | ------- | ------------------------------------------------------------------------------------------------------------ |
+| `file`     | string  |         | The JSON file the list lives in. Defaults to todo.json in the dash config folder (~/.config/dash/todo.json). |
+| `showDone` | boolean | `true`  | Show finished items, at the bottom of the list.                                                              |
+
+<!-- options:end -->
+
+## Requirements
+
+<!-- requires:start -->
+
+- Platforms: macOS, Linux
+- Nothing else: no programs, keys or terminal.
+
+<!-- requires:end -->
+
+## The file
+
+```json
+{
+  "items": [
+    {
+      "id": "a1b2c3d4",
+      "text": "Ship the widget",
+      "status": "doing",
+      "created": "2026-12-13T09:00:00.000Z"
+    }
+  ]
+}
+```
+
+- `status` is `todo`, `doing` or `done`. Finished items are shown last.
+- The file is created when you add the first item. You can edit it by hand, or
+  point two widgets (or two machines, through a synced folder) at the same file.
+- Every change reads the file again first, so edits made elsewhere are kept. dash
+  sees edits made elsewhere when it reloads the list: press `r`, or set
+  `refreshMs` (for example `5000`) on the widget.
+- If the file is not valid JSON, the widget shows why and leaves the file alone.

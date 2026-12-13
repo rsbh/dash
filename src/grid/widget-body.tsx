@@ -14,11 +14,12 @@ type BodyProps = {
 };
 
 const NO_DATA: ResourceState<undefined> = { status: 'ready', data: undefined, refreshing: false };
+const noReload = () => {};
 
 /** A widget without a data source: always "ready". */
 function PlainBody({ def, ...props }: BodyProps) {
   const { Component } = def;
-  return <Component {...props} data={NO_DATA} />;
+  return <Component {...props} data={NO_DATA} reload={noReload} />;
 }
 
 /** A widget with a data source: dash loads it and hands the state to the component. */
@@ -33,7 +34,7 @@ function DataBody({ def, dataContext, ...props }: BodyProps & { dataContext: Dat
     isEmpty: def.isEmpty,
   });
   const { Component } = def;
-  return <Component {...props} data={resource} />;
+  return <Component {...props} data={resource} reload={resource.reload} />;
 }
 
 /** What is missing and how to fix each, in place of a widget that cannot load. */

@@ -1,0 +1,185 @@
+import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { cleanup, render } from 'ink-testing-library';
+import { App } from '../../app.js';
+import { createNoneAdapter } from '../../terminal/none.js';
+import { readFixtures } from '../../devkit/fixtures.js';
+import { renderWidget } from '../../devkit/harness.js';
+import { memorySource } from '../../../test/fixtures/widgets.js';
+import { widgetTypes } from '../registry.js';
+import todo from './index.js';
+import { advance, nextStatus, readTodos, todoPath, updateTodos } from './store.js';
+
+const temp = realpathSync(mkdtempSync(join(tmpdir(), 'dash-todo-')));
+afterAll(() => rmSync(temp, { recursive: true, force: true }));
+afterEach(() => cleanup());
+const tick = (ms = 40) => new Promise((resolve) => setTimeout(resolve, ms));
+const fixtures = readFixtures(import.meta.dir);
+const fixture = (name: string) => fixtures.find((f) => f.name === name);
+let files = 0;
+const freshFile = () => join(temp, `list-${++files}`, 'todo.json');
+const items = (file: string) =>
+  (JSON.parse(readFileSync(file, 'utf8')) as { items: { text: string; status: string }[] }).items;
+
+describe('todo store', () => {
+  test('the default file is todo.json in the dash config folder', () => {
+    expect(todoPath(undefined, { HOME: '/home/me' })).toBe('/home/me/.config/dash/todo.json');
+    expect(todoPath(undefined, { HOME: '/home/me', XDG_CONFIG_HOME: '/cfg' })).toBe(
+      '/cfg/dash/todo.json',
+    );
+    expect(todoPath('~/notes/todo.json', { HOME: '/home/me' })).toBe('/home/me/notes/todo.json');
+    expect(todoPath('/srv/todo.json', {})).toBe('/srv/todo.json');
+  });
+
+  test('a missing file is an empty list, and the first change creates it', async () => {
+    const file = freshFile();
+    expect(await readTodos(file)).toEqual([]);
+    await updateTodos(file, () => [{ id: 'x', text: 'one', status: 'todo' }]);
+    expect(items(file)).toEqual([{ id: 'x', text: 'one', status: 'todo' }] as never);
+  });
+
+  test('status goes todo, doing, done and around', () => {
+    expect([nextStatus('todo'), nextStatus('doing'), nextStatus('done')]).toEqual([
+      'doing',
+      'done',
+      'todo',
+    ]);
+  });
+
+  test('a change keeps edits made elsewhere and fields other tools added', async () => {
+    const file = freshFile();
+    await updateTodos(file, () => [{ id: 'a', text: 'a', status: 'todo' }]);
+    // Someone else adds an item and a field meanwhile.
+    writeFileSync(
+      file,
+      JSON.stringify({
+        owner: 'me',
+        items: [...items(file), { id: 'b', text: 'b', status: 'todo', due: 'friday' }],
+      }),
+    );
+    await advance(file, 'a');
+    const saved = JSON.parse(readFileSync(file, 'utf8')) as {
+      owner: string;
+      items: Record<string, string>[];
+    };
+    expect(saved.owner).toBe('me');
+    expect(saved.items.map((i) => [i.id, i.status, i.due])).toEqual([
+      ['a', 'doing', undefined],
+      ['b', 'todo', 'friday'],
+    ]);
+  });
+
+  test('quick changes in a row are all kept', async () => {
+    const file = freshFile();
+    await Promise.all(
+      ['one', 'two', 'three'].map((text) =>
+        updateTodos(file, (list) => [...list, { id: text, text, status: 'todo' as const }]),
+      ),
+    );
+    expect(items(file).map((i) => i.text)).toEqual(['one', 'two', 'three']);
+  });
+
+  test('an invalid file is reported and never overwritten', async () => {
+    const file = freshFile();
+    await updateTodos(file, () => []);
+    writeFileSync(file, '{ "items": [ oops');
+    expect(readTodos(file)).rejects.toThrow('is not valid JSON');
+    expect(updateTodos(file, () => [])).rejects.toThrow('fix it or move it away');
+    await tick();
+    expect(readFileSync(file, 'utf8')).toBe('{ "items": [ oops');
+    writeFileSync(file, '{ "items": [{ "id": "a", "text": "x", "status": "later" }] }');
+    expect(readTodos(file)).rejects.toThrow('items.0.status');
+  });
+});
+
+describe('todo widget', () => {
+  test('shows each item with its status, finished ones last', () => {
+    const frame = renderWidget(todo, { fixture: fixture('default') }).lastFrame() ?? '';
+    const lines = frame.split('\n');
+    const at = (text: string) => lines.findIndex((l) => l.includes(text));
+    expect(lines[at('Review the widget contract PR')]).toContain('[~]');
+    expect(lines[at('Write the weather widget')]).toContain('[ ]');
+    expect(lines[at('Reply to the CodeRabbit comments')]).toContain('[x]');
+  });
+
+  test('an empty list says how to add an item', () => {
+    expect(renderWidget(todo, { fixture: fixture('empty') }).lastFrame()).toContain(
+      'Press a to add an item',
+    );
+  });
+
+  test('showDone: false hides finished items', () => {
+    const frame =
+      renderWidget(todo, { fixture: fixture('long'), size: { w: 40, h: 12 } }).lastFrame() ?? '';
+    expect(frame).toContain('Item three');
+    expect(frame).not.toContain('Item four');
+  });
+});
+
+const start = (file: string) => {
+  const yaml = `grid: { columns: 2, rows: 1 }
+widgets:
+  - { id: todo, type: todo, position: { col: 0, row: 0 }, options: { file: ${JSON.stringify(file)} } }
+  - { id: note, type: text, position: { col: 1, row: 0 }, options: { text: hi } }
+`;
+  const ui = render(
+    <App
+      version="0.1.0"
+      source={memorySource(yaml, widgetTypes).source}
+      widgetTypes={widgetTypes}
+      monochrome
+      terminal={() => createNoneAdapter()}
+      env={{ HOME: temp }}
+    />,
+  );
+  const type = async (...keys: string[]) => {
+    for (const key of keys) {
+      ui.stdin.write(key);
+      await tick();
+    }
+  };
+  return { ui, type, frame: () => ui.lastFrame() ?? '' };
+};
+
+describe('todo in dash', () => {
+  test('add, advance, edit and delete items; the file follows', async () => {
+    const file = freshFile();
+    const { type, frame } = start(file);
+    await tick();
+    expect(frame()).toContain('Press a to add an item');
+
+    // q and Tab while typing are text, not quit and focus.
+    await type('a', 'Buy milk', ' ', 'q', '\t', '\r');
+    expect(items(file).map((i) => [i.text, i.status])).toEqual([['Buy milk q', 'todo']]);
+    expect(frame()).toContain('[ ] Buy milk q');
+
+    await type('a', 'Call Sam', '\r');
+    await type('k', ' ');
+    expect(items(file).map((i) => i.status)).toEqual(['doing', 'todo']);
+
+    await type('e', '\u007F\u007F', '\r');
+    expect(items(file)[0]!.text).toBe('Buy milk');
+
+    await type('a', 'never mind', '\u001B');
+    expect(items(file)).toHaveLength(2);
+
+    await type('j', 'd');
+    expect(frame()).toContain('Press d again to delete');
+    expect(items(file)).toHaveLength(2);
+    await type('d');
+    expect(items(file).map((i) => i.text)).toEqual(['Buy milk']);
+  });
+
+  test('an invalid file shows the error and stays as it was', async () => {
+    const file = freshFile();
+    await updateTodos(file, () => []);
+    writeFileSync(file, 'not json');
+    const { frame, type } = start(file);
+    await tick();
+    expect(frame()).toContain('not valid JSON');
+    await type('a', 'x', '\r');
+    expect(readFileSync(file, 'utf8')).toBe('not json');
+  });
+});

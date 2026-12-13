@@ -45,8 +45,13 @@ widgets:
   - id: notes
     type: text
     title: Notes
-    position: { col: 0, row: 1, colSpan: 3 }
+    position: { col: 0, row: 1, colSpan: 2 }
     options:
       text: Tab or h/j/k/l moves between widgets. Here, Enter opens a shell tab and s splits top.
       align: center
     actions: { enter: shell, s: top }
+
+  # A to-do list kept in ~/.config/dash/todo.json: a to add, space for the next status.
+  - id: todo
+    type: todo
+    position: { col: 2, row: 1 }

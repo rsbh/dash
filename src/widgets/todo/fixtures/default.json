@@ -1,0 +1,25 @@
+{
+  "data": {
+    "file": "/home/me/.config/dash/todo.json",
+    "items": [
+      {
+        "id": "a1",
+        "text": "Review the widget contract PR",
+        "status": "doing",
+        "created": "2026-12-13T09:00:00.000Z"
+      },
+      {
+        "id": "b2",
+        "text": "Write the weather widget",
+        "status": "todo",
+        "created": "2026-12-13T09:05:00.000Z"
+      },
+      {
+        "id": "c3",
+        "text": "Reply to the CodeRabbit comments",
+        "status": "done",
+        "created": "2026-12-12T17:30:00.000Z"
+      }
+    ]
+  }
+}

@@ -21,6 +21,7 @@ function fakeCtx(refreshMs?: number) {
       return () => {};
     },
     setSelection: () => {},
+    setTextEntry: () => {},
     setKeyHints: () => {},
   };
   return { ctx, refresh: () => refreshers.forEach((r) => r()) };

@@ -1,0 +1,20 @@
+{
+  "options": { "showDone": false },
+  "data": {
+    "file": "/home/me/.config/dash/todo.json",
+    "items": [
+      {
+        "id": "1",
+        "text": "Item one, with a title long enough to be cut off at the edge of a narrow widget",
+        "status": "todo"
+      },
+      { "id": "2", "text": "Item two", "status": "doing" },
+      { "id": "3", "text": "Item three", "status": "todo" },
+      { "id": "4", "text": "Item four", "status": "done" },
+      { "id": "5", "text": "Item five", "status": "todo" },
+      { "id": "6", "text": "Item six", "status": "todo" },
+      { "id": "7", "text": "Item seven", "status": "todo" },
+      { "id": "8", "text": "Item eight", "status": "todo" }
+    ]
+  }
+}
