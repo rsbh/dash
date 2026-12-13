@@ -8,6 +8,7 @@ import { WidgetBoundary } from '../grid/widget-boundary.js';
 import { WidgetFrame } from '../grid/widget-frame.js';
 import { builtinThemes } from '../theme/builtins.js';
 import { ThemeProvider } from '../theme/context.js';
+import { WidgetInputContext } from '../widgets/input.js';
 import type { AnyWidgetDef, Size, WidgetCtx } from '../widgets/types.js';
 import type { ResourceState } from '../widgets/use-resource.js';
 import type { WidgetFixture } from './fixtures.js';
@@ -130,6 +131,8 @@ export type RenderWidgetOptions = {
 
 /** Renders a widget for a test: in its frame, with fixture options and data. */
 export function renderWidget(def: AnyWidgetDef, options: RenderWidgetOptions = {}) {
+  // Focused, as in the grid, so keys written to stdin reach useWidgetInput.
+  const input = { focused: true, capturesArrows: def.capturesArrows ?? false };
   const {
     fixture,
     state = 'data',
@@ -139,12 +142,14 @@ export function renderWidget(def: AnyWidgetDef, options: RenderWidgetOptions = {
   } = options;
   return render(
     <ThemeProvider name={theme} theme={builtinThemes.get(theme)!} monochrome={monochrome}>
-      <WidgetPreview
-        def={def}
-        options={fixtureOptions(def, fixture)}
-        data={previewData(def, state, fixture)}
-        size={size}
-      />
+      <WidgetInputContext.Provider value={input}>
+        <WidgetPreview
+          def={def}
+          options={fixtureOptions(def, fixture)}
+          data={previewData(def, state, fixture)}
+          size={size}
+        />
+      </WidgetInputContext.Provider>
     </ThemeProvider>,
   );
 }

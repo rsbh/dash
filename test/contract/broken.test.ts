@@ -7,6 +7,7 @@ import broken from './broken/weather/index.js';
 import { exampleBlock } from '../../scripts/gen-widget-docs.js';
 import clock from '../../src/widgets/clock/index.js';
 import {
+  renderSizes,
   callsFetch,
   checkWidget,
   codeOnly,
@@ -121,5 +122,14 @@ describe('contract check details', () => {
       'option auth.apiToken looks like a secret: read it from an env var listed in requires.env instead',
       "option rows.label has no description: add .describe('…')",
     ]);
+  });
+});
+
+describe('render sizes', () => {
+  test('a small size mounts the component, and one shows the fallback', () => {
+    const sizes = (minSize?: { w: number; h: number }) =>
+      renderSizes({ ...broken, minSize }).map((s) => `${s.w}x${s.h}`);
+    expect(sizes()).toEqual(['80x20', '3x4', '10x3']);
+    expect(sizes({ w: 12, h: 2 })).toEqual(['80x20', '14x5', '10x3']);
   });
 });

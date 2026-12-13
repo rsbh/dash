@@ -1,5 +1,5 @@
 import { Box, Text } from 'ink';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTheme } from '../theme/context.js';
 import type { RequirementStatus } from '../widgets/requirements.js';
 import type { AnyWidgetDef, DataContext, Size, WidgetCtx } from '../widgets/types.js';
@@ -58,6 +58,17 @@ export function NeedsView({ missing }: { missing: readonly RequirementStatus[] }
   );
 }
 
+/** Counts how often any of `values` changed (by identity) since the first render. */
+function useChangeCount(values: readonly unknown[]): number {
+  const [state, setState] = useState({ values, count: 0 });
+  if (values.length !== state.values.length || values.some((v, i) => v !== state.values[i])) {
+    const next = { values, count: state.count + 1 };
+    setState(next);
+    return next.count;
+  }
+  return state.count;
+}
+
 /**
  * The inside of a widget's frame: the "needs" view when its requirements are
  * not met, else the widget, with its data loaded if it has a source.
@@ -67,9 +78,12 @@ export function WidgetBody({
   dataContext,
   ...props
 }: BodyProps & { missing: readonly RequirementStatus[]; dataContext: DataContext }) {
+  // New options (a config save) or a new data context (new terminal settings,
+  // even for the same adapter) remount the source: it loads again, and the old
+  // request is aborted. Compared by identity: options may hold values JSON
+  // cannot write, such as a bigint.
+  const generation = useChangeCount([props.def, props.options, dataContext]);
   if (missing.length > 0) return <NeedsView missing={missing} />;
   if (!props.def.data) return <PlainBody {...props} />;
-  // Remount, and so reload, when the options or the terminal change.
-  const key = `${props.def.type}:${dataContext.adapter.id}:${JSON.stringify(props.options)}`;
-  return <DataBody key={key} {...props} dataContext={dataContext} />;
+  return <DataBody key={generation} {...props} dataContext={dataContext} />;
 }

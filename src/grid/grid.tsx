@@ -51,6 +51,12 @@ const Cell = memo(function Cell({
   setSelection,
 }: CellProps) {
   const missing = useMemo(() => missingRequirements(def, host), [def, host]);
+  // A crashed widget gets another try with a new type or options (a config
+  // save). By identity, not JSON: options may hold a bigint.
+  const resetKey = useMemo(
+    () => ({ type: def.type, options: widget.options }),
+    [def.type, widget.options],
+  );
   const ctx = useMemo<WidgetCtx>(
     () => ({
       id: widget.id,
@@ -79,7 +85,7 @@ const Cell = memo(function Cell({
           minSize={def.minSize}
         >
           {(size) => (
-            <WidgetBoundary resetKey={`${def.type}:${JSON.stringify(widget.options)}`}>
+            <WidgetBoundary resetKey={resetKey}>
               <WidgetBody
                 def={def}
                 options={widget.options}

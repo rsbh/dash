@@ -5,11 +5,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import { Text } from 'ink';
+import { useState } from 'react';
 import { cleanup, render } from 'ink-testing-library';
 import { z } from 'zod';
 import { App } from '../src/app.js';
 import { fixtureContext, FIXTURE_HELP, readFixtures } from '../src/devkit/fixtures.js';
-import { WidgetPreview } from '../src/devkit/harness.js';
+import { previewCtx, renderWidget, WidgetPreview } from '../src/devkit/harness.js';
+import { WidgetBody } from '../src/grid/widget-body.js';
+import { useWidgetInput } from '../src/widgets/input.js';
 import { formatWidgets, listWidgets, type WidgetListing } from '../src/commands/widgets.js';
 import { createDataContext } from '../src/widgets/context.js';
 import { widgetTypes } from '../src/widgets/registry.js';
@@ -291,5 +294,82 @@ describe('dash widgets', () => {
     const text = run();
     expect(text.status).toBe(0);
     expect(text.stdout).toMatch(/^clock +The time and date, in any time zone$/m);
+  });
+});
+
+describe('review: grid and harness', () => {
+  test('options JSON cannot write (a bigint) still mount the widget', async () => {
+    const big = defineWidget({
+      ...testMeta,
+      type: 'big',
+      title: 'Big',
+      options: z.strictObject({ n: z.string().transform(BigInt).describe('A number') }),
+      Component: ({ options }) => <Text>n is {String(options.n * 2n)}</Text>,
+    });
+    const memory = memorySource(
+      'grid: { columns: 1, rows: 1 }\nwidgets:\n  - { id: b, type: big, position: { col: 0, row: 0 }, options: { n: "21" } }\n',
+      [big],
+    );
+    const ui = render(
+      <App
+        version="0.1.0"
+        source={memory.source}
+        widgetTypes={[big]}
+        monochrome
+        terminal={noTerminal}
+        env={{}}
+      />,
+    );
+    await tick(60);
+    expect(ui.lastFrame()).toContain('n is 42');
+  });
+
+  test('a new data context for the same adapter loads again', async () => {
+    const shows = defineWidget({
+      ...testMeta,
+      type: 'shows',
+      title: 'Shows',
+      options: z.strictObject({}),
+      data: (_options, ctx) => ({ load: () => Promise.resolve(ctx.env.WHO ?? 'nobody') }),
+      Component: ({ data }) => (
+        <Text>who: {data.status === 'ready' ? data.data : data.status}</Text>
+      ),
+    });
+    const body = (who: string) => (
+      <WidgetBody
+        def={shows}
+        options={{}}
+        focused
+        size={{ w: 30, h: 3 }}
+        ctx={previewCtx()}
+        missing={[]}
+        dataContext={fixtureContext({ env: { WHO: who } })}
+      />
+    );
+    const ui = render(body('old'));
+    await tick();
+    expect(ui.lastFrame()).toContain('who: old');
+    ui.rerender(body('new'));
+    await tick();
+    expect(ui.lastFrame()).toContain('who: new');
+  });
+
+  test('renderWidget delivers keys to the widget', async () => {
+    const keys = defineWidget({
+      ...testMeta,
+      type: 'keys',
+      title: 'Keys',
+      options: z.strictObject({}),
+      Component: function Keys() {
+        const [last, setLast] = useState('none');
+        useWidgetInput((input) => setLast(input));
+        return <Text>last {last}</Text>;
+      },
+    });
+    const ui = renderWidget(keys);
+    await tick();
+    ui.stdin.write('x');
+    await tick();
+    expect(ui.lastFrame()).toContain('last x');
   });
 });

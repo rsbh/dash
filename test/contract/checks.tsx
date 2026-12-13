@@ -16,9 +16,10 @@ import {
   previewData,
   WidgetPreview,
 } from '../../src/devkit/harness.js';
+import { FRAME_COLUMNS, FRAME_ROWS } from '../../src/grid/widget-frame.js';
 import { builtinThemes } from '../../src/theme/builtins.js';
 import { ThemeProvider } from '../../src/theme/context.js';
-import { PLATFORMS, type AnyWidgetDef } from '../../src/widgets/types.js';
+import { PLATFORMS, type AnyWidgetDef, type Size } from '../../src/widgets/types.js';
 
 export const REQUIRED_FILES = [
   'index.ts',
@@ -271,10 +272,19 @@ export function sourceProblems(folder: string): string[] {
   return problems;
 }
 
-export const RENDER_SIZES = [
-  { w: 80, h: 20 },
-  { w: 10, h: 3 },
-] as const;
+/**
+ * The sizes a widget is rendered at, frame included: roomy; the smallest
+ * that still mounts the component (its minSize inside the frame); and one too
+ * small to mount it, which shows the "too small" fallback.
+ */
+export function renderSizes(def: AnyWidgetDef): Size[] {
+  const min = def.minSize ?? { w: 1, h: 1 };
+  return [
+    { w: 80, h: 20 },
+    { w: min.w + FRAME_COLUMNS, h: min.h + FRAME_ROWS },
+    { w: 10, h: 3 },
+  ];
+}
 
 /** A color escape: foreground or background, basic, bright, 256 or truecolor. */
 function hasColor(frame: string): boolean {
@@ -330,7 +340,7 @@ export function renderProblems(def: AnyWidgetDef, fixtures: readonly WidgetFixtu
         if (!defaults.success) continue;
         options = defaults.data;
       }
-      for (const size of RENDER_SIZES) {
+      for (const size of renderSizes(def)) {
         for (const monochrome of [false, true]) {
           const where = `${label} at ${size.w}×${size.h}${monochrome ? ' without colors' : ''}`;
           const warnings: string[] = [];
