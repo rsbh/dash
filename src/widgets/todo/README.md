@@ -68,6 +68,8 @@ widgets:
 ```
 
 - `status` is `todo`, `doing` or `done`. Finished items are shown last.
+- Each `id` must be unique: a file where two items share one is reported and
+  left alone.
 - The file is created when you add the first item, and you can edit it by hand.
 - Several dash windows on this machine can share one file: each change takes a
   lock (`todo.json.lock`) and reads the file again first, so no change is lost.
@@ -76,3 +78,5 @@ widgets:
 - dash sees changes made elsewhere when it loads the list again: press `r`, or
   set `refresh` on the widget (for example `refresh: 5s`).
 - If the file is not valid JSON, the widget shows why and leaves the file alone.
+- `file` may be a symbolic link: changes go to the file it points to, and the
+  link stays.

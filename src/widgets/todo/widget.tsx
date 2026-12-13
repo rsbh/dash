@@ -68,6 +68,8 @@ function TodoList({
   useEffect(() => ctx.setTextEntry(typing), [ctx, typing]);
   useEffect(() => () => ctx.setTextEntry(false), [ctx]);
   useEffect(() => ctx.setKeyHints(typing ? TYPING_HINTS : LIST_HINTS), [ctx, typing]);
+  // Gone (an error view took its place): actions have no item to act on.
+  useEffect(() => () => ctx.setSelection(undefined), [ctx]);
   useEffect(() => {
     ctx.setSelection(
       selected ? { id: selected.id, text: selected.text, status: selected.status } : undefined,

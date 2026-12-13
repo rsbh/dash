@@ -1,23 +1,29 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import {
+  lstatSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { hostname, tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { cleanup, render } from 'ink-testing-library';
 import { App } from '../../app.js';
 import { createNoneAdapter } from '../../terminal/none.js';
 import { readFixtures } from '../../devkit/fixtures.js';
-import { renderWidget } from '../../devkit/harness.js';
+import { previewCtx, renderWidget, WidgetPreview } from '../../devkit/harness.js';
+import { builtinThemes } from '../../theme/builtins.js';
+import { ThemeProvider } from '../../theme/context.js';
+import type { ResourceState } from '../use-resource.js';
 import { memorySource } from '../../../test/fixtures/widgets.js';
 import { widgetTypes } from '../registry.js';
 import todo from './index.js';
-import { advance, nextStatus, readTodos, todoPath, updateTodos } from './store.js';
+import { advance, nextStatus, readTodos, todoPath, updateTodos, withLock } from './store.js';
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), 'dash-todo-')));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -40,7 +46,11 @@ const fixture = (name: string) => fixtures.find((f) => f.name === name);
 let files = 0;
 const freshFile = () => join(temp, `list-${++files}`, 'todo.json');
 const items = (file: string) =>
-  (JSON.parse(readFileSync(file, 'utf8')) as { items: { text: string; status: string }[] }).items;
+  (
+    JSON.parse(readFileSync(file, 'utf8')) as {
+      items: { id: string; text: string; status: string }[];
+    }
+  ).items;
 
 describe('todo store', () => {
   test('the default file is todo.json in the dash config folder', () => {
@@ -103,11 +113,67 @@ describe('todo store', () => {
   test('a lock left by a dash that died is taken over', async () => {
     const file = freshFile();
     await updateTodos(file, () => []);
-    writeFileSync(`${file}.lock`, '99999');
+    // No process has this id (above the largest pid on macOS and Linux).
+    writeFileSync(`${file}.lock`, `${hostname()}:4194999:old`);
     const old = new Date(Date.now() - 60_000);
     utimesSync(`${file}.lock`, old, old);
     await updateTodos(file, (list) => [...list, { id: 'a', text: 'a', status: 'todo' }]);
     expect(items(file)).toHaveLength(1);
+  });
+
+  test('an old lock whose dash still runs is not taken over', async () => {
+    const file = freshFile();
+    await updateTodos(file, () => []);
+    writeFileSync(`${file}.lock`, `${hostname()}:${process.pid}:paused`);
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(`${file}.lock`, old, old);
+    const add = updateTodos(file, (list) => [...list, { id: 'a', text: 'a', status: 'todo' }]);
+    expect(add).rejects.toThrow('busy');
+    await add.catch(() => {});
+    expect(items(file)).toEqual([]);
+    expect(readFileSync(`${file}.lock`, 'utf8')).toEndWith(':paused');
+  });
+
+  test('a holder whose lock was taken over does not publish', async () => {
+    const file = freshFile();
+    await updateTodos(file, () => [{ id: 'mine', text: 'mine', status: 'todo' }]);
+    const late = withLock(file, async (stillHeld) => {
+      // Another dash takes over meanwhile, and commits its change.
+      writeFileSync(`${file}.lock`, `${hostname()}:${process.pid}:other`);
+      await stillHeld();
+      return 'published';
+    });
+    expect(late).rejects.toThrow('another dash took over');
+    await late.catch(() => {});
+    // The new holder's lock is left alone.
+    expect(readFileSync(`${file}.lock`, 'utf8')).toEndWith(':other');
+  });
+
+  test('saving through a symlink changes its target and keeps the link', async () => {
+    const target = freshFile();
+    await updateTodos(target, () => [{ id: 'a', text: 'a', status: 'todo' }]);
+    const link = join(dirname(target), 'link.json');
+    symlinkSync(target, link);
+    await updateTodos(link, (list) => [...list, { id: 'b', text: 'b', status: 'todo' }]);
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(items(target).map((i) => i.id)).toEqual(['a', 'b']);
+  });
+
+  test('a file with two items sharing an id is reported, not changed', async () => {
+    const file = freshFile();
+    const twice = `${JSON.stringify({
+      items: [
+        { id: 'a', text: 'one', status: 'todo' },
+        { id: 'a', text: 'two', status: 'todo' },
+      ],
+    })}\n`;
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, twice);
+    expect(readTodos(file)).rejects.toThrow('duplicate id "a"');
+    const remove = updateTodos(file, (list) => list.filter((i) => i.id !== 'a'));
+    await remove.catch(() => {});
+    expect(remove).rejects.toThrow('duplicate id');
+    expect(readFileSync(file, 'utf8')).toBe(twice);
   });
 
   test('an invalid file is reported and never overwritten', async () => {
@@ -131,6 +197,31 @@ describe('todo widget', () => {
     expect(lines[at('Review the widget contract PR')]).toContain('[~]');
     expect(lines[at('Write the weather widget')]).toContain('[ ]');
     expect(lines[at('Reply to the CodeRabbit comments')]).toContain('[x]');
+  });
+
+  test('the selection is cleared when an error view replaces the list', () => {
+    const selections: unknown[] = [];
+    const ctx = { ...previewCtx(), setSelection: (s: unknown) => void selections.push(s) };
+    const preview = (data: ResourceState<unknown>) => (
+      <ThemeProvider name="default" theme={builtinThemes.get('default')!}>
+        <WidgetPreview
+          def={todo}
+          options={{ showDone: true }}
+          data={data}
+          size={{ w: 40, h: 8 }}
+          ctx={ctx}
+        />
+      </ThemeProvider>
+    );
+    const ui = render(
+      preview({ status: 'ready', data: fixture('default')!.data, refreshing: false }),
+    );
+    expect(selections.at(-1)).toMatchObject({ text: 'Review the widget contract PR' });
+    ui.rerender(
+      preview({ status: 'error', error: 'todo.json is not valid JSON', refreshing: false }),
+    );
+    expect(ui.lastFrame()).toContain('not valid JSON');
+    expect(selections.at(-1)).toBeUndefined();
   });
 
   test('an empty list says how to add an item', () => {
