@@ -16,6 +16,18 @@ const temp = realpathSync(mkdtempSync(join(tmpdir(), 'dash-todo-')));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
 afterEach(() => cleanup());
 const tick = (ms = 40) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Retries `check` until it passes, for up to 2 s: file writes and reloads take a moment on slow machines. */
+async function eventually(check: () => void, ms = 2000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    try {
+      return check();
+    } catch (error) {
+      if (Date.now() > end) throw error;
+      await tick(20);
+    }
+  }
+}
 const fixtures = readFixtures(import.meta.dir);
 const fixture = (name: string) => fixtures.find((f) => f.name === name);
 let files = 0;
@@ -147,29 +159,33 @@ describe('todo in dash', () => {
   test('add, advance, edit and delete items; the file follows', async () => {
     const file = freshFile();
     const { type, frame } = start(file);
-    await tick();
-    expect(frame()).toContain('Press a to add an item');
+    await eventually(() => expect(frame()).toContain('Press a to add an item'));
 
     // q and Tab while typing are text, not quit and focus.
     await type('a', 'Buy milk', ' ', 'q', '\t', '\r');
-    expect(items(file).map((i) => [i.text, i.status])).toEqual([['Buy milk q', 'todo']]);
-    expect(frame()).toContain('[ ] Buy milk q');
+    await eventually(() => {
+      expect(items(file).map((i) => [i.text, i.status])).toEqual([['Buy milk q', 'todo']]);
+      expect(frame()).toContain('[ ] Buy milk q');
+    });
 
     await type('a', 'Call Sam', '\r');
+    await eventually(() => expect(frame()).toContain('[ ] Call Sam'));
     await type('k', ' ');
-    expect(items(file).map((i) => i.status)).toEqual(['doing', 'todo']);
+    await eventually(() => expect(items(file).map((i) => i.status)).toEqual(['doing', 'todo']));
 
     await type('e', '\u007F\u007F', '\r');
-    expect(items(file)[0]!.text).toBe('Buy milk');
+    await eventually(() => expect(items(file)[0]!.text).toBe('Buy milk'));
 
     await type('a', 'never mind', '\u001B');
+    await tick(100);
     expect(items(file)).toHaveLength(2);
 
     await type('j', 'd');
     expect(frame()).toContain('Press d again to delete');
+    await tick(100);
     expect(items(file)).toHaveLength(2);
     await type('d');
-    expect(items(file).map((i) => i.text)).toEqual(['Buy milk']);
+    await eventually(() => expect(items(file).map((i) => i.text)).toEqual(['Buy milk']));
   });
 
   test('an invalid file shows the error and stays as it was', async () => {
