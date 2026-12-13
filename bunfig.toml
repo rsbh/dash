@@ -1,0 +1,6 @@
+# Bun settings for dash. Linting uses oxlint (.oxlintrc.json).
+
+[fmt]
+printWidth = 100
+singleQuote = true
+trailingComma = "all"
