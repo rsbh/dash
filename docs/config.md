@@ -90,6 +90,9 @@ terminal:
     hc: ~/.local/bin/hc
 ```
 
+`dash --terminal <auto|rex|herdr|none>` overrides `adapter` for one run, for example
+`dash --terminal none` to see the dashboard as it looks in a plain terminal.
+
 | Field          | Default | Meaning                                                                |
 | -------------- | ------- | ---------------------------------------------------------------------- |
 | `adapter`      | `auto`  | `auto` detects the terminal; `rex`, `herdr` or `none` forces one.      |

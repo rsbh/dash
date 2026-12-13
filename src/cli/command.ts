@@ -1,3 +1,4 @@
+import { ADAPTER_SETTINGS, type AdapterSetting } from '../terminal/types.js';
 /**
  * The shape of a dash subcommand. Each file in src/commands/ default-exports
  * one `defineCommand(...)`; scripts/gen-subcommands.ts indexes them.
@@ -34,6 +35,8 @@ export type SharedOptions = {
   color: boolean;
   /** `--yes` was given (only commands with `confirms: true` accept it). */
   yes: boolean;
+  /** `--terminal`: the terminal to control, over the config and detection. */
+  terminal?: AdapterSetting;
 };
 
 export type CommandSummary = { name: string; summary: string; usage: string };
@@ -87,6 +90,11 @@ export function defineCommand<F extends FlagSpecs = Record<never, FlagSpec>>(
 export const SHARED_FLAGS = {
   config: { type: 'string', valueName: '<path>', description: 'Use this config file' },
   projects: { type: 'string', valueName: '<path>', description: 'Use this projects file' },
+  terminal: {
+    type: 'string',
+    valueName: `<${ADAPTER_SETTINGS.join('|')}>`,
+    description: 'Control this terminal instead of the detected one (overrides the config)',
+  },
   json: { type: 'boolean', description: 'Print one JSON document to stdout' },
   'no-color': { type: 'boolean', description: 'Do not use colors' },
   verbose: { type: 'boolean', description: 'Print more detail to stderr' },

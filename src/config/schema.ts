@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ACTION_KEY, actionSchema, type Action } from '../actions/schema.js';
 import type { BinaryPaths } from '../terminal/exec.js';
+import { ADAPTER_SETTINGS, type AdapterSetting } from '../terminal/types.js';
 import { builtinThemes } from '../theme/builtins.js';
 import { tokenOverridesSchema, type TokenOverrides } from '../theme/tokens.js';
 import type { AnyWidgetDef } from '../widgets/types.js';
@@ -58,14 +59,16 @@ const widgetSchema = z.strictObject({
 
 /** Which terminal to drive, and where its CLIs are when they are not on PATH. */
 const terminalSchema = z.strictObject({
-  adapter: z.enum(['auto', 'rex', 'herdr', 'none']).default('auto'),
+  adapter: z
+    .enum(ADAPTER_SETTINGS, { error: `use one of: ${ADAPTER_SETTINGS.join(', ')}` })
+    .default('auto'),
   bin: z
     .strictObject({ rex: z.string().min(1), herdrApp: z.string().min(1), hc: z.string().min(1) })
     .partial()
     .optional(),
 });
 
-export type TerminalConfig = { adapter: 'auto' | 'rex' | 'herdr' | 'none'; bin?: BinaryPaths };
+export type TerminalConfig = { adapter: AdapterSetting; bin?: BinaryPaths };
 
 const ACTION_NAME = /^[a-z0-9][a-z0-9_-]*$/i;
 

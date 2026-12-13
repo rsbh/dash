@@ -23,6 +23,15 @@ export function createAdapter(
   }
 }
 
+/**
+ * A factory for the app: `--terminal` (when given) wins over the config's
+ * `terminal.adapter`, which wins over detection.
+ */
+export function terminalFactory(override?: AdapterSetting, env: Env = process.env, exec?: Exec) {
+  return (settings: { adapter?: AdapterSetting; bin?: BinaryPaths } = {}) =>
+    terminalAdapter({ ...settings, adapter: override ?? settings.adapter }, env, exec);
+}
+
 /** The adapter for the terminal dash runs in, or the one the config forces. */
 export function terminalAdapter(
   settings: { adapter?: AdapterSetting; bin?: BinaryPaths } = {},

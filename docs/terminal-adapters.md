@@ -50,8 +50,10 @@ the adapter that made them.
    `--evil` must not become a flag.
 5. **Declare what works** in `supports`. Actions that need something
    unsupported are disabled in the footer, with the reason.
-6. **Register it** in `createAdapter` (`src/terminal/index.ts`), add its id to
-   `ADAPTER_IDS`, and allow it in `terminal.adapter` in the config schema.
+6. **Register it**: add its id to `ADAPTER_IDS` in `src/terminal/types.ts` and a
+   case to `createAdapter` (`src/terminal/index.ts`). The config's
+   `terminal.adapter`, the `--terminal` flag and the help text all read
+   `ADAPTER_IDS`, so they accept the new id with no other change.
 7. **Test it** against recorded JSON from the real CLI (see
    `test/fixtures/terminal/`), and run the manual check: a tab and a split
    running `echo ok`, and an action with `focus: false` that leaves dash

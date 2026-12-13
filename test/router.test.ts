@@ -110,6 +110,34 @@ describe('router: top level', () => {
   });
 });
 
+describe('router: --terminal', () => {
+  test('a known terminal reaches the dashboard', async () => {
+    const { outcome } = await run(['--terminal', 'herdr']);
+    expect(outcome).toMatchObject({ kind: 'tui', shared: { terminal: 'herdr' } });
+    expect(await run([])).toMatchObject({ outcome: { shared: { terminal: undefined } } });
+  });
+
+  test('commands get it too', async () => {
+    await run(['projects', '--terminal=none']);
+    expect(seen.shared).toMatchObject({ terminal: 'none' });
+  });
+
+  test('an unknown terminal lists the valid ones and suggests the closest', async () => {
+    const { code, stderr } = await run(['--terminal', 'herd']);
+    expect(code).toBe(2);
+    expect(stderr).toContain('Unknown terminal: herd. Use one of: auto, rex, herdr, none');
+    expect(stderr).toContain('Did you mean --terminal herdr?');
+  });
+
+  test('--json reports it as a usage error', async () => {
+    const { code, stderr } = await run(['projects', '--terminal', 'tmux', '--json']);
+    expect(code).toBe(2);
+    expect(JSON.parse(stderr)).toMatchObject({
+      error: { code: 'usage', message: expect.stringContaining('Unknown terminal: tmux') },
+    });
+  });
+});
+
 describe('router: commands', () => {
   test('runs the command and prints text to stdout, messages to stderr', async () => {
     const r = await run(['projects']);

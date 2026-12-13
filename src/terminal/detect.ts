@@ -1,9 +1,8 @@
-import type { AdapterId } from './types.js';
+import type { AdapterId, AdapterSetting } from './types.js';
 
 type Env = Record<string, string | undefined>;
 
-/** `auto` detects; the others force an adapter. */
-export type AdapterSetting = AdapterId | 'auto';
+export type { AdapterSetting };
 
 /**
  * Detectors in order. The innermost multiplexer wins, so Rex comes first: a

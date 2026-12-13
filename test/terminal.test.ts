@@ -13,10 +13,18 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { detectAdapter } from '../src/terminal/detect.js';
 import { createExec, resolveBinary, type BinaryKey, type Exec } from '../src/terminal/exec.js';
 import { createHerdrAdapter, herdrArgs, splitArgv } from '../src/terminal/herdr.js';
-import { createAdapter } from '../src/terminal/index.js';
+import { createAdapter, terminalFactory } from '../src/terminal/index.js';
 import { createNoneAdapter } from '../src/terminal/none.js';
 import { createRexAdapter, parseRexWindows, rexArgs } from '../src/terminal/rex.js';
-import { TerminalError, type TabRef } from '../src/terminal/types.js';
+import {
+  ADAPTER_IDS,
+  ADAPTER_SETTINGS,
+  TerminalError,
+  type TabRef,
+} from '../src/terminal/types.js';
+import { SHARED_FLAGS } from '../src/cli/command.js';
+import { buildConfigSchema } from '../src/config/schema.js';
+import { DETECTORS } from '../src/terminal/detect.js';
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), 'dash-terminal-')));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -63,6 +71,32 @@ describe('detectAdapter', () => {
     expect(detectAdapter({ REX_BLOCK: 'block:1' }, 'herdr')).toBe('herdr');
     expect(detectAdapter({ REX_BLOCK: 'block:1' }, 'none')).toBe('none');
     expect(detectAdapter({ HC_TERMINAL_ID: 't7' }, 'auto')).toBe('herdr');
+  });
+});
+
+describe('choosing the adapter', () => {
+  const env = { REX_BLOCK: 'block:1' };
+  test('--terminal wins over the config, which wins over detection', () => {
+    expect(terminalFactory(undefined, env, fakeExec().exec)().id).toBe('rex');
+    expect(terminalFactory(undefined, env, fakeExec().exec)({ adapter: 'herdr' }).id).toBe('herdr');
+    expect(terminalFactory('none', env, fakeExec().exec)({ adapter: 'herdr' }).id).toBe('none');
+    expect(terminalFactory('auto', env, fakeExec().exec)({ adapter: 'herdr' }).id).toBe('rex');
+  });
+
+  test('one list of adapters feeds detection, the config, the flag and createAdapter', () => {
+    expect(ADAPTER_SETTINGS).toEqual(['auto', ...ADAPTER_IDS]);
+    for (const detector of DETECTORS) expect(ADAPTER_IDS).toContain(detector.id);
+    for (const id of ADAPTER_IDS) {
+      expect(createAdapter(id, { exec: fakeExec().exec, env: {} }).id).toBe(id);
+    }
+    expect(SHARED_FLAGS.terminal.valueName).toBe(`<${ADAPTER_SETTINGS.join('|')}>`);
+    const schema = buildConfigSchema([]);
+    const grid = { columns: 1, rows: 1 };
+    for (const adapter of ADAPTER_SETTINGS) {
+      expect(schema.safeParse({ terminal: { adapter }, grid }).success).toBe(true);
+    }
+    const bad = schema.safeParse({ terminal: { adapter: 'tmux' }, grid });
+    expect(bad.error?.issues[0]?.message).toBe(`use one of: ${ADAPTER_SETTINGS.join(', ')}`);
   });
 });
 

@@ -1,6 +1,18 @@
-/** The terminals dash can drive. `none` is any other terminal: nothing to control. */
+/**
+ * The terminals dash can drive: the one list every other place (detection,
+ * the config schema, `--terminal`, help) derives from. `none` is any other
+ * terminal: nothing to control. Add a new adapter's id here.
+ */
 export const ADAPTER_IDS = ['rex', 'herdr', 'none'] as const;
 export type AdapterId = (typeof ADAPTER_IDS)[number];
+
+/** What `terminal.adapter` and `--terminal` accept: `auto` detects, the rest force one. */
+export const ADAPTER_SETTINGS = ['auto', ...ADAPTER_IDS] as const;
+export type AdapterSetting = (typeof ADAPTER_SETTINGS)[number];
+
+export function isAdapterSetting(value: string): value is AdapterSetting {
+  return (ADAPTER_SETTINGS as readonly string[]).includes(value);
+}
 
 /** A pane (Rex block, Herdr terminal). Opaque outside its adapter. */
 export type PaneRef = {

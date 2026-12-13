@@ -21,12 +21,13 @@ Options
   --version  Show the version
 
 Every command also accepts
-  --config <path>    Use this config file
-  --projects <path>  Use this projects file
-  --json             Print one JSON document to stdout
-  --no-color         Do not use colors
-  --verbose          Print more detail to stderr
-  --help             Show help for this command
+  --config <path>                   Use this config file
+  --projects <path>                 Use this projects file
+  --terminal <auto|rex|herdr|none>  Control this terminal instead of the detected one (overrides the config)
+  --json                            Print one JSON document to stdout
+  --no-color                        Do not use colors
+  --verbose                         Print more detail to stderr
+  --help                            Show help for this command
 
 Run `dash help <command>` for details. In the dashboard, press q, Esc or Ctrl+C to quit.
 
@@ -72,12 +73,13 @@ Arguments
   command  The command to explain (optional)
 
 Shared options
-  --config <path>    Use this config file
-  --projects <path>  Use this projects file
-  --json             Print one JSON document to stdout
-  --no-color         Do not use colors
-  --verbose          Print more detail to stderr
-  --help             Show help for this command
+  --config <path>                   Use this config file
+  --projects <path>                 Use this projects file
+  --terminal <auto|rex|herdr|none>  Control this terminal instead of the detected one (overrides the config)
+  --json                            Print one JSON document to stdout
+  --no-color                        Do not use colors
+  --verbose                         Print more detail to stderr
+  --help                            Show help for this command
 
 Examples
   $ dash help
@@ -94,12 +96,13 @@ Usage
   $ dash themes [--json]
 
 Shared options
-  --config <path>    Use this config file
-  --projects <path>  Use this projects file
-  --json             Print one JSON document to stdout
-  --no-color         Do not use colors
-  --verbose          Print more detail to stderr
-  --help             Show help for this command
+  --config <path>                   Use this config file
+  --projects <path>                 Use this projects file
+  --terminal <auto|rex|herdr|none>  Control this terminal instead of the detected one (overrides the config)
+  --json                            Print one JSON document to stdout
+  --no-color                        Do not use colors
+  --verbose                         Print more detail to stderr
+  --help                            Show help for this command
 
 Examples
   $ dash themes

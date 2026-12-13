@@ -10,6 +10,7 @@ import { confirm } from './confirm.js';
 import { CliError, EXIT_OK, UsageError } from './errors.js';
 import { commandHelpData, formatCommandHelp, formatTopHelp, topHelpData } from './help.js';
 import { suggest } from './suggest.js';
+import { ADAPTER_SETTINGS, isAdapterSetting, type AdapterSetting } from '../terminal/types.js';
 
 export type RouterIO = {
   stdout: (text: string) => void;
@@ -57,6 +58,17 @@ function parseOrThrow(args: string[], flags: FlagSpecs, allowPositionals: boolea
   }
 }
 
+/** `--terminal`, checked against the adapters dash has. */
+function terminalOption(value: unknown): AdapterSetting | undefined {
+  if (typeof value !== 'string') return undefined;
+  if (isAdapterSetting(value)) return value;
+  const close = suggest(value, ADAPTER_SETTINGS);
+  throw new UsageError(
+    `Unknown terminal: ${value}. Use one of: ${ADAPTER_SETTINGS.join(', ')}`,
+    close.length > 0 ? `Did you mean --terminal ${close[0]}?` : undefined,
+  );
+}
+
 function sharedOptions(values: Record<string, unknown>, io: RouterIO): SharedOptions {
   // FORCE_COLOR=0 turns colors off in chalk (and so in Ink); treat it like NO_COLOR.
   const noColor =
@@ -68,6 +80,7 @@ function sharedOptions(values: Record<string, unknown>, io: RouterIO): SharedOpt
     verbose: values.verbose === true,
     color: (io.stdoutIsTTY || /^[123]$/.test(io.env.FORCE_COLOR ?? '')) && !noColor,
     yes: values.yes === true,
+    terminal: terminalOption(values.terminal),
   };
 }
 
