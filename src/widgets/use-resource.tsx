@@ -19,12 +19,12 @@ const defaultIsEmpty = (data: unknown) =>
   data === null || data === undefined || (Array.isArray(data) && data.length === 0);
 
 /**
- * Loads data for a widget: loading before the first result, then ready, empty
+ * Loads data for a widget (a widget with a `data` source gets this done for it): loading before the first result, then ready, empty
  * or error. Reloads on the configured refresh interval and when `r` is pressed
  * while the widget has focus. Keeps showing the last result while reloading.
  */
 export function useResource<T>(
-  fetcher: () => Promise<T>,
+  fetcher: (signal: AbortSignal) => Promise<T>,
   { ctx, isEmpty = defaultIsEmpty }: UseResourceOptions<T>,
 ): ResourceState<T> & { reload: () => void } {
   const [state, setState] = useState<ResourceState<T>>({ status: 'loading' });
@@ -34,6 +34,8 @@ export function useResource<T>(
   const latest = useRef(0);
   /** A request is running; interval ticks are skipped until it settles. */
   const inFlight = useRef(false);
+  /** Aborts the running request when a newer one starts or the widget goes away. */
+  const controller = useRef<AbortController | undefined>(undefined);
 
   useEffect(() => {
     fetcherRef.current = fetcher;
@@ -43,10 +45,14 @@ export function useResource<T>(
   const run = useCallback(() => {
     const id = ++latest.current;
     inFlight.current = true;
+    controller.current?.abort();
+    const current = new AbortController();
+    controller.current = current;
     const settle = () => {
       if (id === latest.current) inFlight.current = false;
     };
-    fetcherRef.current().then(
+    // A fetcher that throws before returning a promise is an error like any other.
+    new Promise<T>((resolve) => resolve(fetcherRef.current(current.signal))).then(
       (data) => {
         settle();
         if (id !== latest.current) return;
@@ -77,6 +83,7 @@ export function useResource<T>(
     run();
     return () => {
       latest.current += 1;
+      controller.current?.abort();
     };
   }, [run]);
 

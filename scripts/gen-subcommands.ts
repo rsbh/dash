@@ -6,21 +6,20 @@
  * - src/shell-guard.ts          the SUBCOMMANDS array
  * - docs/cli.md                 the command reference
  *
- * `bun scripts/gen-subcommands.ts` writes the files. With `--check` it writes
- * nothing and exits 1 if any of them is out of date (used in CI).
+ * Run through scripts/generate.ts (`bun run generate`), which writes them, or
+ * checks them with `--check`.
  */
-import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AnyCommand } from '../src/cli/command.js';
 import { formatCommandHelp, formatTopHelp } from '../src/cli/help.js';
 
-export const REGENERATE = 'bun run generate';
+import { format, REGENERATE, stale, type GeneratedFile } from './lib.js';
+
+export { REGENERATE };
 
 const defaultRoot = fileURLToPath(new URL('..', import.meta.url));
-
-type GeneratedFile = { path: string; content: string };
 
 function identifier(file: string): string {
   const base = file.replace(/\.tsx?$/, '');
@@ -60,18 +59,6 @@ function indexFile(loaded: { file: string; command: AnyCommand }[]): string {
     `export const commands: readonly AnyCommand[] = [${list}];`,
     '',
   ].join('\n');
-}
-
-/** Formats generated text with `bun fmt`, so the formatter never fights the generator. */
-function format(path: string, content: string, root: string): string {
-  if (path === 'bin/dash') return content;
-  const result = spawnSync(process.execPath, ['fmt', '--stdin-filepath', path], {
-    cwd: root,
-    input: content,
-    encoding: 'utf8',
-  });
-  if (result.status !== 0) throw new Error(`bun fmt failed for ${path}:\n${result.stderr}`);
-  return result.stdout;
 }
 
 function replaceOnce(source: string, pattern: RegExp, replacement: string, file: string): string {
@@ -150,36 +137,13 @@ export async function generate(root = defaultRoot): Promise<GeneratedFile[]> {
     { path: 'src/shell-guard.ts', content: guard },
     { path: 'docs/cli.md', content: docsFile(loaded.map((l) => l.command)) },
   ];
-  return files.map(({ path, content }) => ({ path, content: format(path, content, root) }));
+  return files.map(({ path, content }) => ({
+    path,
+    content: path === 'bin/dash' ? content : format(path, content, root),
+  }));
 }
 
 /** Paths whose content differs from what would be generated. */
 export async function staleFiles(root = defaultRoot): Promise<string[]> {
-  const files = await generate(root);
-  return files
-    .filter(({ path, content }) => {
-      try {
-        return readFileSync(join(root, path), 'utf8') !== content;
-      } catch {
-        return true;
-      }
-    })
-    .map(({ path }) => path);
-}
-
-if (import.meta.main) {
-  const root = process.env.DASH_GEN_ROOT ?? defaultRoot;
-  if (process.argv.includes('--check')) {
-    const stale = await staleFiles(root);
-    if (stale.length > 0) {
-      console.error(`These generated files are out of date: ${stale.join(', ')}`);
-      console.error(`Run \`${REGENERATE}\` and commit the result.`);
-      process.exit(1);
-    }
-    console.error('Generated subcommand lists are up to date.');
-  } else {
-    for (const { path, content } of await generate(root)) {
-      writeFileSync(join(root, path), content);
-    }
-  }
+  return stale(root, await generate(root));
 }

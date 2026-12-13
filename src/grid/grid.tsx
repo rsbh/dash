@@ -4,8 +4,11 @@ import type { DashConfig, WidgetConfig } from '../config/schema.js';
 import { ThemeOverride } from '../theme/context.js';
 import { WidgetInputContext } from '../widgets/input.js';
 import type { ActionItem } from '../actions/template.js';
-import type { AnyWidgetDef, KeyHint, WidgetCtx } from '../widgets/types.js';
+import { missingRequirements, type Host } from '../widgets/requirements.js';
+import type { AnyWidgetDef, DataContext, KeyHint, WidgetCtx } from '../widgets/types.js';
 import { computeLayout, type Rect } from './layout.js';
+import { WidgetBody } from './widget-body.js';
+import { WidgetBoundary } from './widget-boundary.js';
 import { WidgetFrame } from './widget-frame.js';
 
 export type GridProps = {
@@ -14,6 +17,10 @@ export type GridProps = {
   height: number;
   focusedId: string | undefined;
   widgetTypes: readonly AnyWidgetDef[];
+  /** The machine, for checking each widget's requirements. */
+  host: Host;
+  /** How widgets load data: programs, the network, the terminal. */
+  dataContext: DataContext;
   registerRefresh: (id: string, reload: () => void) => () => void;
   setKeyHints: (id: string, hints: readonly KeyHint[]) => void;
   setSelection: (id: string, item: ActionItem | undefined) => void;
@@ -24,6 +31,8 @@ type CellProps = {
   def: AnyWidgetDef;
   rect: Rect;
   focused: boolean;
+  host: Host;
+  dataContext: DataContext;
   registerRefresh: GridProps['registerRefresh'];
   setKeyHints: GridProps['setKeyHints'];
   setSelection: GridProps['setSelection'];
@@ -35,10 +44,13 @@ const Cell = memo(function Cell({
   def,
   rect,
   focused,
+  host,
+  dataContext,
   registerRefresh,
   setKeyHints,
   setSelection,
 }: CellProps) {
+  const missing = useMemo(() => missingRequirements(def, host), [def, host]);
   const ctx = useMemo<WidgetCtx>(
     () => ({
       id: widget.id,
@@ -57,17 +69,28 @@ const Cell = memo(function Cell({
     }),
     [focused, def.capturesArrows, widget.actions],
   );
-  const { Component } = def;
   return (
     <ThemeOverride overrides={widget.theme}>
       <WidgetInputContext.Provider value={input}>
         <WidgetFrame
-          title={widget.title ?? def.defaultTitle}
+          title={widget.title ?? def.title}
           focused={focused}
           rect={rect}
           minSize={def.minSize}
         >
-          {(size) => <Component options={widget.options} focused={focused} size={size} ctx={ctx} />}
+          {(size) => (
+            <WidgetBoundary resetKey={`${def.type}:${JSON.stringify(widget.options)}`}>
+              <WidgetBody
+                def={def}
+                options={widget.options}
+                focused={focused}
+                size={size}
+                ctx={ctx}
+                missing={missing}
+                dataContext={dataContext}
+              />
+            </WidgetBoundary>
+          )}
         </WidgetFrame>
       </WidgetInputContext.Provider>
     </ThemeOverride>
@@ -81,6 +104,8 @@ export function Grid({
   height,
   focusedId,
   widgetTypes,
+  host,
+  dataContext,
   registerRefresh,
   setKeyHints,
   setSelection,
@@ -102,6 +127,8 @@ export function Grid({
             def={def}
             rect={rect}
             focused={widget.id === focusedId}
+            host={host}
+            dataContext={dataContext}
             registerRefresh={registerRefresh}
             setKeyHints={setKeyHints}
             setSelection={setSelection}

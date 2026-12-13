@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { accessSync, constants, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { basename, delimiter, join } from 'node:path';
 import { TerminalError } from './types.js';
 
 type Env = Record<string, string | undefined>;
@@ -67,9 +67,7 @@ export function resolveBinary(
       `\`${command}\` was not found at ${configured} (terminal.bin.${key} in the config)`,
     );
   }
-  const pathDirs = (env.PATH ?? '').split(delimiter).filter(Boolean);
-  const candidates = [...pathDirs.map((dir) => join(dir, command)), ...known(home)];
-  const found = candidates.find(isExecutable);
+  const found = findProgram(command, env, known(home));
   if (found) return found;
   throw new TerminalError(
     'not_found',
@@ -100,11 +98,89 @@ function failureText(stdout: string, stderr: string): string {
  * An Exec that calls the real binaries with execFile: an argument list, no
  * shell, and a 5 second timeout. Binaries are looked up once per session.
  */
+/** The first executable `command` on PATH, then in `extra` locations; undefined if none. */
+export function findProgram(
+  command: string,
+  env: Env = process.env,
+  extra: readonly string[] = [],
+): string | undefined {
+  const pathDirs = (env.PATH ?? '').split(delimiter).filter(Boolean);
+  return [...pathDirs.map((dir) => join(dir, command)), ...extra].find(isExecutable);
+}
+
+export type RunOptions = {
+  env?: Env;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  /** How errors name the command, such as `gh pr`. Defaults to the program and first argument. */
+  label?: string;
+};
+
+/**
+ * Runs `bin` (no shell) and resolves with its stdout. Rejects with a
+ * TerminalError: `not_found`, `failed` (with the program's own message),
+ * `timeout`, or `failed` when `signal` aborts.
+ */
+export function runFile(bin: string, args: readonly string[], options: RunOptions = {}) {
+  const timeout = options.timeoutMs ?? EXEC_TIMEOUT_MS;
+  const name = basename(bin);
+  const what = `\`${options.label ?? `${name} ${args[0] ?? ''}`.trim()}\``;
+  return new Promise<string>((resolve, reject) => {
+    if (options.signal?.aborted) {
+      return reject(new TerminalError('failed', `${what} was cancelled`));
+    }
+    let settled = false;
+    const settle = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      options.signal?.removeEventListener('abort', onAbort);
+      fn();
+    };
+    const child = execFile(
+      bin,
+      [...args],
+      { maxBuffer: 16 * 1024 * 1024, env: { ...process.env, ...options.env } },
+      (error, stdout, stderr) =>
+        settle(() => {
+          if (!error) return resolve(stdout);
+          if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+            return reject(new TerminalError('not_found', `\`${name}\` was not found at ${bin}`));
+          }
+          reject(new TerminalError('failed', `${what} failed: ${failureText(stdout, stderr)}`));
+        }),
+    );
+    // Stops the program for good: SIGKILL, and let go of its pipes, which a
+    // grandchild may still hold open, so dash can exit.
+    const stop = () => {
+      child.kill('SIGKILL');
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+    };
+    // Our own deadline, not execFile's: its callback waits for the process to
+    // exit and close its output, which a CLI that ignores SIGTERM (or leaves a
+    // child holding stdout) may never do. Answer now either way.
+    const timer = setTimeout(
+      () =>
+        settle(() => {
+          stop();
+          reject(new TerminalError('timeout', `${what} timed out after ${timeout / 1000} s`));
+        }),
+      timeout,
+    );
+    const onAbort = () =>
+      settle(() => {
+        stop();
+        reject(new TerminalError('failed', `${what} was cancelled`));
+      });
+    options.signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 export function createExec(
   options: { configured?: BinaryPaths; env?: Env; home?: string; timeoutMs?: number } = {},
 ): Exec {
   const cache = new Map<BinaryKey, string>();
-  const timeout = options.timeoutMs ?? EXEC_TIMEOUT_MS;
   return (key, args) => {
     let bin: string;
     try {
@@ -114,42 +190,16 @@ export function createExec(
       return Promise.reject(error);
     }
     const name = BINARIES[key].command;
-    const what = `\`${name} ${args[0] ?? ''}\``;
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      const settle = (fn: () => void) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        fn();
-      };
-      const child = execFile(
-        bin,
-        [...args],
-        { maxBuffer: 16 * 1024 * 1024, env: { ...process.env, ...options.env } },
-        (error, stdout, stderr) =>
-          settle(() => {
-            if (!error) return resolve(stdout);
-            if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-              return reject(new TerminalError('not_found', `\`${name}\` was not found at ${bin}`));
-            }
-            reject(new TerminalError('failed', `${what} failed: ${failureText(stdout, stderr)}`));
-          }),
-      );
-      // Our own deadline, not execFile's: its callback waits for the process to
-      // exit and close its output, which a CLI that ignores SIGTERM (or leaves a
-      // child holding stdout) may never do. SIGKILL, and answer now either way.
-      const timer = setTimeout(
-        () =>
-          settle(() => {
-            child.kill('SIGKILL');
-            // A grandchild may still hold the pipes open; let go of them so dash can exit.
-            child.stdout?.destroy();
-            child.stderr?.destroy();
-            reject(new TerminalError('timeout', `${what} timed out after ${timeout / 1000} s`));
-          }),
-        timeout,
-      );
+    return runFile(bin, args, {
+      env: options.env,
+      timeoutMs: options.timeoutMs,
+      label: `${name} ${args[0] ?? ''}`,
+    }).catch((error: unknown) => {
+      // Name the command as the user knows it (herdr-app), not the resolved file.
+      if (error instanceof TerminalError && error.code === 'not_found') {
+        throw new TerminalError('not_found', `\`${name}\` was not found at ${bin}`);
+      }
+      throw error;
     });
   };
 }

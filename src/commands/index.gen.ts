@@ -2,5 +2,6 @@
 import type { AnyCommand } from '../cli/command.js';
 import helpCommand from './help.js';
 import themesCommand from './themes.js';
+import widgetsCommand from './widgets.js';
 
-export const commands: readonly AnyCommand[] = [helpCommand, themesCommand];
+export const commands: readonly AnyCommand[] = [helpCommand, themesCommand, widgetsCommand];

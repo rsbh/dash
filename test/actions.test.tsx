@@ -19,7 +19,7 @@ import {
 } from '../src/terminal/types.js';
 import { keyName, useWidgetInput } from '../src/widgets/input.js';
 import { defineWidget, type AnyWidgetDef } from '../src/widgets/types.js';
-import { memorySource, testTypes } from './fixtures/widgets.js';
+import { memorySource, testMeta, testTypes } from './fixtures/widgets.js';
 
 afterEach(() => cleanup());
 const tick = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -455,8 +455,9 @@ describe('in the app', () => {
   const received: string[] = [];
   const picker = defineWidget({
     type: 'picker',
-    defaultTitle: 'Picker',
-    optionsSchema: z.strictObject({}),
+    ...testMeta,
+    title: 'Picker',
+    options: z.strictObject({}),
     Component: ({ ctx }) => {
       useEffect(() => ctx.setSelection({ number: 42, branch: 'x; rm -rf ~' }), [ctx]);
       useWidgetInput((input, key) => received.push(key.return ? 'enter' : input));

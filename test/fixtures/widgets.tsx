@@ -10,11 +10,21 @@ import { widgetTypes as builtIn } from '../../src/widgets/registry.js';
 import { defineWidget, type AnyWidgetDef } from '../../src/widgets/types.js';
 import { useResource, ResourceView } from '../../src/widgets/use-resource.js';
 
+/** The metadata every widget declares, for test widgets that don't care about it. */
+export const testMeta = {
+  description: 'A widget for tests',
+  author: 'dash',
+  platforms: ['darwin', 'linux'],
+  requires: {},
+  example: { position: { col: 0, row: 0 } },
+} as const;
+
 /** Counts the keys it receives and how often it loaded. Declares `o open`. */
 export const probe = defineWidget({
+  ...testMeta,
   type: 'probe',
-  defaultTitle: 'Probe',
-  optionsSchema: z.strictObject({ label: z.string().default('probe') }),
+  title: 'Probe',
+  options: z.strictObject({ label: z.string().default('probe') }),
   keyHints: [{ key: 'o', label: 'open' }],
   Component: function Probe({ options, ctx }) {
     const [keys, setKeys] = useState('');
@@ -38,9 +48,10 @@ export const probe = defineWidget({
 
 /** Uses arrows itself, like a list. */
 export const lister = defineWidget({
+  ...testMeta,
   type: 'lister',
-  defaultTitle: 'List',
-  optionsSchema: z.strictObject({}),
+  title: 'List',
+  options: z.strictObject({}),
   capturesArrows: true,
   Component: function Lister() {
     const [selected, setSelected] = useState(0);

@@ -4,3 +4,7 @@
 printWidth = 100
 singleQuote = true
 trailingComma = "all"
+
+[test]
+# Widget tests may not reach the network or run programs; see test/setup.ts.
+preload = ["./test/setup.ts"]

@@ -13,8 +13,9 @@ Usage
   $ dash <command> [options]  run a command
 
 Commands
-  help    Show help for dash or for one command
-  themes  List the available themes with a sample of their colors
+  help     Show help for dash or for one command
+  themes   List the available themes with a sample of their colors
+  widgets  List the available widgets and whether this machine has what each needs
 
 Options
   --help     Show this help
@@ -107,4 +108,26 @@ Shared options
 Examples
   $ dash themes
   $ dash themes --json
+```
+
+### `dash widgets`
+
+```
+List the available widgets and whether this machine has what each needs
+
+Usage
+  $ dash widgets [--json]
+
+Shared options
+  --config <path>                   Use this config file
+  --projects <path>                 Use this projects file
+  --terminal <auto|rex|herdr|none>  Control this terminal instead of the detected one (overrides the config)
+  --json                            Print one JSON document to stdout
+  --no-color                        Do not use colors
+  --verbose                         Print more detail to stderr
+  --help                            Show help for this command
+
+Examples
+  $ dash widgets
+  $ dash widgets --json
 ```

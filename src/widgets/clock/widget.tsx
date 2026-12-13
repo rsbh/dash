@@ -1,32 +1,8 @@
 import { Box, Text } from 'ink';
 import { useEffect, useState } from 'react';
-import { z } from 'zod';
 import { useTheme } from '../../theme/context.js';
-import { defineWidget } from '../types.js';
-
-const optionsSchema = z.strictObject({
-  /** Show 13:05 instead of 1:05 PM. Defaults to the locale's preference. */
-  hour24: z.boolean().optional(),
-  seconds: z.boolean().default(false),
-  /** IANA time zone such as Europe/Berlin; defaults to the system zone. */
-  timeZone: z
-    .string()
-    .refine(
-      (zone) => {
-        try {
-          return (
-            new Intl.DateTimeFormat('en', { timeZone: zone }).resolvedOptions().timeZone !== ''
-          );
-        } catch {
-          return false;
-        }
-      },
-      { message: 'unknown time zone' },
-    )
-    .optional(),
-});
-
-export type ClockOptions = z.infer<typeof optionsSchema>;
+import type { WidgetProps } from '../types.js';
+import type { ClockOptions } from './options.js';
 
 export function formatClock(now: Date, options: ClockOptions) {
   const time = new Intl.DateTimeFormat(undefined, {
@@ -46,7 +22,7 @@ export function formatClock(now: Date, options: ClockOptions) {
   return { time, date };
 }
 
-function Clock({ options }: { options: ClockOptions }) {
+export function Clock({ options }: WidgetProps<ClockOptions>) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), options.seconds ? 1000 : 10_000);
@@ -65,11 +41,3 @@ function Clock({ options }: { options: ClockOptions }) {
     </Box>
   );
 }
-
-export default defineWidget({
-  type: 'clock',
-  defaultTitle: 'Clock',
-  optionsSchema,
-  Component: ({ options }) => <Clock options={options} />,
-  minSize: { w: 8, h: 1 },
-});

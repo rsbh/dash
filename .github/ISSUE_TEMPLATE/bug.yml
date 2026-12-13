@@ -1,0 +1,45 @@
+name: Bug report
+description: Something in dash does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run `dash` with this config: …
+        2. Press …
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Config
+      description: The relevant part of ~/.config/dash/config.yaml. Remove anything private first.
+      render: yaml
+  - type: input
+    id: version
+    attributes:
+      label: dash version
+      description: The output of `dash --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS, Linux]
+    validations:
+      required: true
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal
+      description: Rex, Herdr, or the terminal app, and its version.
