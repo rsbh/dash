@@ -39,7 +39,17 @@ function lineOf(
   return undefined;
 }
 
-/** Parses and validates config text. JSON is parsed by the YAML parser too (JSON is YAML). */
+/** Shortens runtime JSON.parse messages to their first clause. */
+function jsonMessage(error: unknown): string {
+  const message = (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '';
+  return message.replace(/^JSON Parse error: /, '').replace(/, ".*$/, '');
+}
+
+/**
+ * Parses and validates config text: strict JSON for `.json` files, YAML
+ * otherwise. The YAML document is also used to find line numbers (JSON is
+ * valid YAML, so this works for both).
+ */
 export function parseConfig(
   text: string,
   file: string,
@@ -47,7 +57,20 @@ export function parseConfig(
 ): LoadResult {
   const counter = new LineCounter();
   const doc = parseDocument(text, { lineCounter: counter, prettyErrors: false, uniqueKeys: true });
-  if (doc.errors.length > 0) {
+  const isJson = file.toLowerCase().endsWith('.json');
+
+  let value: unknown;
+  if (isJson) {
+    try {
+      value = JSON.parse(text);
+    } catch (error) {
+      const line = doc.errors[0] ? counter.linePos(doc.errors[0].pos[0]).line : undefined;
+      return {
+        ok: false,
+        issues: [{ file, path: '', message: `not valid JSON: ${jsonMessage(error)}`, line }],
+      };
+    }
+  } else if (doc.errors.length > 0) {
     return {
       ok: false,
       issues: doc.errors.map((error) => ({
@@ -59,8 +82,22 @@ export function parseConfig(
     };
   }
 
-  const value: unknown = doc.toJS() ?? {};
-  const result = buildConfigSchema(widgetTypes).safeParse(value);
+  if (!isJson) {
+    try {
+      value = doc.toJS();
+    } catch (error) {
+      // Parsing can succeed and conversion still fail, for example on an
+      // alias whose anchor does not exist (`grid: *missing`).
+      return {
+        ok: false,
+        issues: [
+          { file, path: '', message: error instanceof Error ? error.message : String(error) },
+        ],
+      };
+    }
+  }
+
+  const result = buildConfigSchema(widgetTypes).safeParse(value ?? {});
   if (result.success) return { ok: true, config: result.data };
   return {
     ok: false,

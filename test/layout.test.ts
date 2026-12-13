@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { cycleFocus, moveFocus } from '../src/grid/focus.js';
-import { computeLayout, splitTracks } from '../src/grid/layout.js';
+import { computeLayout, effectiveGap, splitTracks } from '../src/grid/layout.js';
 
 const at = (col: number, row: number, colSpan = 1, rowSpan = 1) => ({ col, row, colSpan, rowSpan });
 
@@ -131,5 +131,27 @@ describe('focus', () => {
     );
     expect(moveFocus(tall, 'c', 'left')).toBe('a');
     expect(moveFocus(tall, 'c', 'up')).toBe('b');
+  });
+});
+
+describe('review fixes: gaps', () => {
+  test('gaps shrink so the grid never extends past the terminal', () => {
+    const grid = { columns: 40, rows: 1, gap: 4 };
+    const widgets = Array.from({ length: 40 }, (_, col) => ({
+      id: `w${col}`,
+      position: at(col, 0),
+    }));
+    const layout = computeLayout(grid, widgets, { width: 80, height: 10 });
+    for (const rect of layout.values()) {
+      expect(rect.x + rect.w).toBeLessThanOrEqual(80);
+      expect(rect.w).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  test('effectiveGap keeps the configured gap when it fits', () => {
+    expect(effectiveGap(2, 4, 120)).toBe(2);
+    expect(effectiveGap(4, 40, 80)).toBe(1);
+    expect(effectiveGap(4, 40, 30)).toBe(0);
+    expect(effectiveGap(3, 1, 10)).toBe(0);
   });
 });

@@ -135,6 +135,20 @@ describe('useResource', () => {
   });
 });
 
+describe('review fixes: slow requests', () => {
+  test('a request slower than the refresh interval still finishes and shows its data', async () => {
+    let started = 0;
+    const slow = () => {
+      started += 1;
+      return new Promise<string>((resolve) => setTimeout(() => resolve('done'), 80));
+    };
+    const { lastFrame } = render(<ResourceProbe fetcher={slow} ctx={fakeCtx(20).ctx} />);
+    await tick(250);
+    expect(lastFrame()).toContain('data:done');
+    expect(started).toBeLessThanOrEqual(4);
+  });
+});
+
 describe('built-in widgets', () => {
   const size = { w: 40, h: 5 };
 

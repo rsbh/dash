@@ -31,6 +31,8 @@ export function useResource<T>(
   const isEmptyRef = useRef(isEmpty);
   /** Bumped on every load and on unmount, so a stale result never overwrites a newer one. */
   const latest = useRef(0);
+  /** A request is running; interval ticks are skipped until it settles. */
+  const inFlight = useRef(false);
 
   useEffect(() => {
     fetcherRef.current = fetcher;
@@ -39,8 +41,13 @@ export function useResource<T>(
 
   const run = useCallback(() => {
     const id = ++latest.current;
+    inFlight.current = true;
+    const settle = () => {
+      if (id === latest.current) inFlight.current = false;
+    };
     fetcherRef.current().then(
       (data) => {
+        settle();
         if (id !== latest.current) return;
         setState(
           isEmptyRef.current(data)
@@ -49,6 +56,7 @@ export function useResource<T>(
         );
       },
       (error: unknown) => {
+        settle();
         if (id !== latest.current) return;
         setState({
           status: 'error',
@@ -75,7 +83,10 @@ export function useResource<T>(
 
   useEffect(() => {
     if (!ctx.refreshMs) return;
-    const timer = setInterval(reload, ctx.refreshMs);
+    // A slow request must finish before the next poll, or it would never be seen.
+    const timer = setInterval(() => {
+      if (!inFlight.current) reload();
+    }, ctx.refreshMs);
     return () => clearInterval(timer);
   }, [ctx.refreshMs, reload]);
 

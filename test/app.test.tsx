@@ -218,6 +218,19 @@ describe('reloading the config', () => {
     expect(app.frame()).not.toContain('Config not applied');
   });
 
+  test('an unresolved alias at startup shows the error view; on reload it keeps the layout', async () => {
+    const broken = renderApp(memorySource('grid: *missing\n').source);
+    expect(broken.frame()).toContain('Unresolved alias');
+
+    const memory = memorySource(twoByTwo);
+    const app = renderApp(memory.source);
+    await tick();
+    memory.save('grid: *missing\n');
+    await tick();
+    expect(app.frame()).toContain('A keys');
+    expect(app.frame()).toContain('Config not applied');
+  });
+
   test('R reloads the config by hand', async () => {
     let label = 'A';
     const memory = memorySource(twoByTwo);

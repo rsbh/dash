@@ -69,3 +69,24 @@ describe('live reload from disk', () => {
     expect(app.lastFrame()).toContain('second');
   });
 });
+
+describe('review fixes: first config file', () => {
+  test('R finds a config created after start, and it is watched from then on', async () => {
+    const xdg = join(temp, 'later');
+    mkdirSync(join(xdg, 'dash'), { recursive: true });
+    const env = { XDG_CONFIG_HOME: xdg };
+    const location = findConfig({ env });
+    expect(location.kind).toBe('none');
+    const source = fileConfigSource(location, { find: () => findConfig({ env }) });
+    const app = render(<App version="0.1.0" source={source} />);
+    expect(app.lastFrame()).toContain('Welcome to dash');
+
+    const file = join(xdg, 'dash', 'config.yaml');
+    writeFileSync(file, config('created later'));
+    app.stdin.write('R');
+    expect(await within2s(() => (app.lastFrame() ?? '').includes('created later'))).toBe(true);
+
+    writeFileSync(file, config('and watched'));
+    expect(await within2s(() => (app.lastFrame() ?? '').includes('and watched'))).toBe(true);
+  });
+});

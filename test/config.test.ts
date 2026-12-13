@@ -227,3 +227,29 @@ describe('shipped examples', () => {
     expect(parseConfig(json, 'config.json', widgetTypes)).toMatchObject({ ok: true });
   });
 });
+
+describe('review fixes: parsing', () => {
+  test('an unresolved YAML alias is a config issue, not a crash', () => {
+    const result = parse('grid: *missing\n');
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.issues[0]?.message).toContain('Unresolved alias');
+  });
+
+  test('.json files are parsed as strict JSON', () => {
+    const result = parse('grid: { columns: 2, rows: 1 }\n', 'config.json');
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.issues[0]).toMatchObject({ file: 'config.json', path: '' });
+    expect(result.issues[0]?.message).toStartWith('not valid JSON');
+  });
+
+  test('valid JSON still gets line numbers for validation errors', () => {
+    const json =
+      '{\n  "grid": { "columns": 1, "rows": 1 },\n  "widgets": [\n    { "id": "w", "type": "weather", "position": { "col": 0, "row": 0 } }\n  ]\n}\n';
+    const result = parse(json, 'config.json');
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.issues[0]).toMatchObject({ path: 'widgets[0].type', line: 4 });
+  });
+});
