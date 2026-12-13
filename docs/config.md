@@ -126,17 +126,17 @@ actions:
     send: bun run dev # typed into the tab's shell, then Enter
 ```
 
-| Field       | Default               | Meaning                                                                                                                                  |
-| ----------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `kind`      | —                     | `tab` or `split`.                                                                                                                        |
-| `name`      | none                  | The tab's name. If a tab with this name is open anywhere, dash shows it instead.                                                         |
-| `cwd`       | the terminal's folder | Where to start. `~/code` is under your home folder; write a lone home folder as `'~'` in quotes, because YAML reads a bare `~` as empty. |
-| `command`   | a shell               | The program to run, such as `gh pr checkout {{number}}`.                                                                                 |
-| `direction` | `right`               | For a split: `right`, `left`, `above` or `below` of dash's pane.                                                                         |
-| `focus`     | `true`                | Move to the new tab or pane. `false` keeps the keyboard in dash.                                                                         |
-| `send`      | none                  | Text typed into the new shell, followed by Enter.                                                                                        |
+| Field       | Default               | Meaning                                                                                                                                    |
+| ----------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `kind`      | —                     | `tab` or `split`.                                                                                                                          |
+| `name`      | none                  | The tab's name. If a tab with this name is open anywhere, dash reuses it: it shows it, or with `focus: false` leaves it in the background. |
+| `cwd`       | the terminal's folder | Where to start. `~/code` is under your home folder; write a lone home folder as `'~'` in quotes, because YAML reads a bare `~` as empty.   |
+| `command`   | a shell               | The program to run, such as `gh pr checkout {{number}}`.                                                                                   |
+| `direction` | `right`               | For a split: `right`, `left`, `above` or `below` of dash's pane.                                                                           |
+| `focus`     | `true`                | Move to the new tab or pane. `false` keeps the keyboard in dash.                                                                           |
+| `send`      | none                  | Text typed into the new shell, followed by Enter. No `{{placeholders}}`: the shell would read their values as code.                        |
 
-`{{placeholders}}` in `name`, `cwd`, `command` and `send` are filled from the item selected in the
+`{{placeholders}}` in `name`, `cwd` and `command` are filled from the item selected in the
 widget, such as a pull request's `number` or `branch`; each widget lists the fields it offers. If
 the item lacks a field, the action does not run and the status line names it.
 

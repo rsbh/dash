@@ -23,8 +23,18 @@ export const actionSchema = z.strictObject({
   direction: z.enum(DIRECTIONS).optional(),
   /** Focus the new tab or pane (default); false keeps dash in front. */
   focus: z.boolean().default(true),
-  /** Text typed into the new pane's shell, followed by Enter. */
-  send: z.string().optional(),
+  /**
+   * Text typed into the new pane's shell, followed by Enter. The shell reads it,
+   * so it may not use {{placeholders}}: an item value such as a PR title would be
+   * run as shell syntax. Values go in `command`, where each stays one argument.
+   */
+  send: z
+    .string()
+    .refine((text) => !/\{\{/.test(text), {
+      message:
+        'send is typed into a shell, so it cannot use {{placeholders}}; put values in command, where each stays one argument',
+    })
+    .optional(),
 });
 
 export type Action = z.infer<typeof actionSchema>;

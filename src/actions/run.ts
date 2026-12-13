@@ -42,6 +42,32 @@ export class ActionError extends Error {}
 const expandHome = (path: string) =>
   path === '~' ? homedir() : path.startsWith('~/') ? join(homedir(), path.slice(2)) : path;
 
+function literalSend(text: string): string {
+  if (text.includes('{{')) {
+    throw new Error('send cannot use {{placeholders}}; put values in command instead');
+  }
+  return text;
+}
+
+/**
+ * Named tabs being looked up or opened, per adapter: a second press of the
+ * same key waits for the first, so it finds the tab instead of opening another.
+ */
+const pendingTabs = new WeakMap<TerminalAdapter, Map<string, Promise<unknown>>>();
+
+async function oneAtATime<T>(adapter: TerminalAdapter, name: string, work: () => Promise<T>) {
+  const pending = pendingTabs.get(adapter) ?? new Map<string, Promise<unknown>>();
+  pendingTabs.set(adapter, pending);
+  const previous = pending.get(name) ?? Promise.resolve();
+  const current = previous.catch(() => undefined).then(work);
+  pending.set(name, current);
+  try {
+    return await current;
+  } finally {
+    if (pending.get(name) === current) pending.delete(name);
+  }
+}
+
 /** The action with every placeholder filled; each command word stays one argument. */
 export function prepareAction(action: Action, item: ActionItem) {
   // Split first, then fill: a value with spaces, quotes or `;` stays inside its word.
@@ -50,7 +76,9 @@ export function prepareAction(action: Action, item: ActionItem) {
     name: action.name === undefined ? undefined : fill(action.name, item),
     cwd: action.cwd === undefined ? undefined : expandHome(fill(action.cwd, item)),
     argv: words?.map((word) => fill(word, item)),
-    send: action.send === undefined ? undefined : fill(action.send, item),
+    // Never filled: the shell would read item values as code. The schema rejects
+    // placeholders here; this keeps an action built in code from getting around it.
+    send: action.send === undefined ? undefined : literalSend(action.send),
   };
 }
 
@@ -79,22 +107,30 @@ export async function runAction(
 
   try {
     if (action.kind === 'tab') {
-      // A tab with this name is already open: show it rather than opening a second one.
-      if (prepared.name !== undefined && adapter.supports.list && adapter.supports.focus) {
-        const existing = await adapter.findTab(prepared.name);
-        if (existing) {
-          await adapter.focus(existing.ref);
-          return `${actionName}: showed the open tab ${prepared.name}`;
+      const open = async () => {
+        const pane = await adapter.openTab({
+          name: prepared.name,
+          cwd: prepared.cwd,
+          argv: prepared.argv,
+          focus: action.focus,
+        });
+        if (prepared.send !== undefined) await adapter.send(pane, prepared.send);
+        return `${actionName}: opened ${prepared.name === undefined ? 'a tab' : `tab ${prepared.name}`}`;
+      };
+      const name = prepared.name;
+      if (name === undefined || !adapter.supports.list) return await open();
+      // A tab with this name is already open: reuse it rather than opening a second
+      // one (and running its command twice). Lookup and opening happen one at a time.
+      return await oneAtATime(adapter, name, async () => {
+        const existing = await adapter.findTab(name);
+        if (!existing) return open();
+        // focus: false (or a terminal that cannot focus) leaves the screen as it is.
+        if (!action.focus || !adapter.supports.focus) {
+          return `${actionName}: tab ${name} is already open`;
         }
-      }
-      const pane = await adapter.openTab({
-        name: prepared.name,
-        cwd: prepared.cwd,
-        argv: prepared.argv,
-        focus: action.focus,
+        await adapter.focus(existing.ref);
+        return `${actionName}: showed the open tab ${name}`;
       });
-      if (prepared.send !== undefined) await adapter.send(pane, prepared.send);
-      return `${actionName}: opened ${prepared.name === undefined ? 'a tab' : `tab ${prepared.name}`}`;
     }
     const pane = await adapter.split({
       direction: action.direction,

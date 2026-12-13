@@ -123,6 +123,23 @@ describe('resolveBinary', () => {
       /`hc` was not found \(looked on PATH and in .*\.local\/bin\/hc/,
     );
   });
+  test('a configured path may start with ~/', () => {
+    const inHome = script(join(home, 'tools'), 'rex', 'echo home');
+    expect(
+      resolveBinary('rex', { configured: { rex: '~/tools/rex' }, env: { PATH: '' }, home }),
+    ).toBe(inHome);
+  });
+
+  test('createExec runs a ~/ binary from the config', async () => {
+    script(join(home, 'tools'), 'hc', 'echo ran-from-home');
+    const exec = createExec({
+      configured: { hc: '~/tools/hc' },
+      env: { PATH: '/usr/bin:/bin' },
+      home,
+    });
+    expect((await exec('hc', ['ls'])).trim()).toBe('ran-from-home');
+  });
+
   test('a configured path that does not exist is reported as such', () => {
     expect(() =>
       resolveBinary('rex', { configured: { rex: join(temp, 'nope') }, env: { PATH: bin }, home }),

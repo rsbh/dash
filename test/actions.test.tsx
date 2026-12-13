@@ -177,6 +177,75 @@ describe('runAction', () => {
     expect(calls.map((c) => c.op)).toEqual(['findTab', 'focus']);
   });
 
+  test('with focus: false an open tab is reused without moving focus', async () => {
+    const existing: TabInfo = {
+      ref: { kind: 'tab', adapter: 'rex', id: 'window:3' },
+      name: 'ENG-123',
+      group: 'work',
+      active: false,
+      panes: [],
+    };
+    const { adapter, calls } = recordingAdapter({ tabs: [existing] });
+    const message = await runAction(
+      'story',
+      tabAction({ name: '{{id}}', focus: false }),
+      { id: 'ENG-123' },
+      adapter,
+    );
+    expect(message).toBe('story: tab ENG-123 is already open');
+    expect(calls.map((c) => c.op)).toEqual(['findTab']);
+  });
+
+  test('pressing the key twice quickly opens the named tab once', async () => {
+    const open: TabInfo[] = [];
+    const { adapter, calls } = recordingAdapter({ tabs: open });
+    // Slow lookups, and the opened tab appears in later listings, like a real terminal.
+    const find = adapter.findTab;
+    adapter.findTab = async (name) => {
+      await tick(20);
+      return find(name);
+    };
+    const openTab = adapter.openTab;
+    adapter.openTab = async (o) => {
+      const pane = await openTab(o);
+      await tick(20); // opening a tab takes a moment
+      open.push({
+        ref: { kind: 'tab', adapter: 'rex', id: 'window:9' },
+        name: o.name!,
+        group: 'g',
+        active: true,
+        panes: [],
+      });
+      return pane;
+    };
+    const action = tabAction({ name: 'PR {{n}}', command: 'gh pr checkout {{n}}' });
+    const results = await Promise.all([
+      runAction('checkout', action, { n: 1 }, adapter),
+      runAction('checkout', action, { n: 1 }, adapter),
+      runAction('checkout', action, { n: 2 }, adapter),
+    ]);
+    expect(
+      calls.filter((c) => c.op === 'openTab').map((c) => (c.args[0] as { name: string }).name),
+    ).toEqual(['PR 1', 'PR 2']);
+    expect(results).toEqual([
+      'checkout: opened tab PR 1',
+      'checkout: showed the open tab PR 1',
+      'checkout: opened tab PR 2',
+    ]);
+  });
+
+  test('send is never filled from the item', async () => {
+    const { adapter, calls } = recordingAdapter();
+    const error = await runAction(
+      'dev',
+      tabAction({ send: 'echo {{title}}' }),
+      { title: '$(rm -rf ~)' },
+      adapter,
+    ).catch((e: unknown) => e);
+    expect((error as Error).message).toContain('send cannot use {{placeholders}}');
+    expect(calls).toEqual([]);
+  });
+
   test('a split goes in the given direction', async () => {
     const { adapter, calls } = recordingAdapter();
     const message = await runAction(
@@ -273,6 +342,24 @@ widgets:
       ok: false,
       issues: [
         { path: 'actions.home.cwd', message: expect.stringContaining("write '~' (in quotes)") },
+      ],
+    });
+  });
+
+  test('placeholders in send are rejected in the config', () => {
+    const result = parseConfig(
+      config('  dev: { kind: tab, send: "git checkout {{branch}}" }', '{}'),
+      'c.yaml',
+      testTypes,
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      issues: [
+        {
+          path: 'actions.dev.send',
+          line: 4,
+          message: expect.stringContaining('put values in command'),
+        },
       ],
     });
   });

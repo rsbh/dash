@@ -51,7 +51,15 @@ export function resolveBinary(
 ): string {
   const { command, known } = BINARIES[key];
   const env = options.env ?? process.env;
-  const configured = options.configured?.[key];
+  const home = options.home ?? homedir();
+  const given = options.configured?.[key];
+  // `~/.local/bin/hc` from the config: no shell expands it, so dash does.
+  const configured =
+    given === undefined
+      ? undefined
+      : given === '~' || given.startsWith('~/')
+        ? join(home, given.slice(2))
+        : given;
   if (configured !== undefined) {
     if (isExecutable(configured)) return configured;
     throw new TerminalError(
@@ -60,15 +68,12 @@ export function resolveBinary(
     );
   }
   const pathDirs = (env.PATH ?? '').split(delimiter).filter(Boolean);
-  const candidates = [
-    ...pathDirs.map((dir) => join(dir, command)),
-    ...known(options.home ?? homedir()),
-  ];
+  const candidates = [...pathDirs.map((dir) => join(dir, command)), ...known(home)];
   const found = candidates.find(isExecutable);
   if (found) return found;
   throw new TerminalError(
     'not_found',
-    `\`${command}\` was not found (looked on PATH and in ${known(options.home ?? homedir()).join(', ')}; set terminal.bin.${key} in the config)`,
+    `\`${command}\` was not found (looked on PATH and in ${known(home).join(', ')}; set terminal.bin.${key} in the config)`,
   );
 }
 
