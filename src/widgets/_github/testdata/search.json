@@ -1,0 +1,109 @@
+{
+  "data": {
+    "search": {
+      "nodes": [
+        {
+          "number": 42,
+          "title": "Retry webhook deliveries with backoff",
+          "url": "https://github.com/acme/api/pull/42",
+          "isDraft": false,
+          "headRefName": "retry-webhooks",
+          "updatedAt": "2026-12-13T09:10:00Z",
+          "reviewDecision": "CHANGES_REQUESTED",
+          "author": {
+            "login": "me"
+          },
+          "repository": {
+            "nameWithOwner": "acme/api"
+          },
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "FAILURE"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "number": 318,
+          "title": "Dark mode for the settings page",
+          "url": "https://github.com/acme/web/pull/318",
+          "isDraft": false,
+          "headRefName": "settings-dark-mode",
+          "updatedAt": "2026-12-13T08:00:00Z",
+          "reviewDecision": "APPROVED",
+          "author": {
+            "login": "me"
+          },
+          "repository": {
+            "nameWithOwner": "acme/web"
+          },
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "SUCCESS"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "number": 45,
+          "title": "Rate-limit the public search endpoint",
+          "url": "https://github.com/acme/api/pull/45",
+          "isDraft": true,
+          "headRefName": "search-rate-limit",
+          "updatedAt": "2026-12-12T17:30:00Z",
+          "reviewDecision": "REVIEW_REQUIRED",
+          "author": {
+            "login": "me"
+          },
+          "repository": {
+            "nameWithOwner": "acme/api"
+          },
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": {
+                    "state": "PENDING"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "number": 7,
+          "title": "No CI here",
+          "url": "https://github.com/other/tool/pull/7",
+          "isDraft": false,
+          "headRefName": "no-ci",
+          "updatedAt": "2026-12-11T12:00:00Z",
+          "reviewDecision": null,
+          "author": null,
+          "repository": {
+            "nameWithOwner": "other/tool"
+          },
+          "commits": {
+            "nodes": [
+              {
+                "commit": {
+                  "statusCheckRollup": null
+                }
+              }
+            ]
+          }
+        },
+        {}
+      ]
+    }
+  }
+}

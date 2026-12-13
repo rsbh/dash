@@ -1,0 +1,47 @@
+/** Which PRs a widget lists: the user's own, or those waiting for their review. */
+export type Variant = 'mine' | 'reviews';
+
+/**
+ * The GitHub search for a widget: open PRs, newest change first. Included
+ * repositories become `repo:` qualifiers, `owner/*` becomes `user:owner`
+ * (which matches organizations too); GitHub ORs them together.
+ */
+export function searchString(variant: Variant, repos: readonly string[] = []): string {
+  const who = variant === 'mine' ? 'author:@me' : 'review-requested:@me';
+  const where = repos.map((repo) =>
+    repo.endsWith('/*') ? `user:${repo.slice(0, -2)}` : `repo:${repo}`,
+  );
+  return ['is:open', 'is:pr', 'archived:false', who, ...where, 'sort:updated-desc'].join(' ');
+}
+
+/** Whether `repo` (owner/name) matches a pattern (owner/name or owner/*); case does not matter. */
+export function repoMatches(pattern: string, repo: string): boolean {
+  const [owner, name] = pattern.toLowerCase().split('/');
+  const [repoOwner, repoName] = repo.toLowerCase().split('/');
+  return owner === repoOwner && (name === '*' || name === repoName);
+}
+
+/** One request for everything a row shows. */
+export const PR_QUERY = `query DashPrs($q: String!, $n: Int!) {
+  search(query: $q, type: ISSUE, first: $n) {
+    nodes {
+      ... on PullRequest {
+        number
+        title
+        url
+        isDraft
+        headRefName
+        updatedAt
+        reviewDecision
+        author { login }
+        repository { nameWithOwner }
+        commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+      }
+    }
+  }
+}`;
+
+/** The API address for a host: api.github.com, or /api/graphql on GitHub Enterprise. */
+export function graphqlUrl(host: string): string {
+  return host === 'github.com' ? 'https://api.github.com/graphql' : `https://${host}/api/graphql`;
+}

@@ -23,6 +23,8 @@ function fakeCtx(refreshMs?: number) {
     setSelection: () => {},
     setTextEntry: () => {},
     setKeyHints: () => {},
+    openUrl: () => Promise.resolve(),
+    copy: () => Promise.resolve(),
   };
   return { ctx, refresh: () => refreshers.forEach((r) => r()) };
 }

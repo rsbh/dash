@@ -1,0 +1,61 @@
+{
+  "data": {
+    "prs": [
+      {
+        "number": 42,
+        "title": "Retry webhook deliveries with backoff",
+        "url": "https://github.com/acme/api/pull/42",
+        "repo": "acme/api",
+        "owner": "acme",
+        "name": "api",
+        "branch": "retry-webhooks",
+        "author": "me",
+        "draft": false,
+        "updatedAt": "2026-12-13T09:10:00Z",
+        "checks": "failing",
+        "review": "changes"
+      },
+      {
+        "number": 318,
+        "title": "Dark mode for the settings page",
+        "url": "https://github.com/acme/web/pull/318",
+        "repo": "acme/web",
+        "owner": "acme",
+        "name": "web",
+        "branch": "settings-dark-mode",
+        "author": "me",
+        "draft": false,
+        "updatedAt": "2026-12-13T08:00:00Z",
+        "checks": "passing",
+        "review": "approved"
+      },
+      {
+        "number": 45,
+        "title": "Rate-limit the public search endpoint",
+        "url": "https://github.com/acme/api/pull/45",
+        "repo": "acme/api",
+        "owner": "acme",
+        "name": "api",
+        "branch": "search-rate-limit",
+        "author": "me",
+        "draft": true,
+        "updatedAt": "2026-12-12T17:30:00Z",
+        "checks": "pending",
+        "review": "pending"
+      },
+      {
+        "number": 7,
+        "title": "Switch the shell prompt to starship",
+        "url": "https://github.com/me/dotfiles/pull/7",
+        "repo": "me/dotfiles",
+        "owner": "me",
+        "name": "dotfiles",
+        "branch": "starship",
+        "author": "me",
+        "draft": false,
+        "updatedAt": "2026-12-11T12:00:00Z"
+      }
+    ],
+    "ascii": false
+  }
+}

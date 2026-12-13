@@ -170,16 +170,16 @@ line. A widget that does not fit in its area shows "too small" instead.
 
 A list of widgets, drawn in the order given. That order is also the Tab order.
 
-| Field      | Type     | Default         | Meaning                                                                        |
-| ---------- | -------- | --------------- | ------------------------------------------------------------------------------ |
-| `id`       | string   | —               | Unique name: letters, digits, `-` and `_`.                                     |
-| `type`     | string   | —               | The widget type, such as `clock` or `text` (see [widgets](widgets/README.md)). |
-| `title`    | string   | the type's name | Shown at the top of the frame.                                                 |
-| `position` | object   | —               | Where the widget goes; see below.                                              |
-| `refresh`  | duration | none            | How often a data widget reloads: `30s`, `5m`, `1h` or `500ms`.                 |
-| `options`  | object   | `{}`            | Settings for this widget type; see the widget's section.                       |
-| `theme`    | object   | none            | Theme tokens for this widget only; see [themes.md](themes.md).                 |
-| `actions`  | object   | none            | Keys that run [actions](#actions) here: `{ enter: checkout }`.                 |
+| Field      | Type     | Default         | Meaning                                                                                                                                         |
+| ---------- | -------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`       | string   | —               | Unique name: letters, digits, `-` and `_`.                                                                                                      |
+| `type`     | string   | —               | The widget type, such as `clock` or `text` (see [widgets](widgets/README.md)).                                                                  |
+| `title`    | string   | the type's name | Shown at the top of the frame.                                                                                                                  |
+| `position` | object   | —               | Where the widget goes; see below.                                                                                                               |
+| `refresh`  | duration | the type's      | How often a data widget reloads: `30s`, `5m`, `1h` or `500ms`. Some types have a default and a minimum (the GitHub ones: `2m`, at least `30s`). |
+| `options`  | object   | `{}`            | Settings for this widget type; see the widget's section.                                                                                        |
+| `theme`    | object   | none            | Theme tokens for this widget only; see [themes.md](themes.md).                                                                                  |
+| `actions`  | object   | none            | Keys that run [actions](#actions) here: `{ enter: checkout }`.                                                                                  |
 
 ### `position`
 
@@ -196,7 +196,8 @@ as errors that name the widgets involved.
 ## Widget types
 
 Each widget type has a page in [widgets/](widgets/README.md) with its options, an example and
-what it needs: [`clock`](widgets/clock.md), [`text`](widgets/text.md) and [`todo`](widgets/todo.md). `dash widgets` lists
+what it needs: [`clock`](widgets/clock.md), [`text`](widgets/text.md), [`todo`](widgets/todo.md),
+[`github-prs`](widgets/github-prs.md) and [`github-reviews`](widgets/github-reviews.md). `dash widgets` lists
 them all and shows whether this machine has what each one needs. A widget that is missing
 something (a program, an environment variable, a terminal) says what and how to fix it in its
 frame instead of loading.

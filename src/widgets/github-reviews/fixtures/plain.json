@@ -1,0 +1,49 @@
+{
+  "data": {
+    "prs": [
+      {
+        "number": 51,
+        "title": "Move billing jobs to the new queue",
+        "url": "https://github.com/acme/api/pull/51",
+        "repo": "acme/api",
+        "owner": "acme",
+        "name": "api",
+        "branch": "billing-queue",
+        "author": "alice",
+        "draft": false,
+        "updatedAt": "2026-12-13T09:30:00Z",
+        "checks": "passing",
+        "review": "pending"
+      },
+      {
+        "number": 322,
+        "title": "Fix the date picker in Safari",
+        "url": "https://github.com/acme/web/pull/322",
+        "repo": "acme/web",
+        "owner": "acme",
+        "name": "web",
+        "branch": "safari-datepicker",
+        "author": "bob",
+        "draft": false,
+        "updatedAt": "2026-12-13T07:45:00Z",
+        "checks": "failing",
+        "review": "pending"
+      },
+      {
+        "number": 12,
+        "title": "Bump Postgres to 17",
+        "url": "https://github.com/acme/infra/pull/12",
+        "repo": "acme/infra",
+        "owner": "acme",
+        "name": "infra",
+        "branch": "postgres-17",
+        "author": "carol",
+        "draft": false,
+        "updatedAt": "2026-12-12T15:00:00Z",
+        "checks": "pending",
+        "review": "pending"
+      }
+    ],
+    "ascii": true
+  }
+}

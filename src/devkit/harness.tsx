@@ -41,6 +41,9 @@ export function previewCtx(id = 'preview'): WidgetCtx {
     setKeyHints: () => {},
     setSelection: () => {},
     setTextEntry: () => {},
+    // A preview opens and copies nothing.
+    openUrl: () => Promise.resolve(),
+    copy: () => Promise.resolve(),
   };
 }
 

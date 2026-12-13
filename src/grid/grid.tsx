@@ -5,6 +5,7 @@ import { ThemeOverride } from '../theme/context.js';
 import { WidgetInputContext } from '../widgets/input.js';
 import type { ActionItem } from '../actions/template.js';
 import { missingRequirements, type Host } from '../widgets/requirements.js';
+import type { WidgetSystem } from '../system/system.js';
 import type { AnyWidgetDef, DataContext, KeyHint, WidgetCtx } from '../widgets/types.js';
 import { computeLayout, type Rect } from './layout.js';
 import { WidgetBody } from './widget-body.js';
@@ -21,6 +22,8 @@ export type GridProps = {
   host: Host;
   /** How widgets load data: programs, the network, the terminal. */
   dataContext: DataContext;
+  /** Opening links and copying, for widgets. */
+  system: WidgetSystem;
   registerRefresh: (id: string, reload: () => void) => () => void;
   setKeyHints: (id: string, hints: readonly KeyHint[]) => void;
   setSelection: (id: string, item: ActionItem | undefined) => void;
@@ -36,6 +39,7 @@ type CellProps = {
   focused: boolean;
   host: Host;
   dataContext: DataContext;
+  system: WidgetSystem;
   registerRefresh: GridProps['registerRefresh'];
   setKeyHints: GridProps['setKeyHints'];
   setSelection: GridProps['setSelection'];
@@ -51,6 +55,7 @@ const Cell = memo(function Cell({
   focused,
   host,
   dataContext,
+  system,
   registerRefresh,
   setKeyHints,
   setSelection,
@@ -78,8 +83,10 @@ const Cell = memo(function Cell({
       setKeyHints: (hints) => setKeyHints(widget.id, hints),
       setSelection: (item) => setSelection(widget.id, item),
       setTextEntry: textEntry,
+      openUrl: system.openUrl,
+      copy: system.copy,
     }),
-    [widget.id, widget.refreshMs, registerRefresh, setKeyHints, setSelection, textEntry],
+    [widget.id, widget.refreshMs, registerRefresh, setKeyHints, setSelection, textEntry, system],
   );
   // A widget that goes away (config reload) stops taking text.
   useEffect(() => () => setTextEntry(widget.id, false), [widget.id, setTextEntry]);
@@ -129,6 +136,7 @@ export function Grid({
   widgetTypes,
   host,
   dataContext,
+  system,
   registerRefresh,
   setKeyHints,
   setSelection,
@@ -154,6 +162,7 @@ export function Grid({
             focused={widget.id === focusedId}
             host={host}
             dataContext={dataContext}
+            system={system}
             registerRefresh={registerRefresh}
             setKeyHints={setKeyHints}
             setSelection={setSelection}

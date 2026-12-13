@@ -4,6 +4,12 @@ import { z } from 'zod';
 import { parseConfig } from '../../src/config/load.js';
 import type { ConfigSource } from '../../src/config/source.js';
 import { createNoneAdapter } from '../../src/terminal/none.js';
+import {
+  allCapabilities,
+  TerminalError,
+  type TabInfo,
+  type TerminalAdapter,
+} from '../../src/terminal/types.js';
 import { builtinCatalog, themeNames } from '../../src/theme/load.js';
 import { useWidgetInput } from '../../src/widgets/input.js';
 import { widgetTypes as builtIn } from '../../src/widgets/registry.js';
@@ -100,3 +106,33 @@ widgets:
 
 /** A terminal adapter for tests: `none`, so nothing depends on the terminal running the tests. */
 export const noTerminal = () => createNoneAdapter();
+
+/** A working adapter that records what it was asked to do. */
+export function recordingAdapter(options: { tabs?: TabInfo[]; fail?: string } = {}) {
+  const calls: { op: string; args: unknown[] }[] = [];
+  const record =
+    (op: string, result: unknown = undefined) =>
+    (...args: unknown[]) => {
+      calls.push({ op, args });
+      return options.fail
+        ? Promise.reject(new TerminalError('failed', options.fail))
+        : Promise.resolve(result);
+    };
+  const pane = { kind: 'pane' as const, adapter: 'rex' as const, id: 'block:9' };
+  const adapter: TerminalAdapter = {
+    id: 'rex',
+    supports: allCapabilities(true),
+    openTab: record('openTab', pane) as TerminalAdapter['openTab'],
+    split: record('split', pane) as TerminalAdapter['split'],
+    send: record('send') as TerminalAdapter['send'],
+    focus: record('focus', true) as TerminalAdapter['focus'],
+    listTabs: record('listTabs', options.tabs ?? []) as TerminalAdapter['listTabs'],
+    findTab: ((name: string) => {
+      calls.push({ op: 'findTab', args: [name] });
+      return Promise.resolve(options.tabs?.find((t) => t.name === name));
+    }) as TerminalAdapter['findTab'],
+    renameTab: record('renameTab') as TerminalAdapter['renameTab'],
+    closeTab: record('closeTab') as TerminalAdapter['closeTab'],
+  };
+  return { adapter, calls };
+}
