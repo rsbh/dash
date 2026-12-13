@@ -5,7 +5,6 @@ export const EXIT_USAGE = 2;
 
 const KNOWN_FLAGS = new Map<string, 'help' | 'version'>([
   ['--help', 'help'],
-  ['-h', 'help'],
   ['--version', 'version'],
 ]);
 
@@ -13,7 +12,7 @@ export const helpText = `Usage
   $ dash [options]
 
 Options
-  --help, -h   Show this help
+  --help       Show this help
   --version    Show the version
 
 Run with no options in an interactive terminal to open the dashboard.

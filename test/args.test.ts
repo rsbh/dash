@@ -6,9 +6,8 @@ describe('parseArgs', () => {
     expect(parseArgs([])).toEqual({ kind: 'run' });
   });
 
-  test('--help and -h ask for help', () => {
+  test('--help asks for help', () => {
     expect(parseArgs(['--help'])).toEqual({ kind: 'help' });
-    expect(parseArgs(['-h'])).toEqual({ kind: 'help' });
   });
 
   test('--version asks for the version', () => {

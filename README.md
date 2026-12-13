@@ -1,0 +1,56 @@
+# dash
+
+A terminal home screen: a grid of widgets (pull requests, reviews, stories, open tabs) that can drive
+Rex and Herdr: open tabs, split panes and start coding agents.
+
+> **Status:** early. This first version is the app shell; widgets come next.
+
+## Requirements
+
+- macOS or Linux
+- [Node.js](https://nodejs.org) 22 or newer to run dash
+- [Bun](https://bun.com) 1.4.5 or newer to develop it
+
+## Development
+
+```sh
+bun install
+bun run dev          # run from source and restart on changes
+bun run build        # compile to dist/
+bun run start        # run the built app with Node
+```
+
+| Command                | What it does                       |
+| ---------------------- | ---------------------------------- |
+| `bun test`             | run the tests                      |
+| `bun run typecheck`    | type-check with `tsc`              |
+| `bun run lint`         | lint with [oxlint](https://oxc.rs) |
+| `bun run format`       | format with `bun fmt`              |
+| `bun run format:check` | check formatting without writing   |
+
+## Using dash
+
+Run `dash` in an interactive terminal to open the dashboard.
+
+| Key                  | Action |
+| -------------------- | ------ |
+| `q`, `Esc`, `Ctrl+C` | quit   |
+
+`dash --help` shows the options and `dash --version` the version.
+
+### dash and the system `dash` shell
+
+Many systems already have a shell called `dash` (`/bin/dash`), and scripts call it by name. To keep
+them working, the `dash` command checks how it was called:
+
+- Shell-style calls go to the system shell, unchanged: `dash -c '...'`, any short option such as
+  `-e` or `+x`, `dash script.sh`, piped input (`echo 'echo hi' | dash`), and scripts that start with
+  `#!/usr/bin/env dash`. Output, exit codes and signals are exactly those of `/bin/dash`.
+- Everything else opens the dashboard: plain `dash` in a terminal, and long options such as
+  `--help`.
+
+To start the interactive shell itself, run `/bin/dash` or `dash -i`.
+
+## License
+
+[MIT](LICENSE)
