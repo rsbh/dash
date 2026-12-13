@@ -36,7 +36,8 @@ Run `dash` in an interactive terminal to open the dashboard.
 | -------------------- | ------ |
 | `q`, `Esc`, `Ctrl+C` | quit   |
 
-`dash --help` shows the options and `dash --version` the version.
+`dash --help` lists the commands and options, and `dash --version` prints the version. See
+[docs/cli.md](docs/cli.md) for every command, the `--json` output, and exit codes.
 
 ### dash and the system `dash` shell
 

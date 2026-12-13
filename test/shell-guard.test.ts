@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, test } from 'bun:test';
-import { decide, findSystemDash, runSystemDash } from '../src/shell-guard.js';
+import { SUBCOMMANDS, decide, findSystemDash, runSystemDash } from '../src/shell-guard.js';
 import { guardCases, type GuardCase } from './shell-guard.cases.js';
 
 const launcherSource = fileURLToPath(new URL('../bin/dash', import.meta.url));
@@ -43,7 +43,7 @@ function writeExecutable(path: string, body: string) {
  * SUBCOMMANDS list), <npmbin>/dash -> launcher symlink (like `npm i -g`),
  * a fake system dash and a fake node that report what they were called with.
  */
-function makeInstall(name: string, subcommands: string[] = []) {
+function makeInstall(name: string, subcommands?: string[]) {
   const base = join(root, name);
   const pkgBin = join(base, 'pkg', 'bin');
   const npmBin = join(base, 'npm-bin');
@@ -52,10 +52,11 @@ function makeInstall(name: string, subcommands: string[] = []) {
   for (const dir of [pkgBin, npmBin, sysBin, cwd]) mkdirSync(dir, { recursive: true });
 
   const launcher = join(pkgBin, 'dash');
-  const source = readFileSync(launcherSource, 'utf8').replace(
-    "SUBCOMMANDS=''",
-    `SUBCOMMANDS='${subcommands.join(' ')}'`,
-  );
+  const original = readFileSync(launcherSource, 'utf8');
+  // Cases from the shared table list their own subcommands; otherwise keep the real list.
+  const source = subcommands
+    ? original.replace(/^SUBCOMMANDS='[^']*'$/m, `SUBCOMMANDS='${subcommands.join(' ')}'`)
+    : original;
   writeExecutable(launcher, source);
   symlinkSync(launcher, join(npmBin, 'dash'));
 
@@ -98,7 +99,7 @@ function runLauncher(install: ReturnType<typeof makeInstall>, c: GuardCase) {
 describe('shell guard: bin/dash launcher', () => {
   guardCases.forEach((c, index) => {
     test(c.name, () => {
-      const install = makeInstall(`case-${index}`, c.subcommands);
+      const install = makeInstall(`case-${index}`, c.subcommands ?? []);
       const { status, stdout } = runLauncher(install, c);
       if (c.expect === 'shell') {
         expect(stdout).toContain(`SHELL ${c.args.join(' ')}`.trimEnd());
@@ -108,6 +109,19 @@ describe('shell guard: bin/dash launcher', () => {
         expect(stdout).toContain(join(install.base, 'pkg', 'dist', 'cli.js'));
       }
     });
+  });
+
+  test('a file named help does not hijack dash help (real subcommand list)', () => {
+    const install = makeInstall('help-file');
+    writeFileSync(join(install.cwd, 'help'), 'echo from-file\n');
+    const result = spawnSync(join(install.npmBin, 'dash'), ['help'], {
+      cwd: install.cwd,
+      env: install.env,
+      input: '',
+      encoding: 'utf8',
+    });
+    expect(result.stdout).toContain('TUI');
+    expect(result.stdout).toContain('cli.js help');
   });
 
   test('skips itself on PATH and falls back when no other dash exists', () => {
@@ -187,6 +201,11 @@ describe('shell guard: bin/dash launcher', () => {
 });
 
 describe('shell guard: src/shell-guard.ts', () => {
+  test('the default subcommand list wins over a file named help', () => {
+    expect(SUBCOMMANDS).toContain('help');
+    expect(decide({ args: ['help'], stdinIsTty: false, isFile: () => true })).toBe('tui');
+  });
+
   guardCases.forEach((c, index) => {
     test(c.name, () => {
       const cwd = join(root, `ts-case-${index}`);
