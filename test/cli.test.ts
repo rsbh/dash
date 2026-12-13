@@ -8,7 +8,7 @@ const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url),
 
 // The shipped CLI runs on Node, so build dist/ and run it with node (not bun).
 beforeAll(() => {
-  const build = spawnSync('npm', ['run', 'build', '--silent'], { encoding: 'utf8' });
+  const build = spawnSync('bun', ['run', 'build'], { encoding: 'utf8' });
   if (build.status !== 0) throw new Error(`build failed:\n${build.stdout}${build.stderr}`);
 });
 

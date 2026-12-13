@@ -16,14 +16,14 @@ Rex and Herdr: open tabs, split panes and start coding agents.
 ```sh
 bun install
 bun run dev          # run from source and restart on changes
-bun run build        # compile to dist/
+bun run build        # bundle to dist/ (runs on Node)
 bun run start        # run the built app with Node
 ```
 
 | Command                | What it does                       |
 | ---------------------- | ---------------------------------- |
 | `bun test`             | run the tests                      |
-| `bun run typecheck`    | type-check with `tsc`              |
+| `bun run typecheck`    | type-check with `bun check`        |
 | `bun run lint`         | lint with [oxlint](https://oxc.rs) |
 | `bun run format`       | format with `bun fmt`              |
 | `bun run format:check` | check formatting without writing   |

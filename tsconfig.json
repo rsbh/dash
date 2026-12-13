@@ -14,8 +14,6 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "forceConsistentCasingInFileNames": true,
-    "rootDir": ".",
-    "outDir": "dist",
     "noEmit": true
   },
   "include": ["src", "test"]

@@ -25,9 +25,9 @@
   },
   "scripts": {
     "dev": "bun --watch src/cli.tsx",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "bun build src/cli.tsx --target node --outdir dist --packages external --sourcemap=linked",
     "start": "node dist/cli.js",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun check",
     "lint": "oxlint --max-warnings 0",
     "format": "bun fmt --no-script",
     "test": "bun test",
@@ -43,7 +43,7 @@
     "@types/react": "^19.3.3",
     "ink-testing-library": "^4.0.0",
     "oxlint": "^1.97.0",
-    "typescript": "~6.0.3"
+    "typescript": "^7.0.2"
   },
   "packageManager": "bun@1.4.5"
 }
