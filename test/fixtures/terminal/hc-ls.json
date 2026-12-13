@@ -1,0 +1,39 @@
+{
+  "hidden_finished": 5,
+  "terminals": [
+    {
+      "address": "t6",
+      "agent": "claude-code",
+      "cwd": "/Users/me",
+      "state": "live",
+      "status": "done",
+      "turn": 22,
+      "where": "authn-rs / 1"
+    },
+    {
+      "address": "t7",
+      "agent": "claude-code",
+      "cwd": "/Users/me/.config/herdr-app",
+      "state": "live",
+      "status": "working",
+      "turn": 70,
+      "where": "authn-rs / 2"
+    },
+    {
+      "address": "t12",
+      "agent": "zsh",
+      "cwd": "/Users/me/projects/dash",
+      "state": "live",
+      "turn": 0,
+      "where": "authn-rs / 2"
+    },
+    {
+      "address": "t13",
+      "agent": "zsh",
+      "cwd": "/Users/me/projects/dash",
+      "state": "live",
+      "turn": 0,
+      "where": "authn-rs / 3"
+    }
+  ]
+}

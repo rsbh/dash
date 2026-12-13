@@ -1,7 +1,13 @@
 import type { ReactNode } from 'react';
 import type { ZodType } from 'zod';
+import type { ActionItem } from '../actions/template.js';
 
-export type KeyHint = { key: string; label: string };
+export type KeyHint = {
+  key: string;
+  label: string;
+  /** Why the key does nothing here (for example "needs Rex or Herdr"); shown dimmed. */
+  disabled?: string;
+};
 
 export type Size = { w: number; h: number };
 
@@ -14,6 +20,11 @@ export type WidgetCtx = {
   registerRefresh: (reload: () => void) => () => void;
   /** Replaces this widget's key hints in the footer while it has focus. */
   setKeyHints: (hints: readonly KeyHint[]) => void;
+  /**
+   * Sets the item actions use for `{{placeholders}}`, such as the highlighted PR
+   * (`{ number: 42, branch: 'fix' }`). Undefined when nothing is selected.
+   */
+  setSelection: (item: ActionItem | undefined) => void;
 };
 
 export type WidgetProps<O> = {

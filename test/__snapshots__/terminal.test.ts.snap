@@ -1,0 +1,141 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`rex adapter argv for each operation 1`] = `
+{
+  "close": [
+    "window",
+    "close",
+    "--session=session:1",
+    "--",
+    "window:2",
+  ],
+  "enter": [
+    "send-key",
+    "--block=block:2",
+    "enter",
+  ],
+  "focus": [
+    "focus",
+    "--session=session:1",
+    "--",
+    "window:2",
+  ],
+  "rename": [
+    "window",
+    "rename",
+    "--session=session:1",
+    "--",
+    "window:2",
+    "-new",
+  ],
+  "send": [
+    "send",
+    "--block=block:2",
+    "--",
+    "-n echo hi",
+  ],
+  "split": [
+    "split",
+    "--block=block:1",
+    "--split=below",
+    "--json",
+    "--cwd=/code",
+    "--focus=false",
+    "--",
+    "bun",
+    "test",
+  ],
+  "splitDefault": [
+    "split",
+    "--block=block:1",
+    "--split=right",
+    "--json",
+  ],
+  "tab": [
+    "window",
+    "new",
+    "--json",
+    "--cwd=/code/app",
+    "PR 42",
+    "--",
+    "gh",
+    "pr",
+    "checkout",
+    "42",
+  ],
+  "tabBackground": [
+    "window",
+    "new",
+    "--json",
+    "--focus=false",
+  ],
+  "tabDashName": [
+    "window",
+    "new",
+    "--json",
+  ],
+  "windows": [
+    "window",
+    "ls",
+    "--session=session:1",
+    "--json",
+    "--short=false",
+  ],
+}
+`;
+
+exports[`herdr adapter argv and JSON payloads for each operation 1`] = `
+{
+  "close": [
+    "do",
+    "tab.close",
+    "{"id":"tb1","confirmed":true}",
+  ],
+  "focusPane": [
+    "do",
+    "pane.focus",
+    "{"terminal":"t7"}",
+  ],
+  "focusTab": [
+    "do",
+    "tab.select",
+    "{"id":"tb1"}",
+  ],
+  "rename": [
+    "do",
+    "tab.rename",
+    "{"id":"tb1","name":"ENG-123"}",
+  ],
+  "send": [
+    "send",
+    "--",
+    "t9",
+    "-n x; y",
+  ],
+  "split": [
+    "do",
+    "pane.split",
+    "{"direction":"right","pane":"p1","argv":["bun","test"]}",
+  ],
+  "splitBelowInFolder": [
+    "do",
+    "pane.split",
+    "{"direction":"down","pane":"p1","argv":["/bin/sh","-c","cd -- \\"$1\\" || exit 1; shift; [ \\"$#\\" -gt 0 ] || set -- \\"\${SHELL:-/bin/sh}\\"; exec \\"$@\\"","dash-split","/code"]}",
+  ],
+  "swap": [
+    "do",
+    "pane.swap",
+    "{"pane":"p2","direction":"left"}",
+  ],
+  "tab": [
+    "do",
+    "tab.new",
+    "{"name":"PR 42","folder":"/code/app","argv":["gh","pr","checkout","42"]}",
+  ],
+  "tabBackground": [
+    "do",
+    "tab.new",
+    "{"name":"logs","focus":false}",
+  ],
+}
+`;

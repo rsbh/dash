@@ -5,6 +5,8 @@ import type { DashConfig } from './schema.js';
 export function defaultConfig(suggestedPath: string, home?: string): DashConfig {
   const path = displayPath(suggestedPath, home);
   return {
+    terminal: { adapter: 'auto' },
+    actions: {},
     grid: { columns: [1, 2], rows: 1, gap: 0 },
     widgets: [
       {

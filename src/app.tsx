@@ -1,10 +1,15 @@
 import { Box, Text, useApp, useInput, useWindowSize } from 'ink';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { disabledHint, runAction } from './actions/run.js';
+import type { ActionItem } from './actions/template.js';
 import { Footer } from './components/footer.js';
+import { StatusLine, type Status } from './components/status-line.js';
 import { Header } from './components/header.js';
 import { formatIssue, type ConfigIssue } from './config/load.js';
 import type { ConfigSource } from './config/source.js';
-import type { DashConfig } from './config/schema.js';
+import type { DashConfig, TerminalConfig } from './config/schema.js';
+import { terminalAdapter } from './terminal/index.js';
+import type { TerminalAdapter } from './terminal/types.js';
 import { cycleFocus, moveFocus, type Direction } from './grid/focus.js';
 import { DEFAULT_THEME } from './theme/builtins.js';
 import { ThemeProvider, useTheme } from './theme/context.js';
@@ -12,13 +17,14 @@ import { builtinCatalog, themeNames, type ThemeCatalog } from './theme/load.js';
 import { Grid } from './grid/grid.js';
 import { computeLayout } from './grid/layout.js';
 import { widgetTypes as builtInTypes } from './widgets/registry.js';
+import { keyName } from './widgets/input.js';
 import type { AnyWidgetDef, KeyHint } from './widgets/types.js';
 
 /** Fallbacks for streams that do not report a size (tests, some pipes). */
 const DEFAULT_COLUMNS = 80;
 const DEFAULT_ROWS = 24;
-/** Header and footer each take two lines (text and a border). */
-const CHROME_ROWS = 4;
+/** Header and footer each take two lines (text and a border), plus the status line. */
+const CHROME_ROWS = 5;
 
 const QUIT: KeyHint = { key: 'q', label: 'quit' };
 const GRID_HINTS: readonly KeyHint[] = [
@@ -104,13 +110,18 @@ export type AppProps = {
   widgetTypes?: readonly AnyWidgetDef[];
   /** No colors (NO_COLOR or --no-color). Defaults to whether NO_COLOR is set. */
   monochrome?: boolean;
+  /** Makes the terminal adapter from the config's `terminal:` settings. Tests pass a fake. */
+  terminal?: (settings: TerminalConfig) => TerminalAdapter;
 };
+
+const DEFAULT_TERMINAL: TerminalConfig = { adapter: 'auto' };
 
 export function App({
   version,
   source,
   widgetTypes = builtInTypes,
   monochrome = (process.env.NO_COLOR ?? '') !== '',
+  terminal = terminalAdapter,
 }: AppProps) {
   const { exit } = useApp();
   const size = useWindowSize();
@@ -133,6 +144,14 @@ export function App({
     const next = names[(names.indexOf(themeName) + 1) % names.length] ?? DEFAULT_THEME;
     setState((s) => ({ ...s, sessionTheme: next }));
   };
+  // A new adapter only when the terminal settings change, not on every config reload.
+  const terminalSettings = JSON.stringify(config?.terminal ?? DEFAULT_TERMINAL);
+  const adapter = useMemo(
+    () => terminal(JSON.parse(terminalSettings) as TerminalConfig),
+    [terminal, terminalSettings],
+  );
+  const [status, setStatus] = useState<Status | undefined>();
+
   const banner = config !== undefined && issues.length > 0;
   const bodyHeight = Math.max(0, rows - CHROME_ROWS - (banner ? 1 : 0));
 
@@ -155,12 +174,34 @@ export function App({
     (id: string, hints: readonly KeyHint[]) => setWidgetHints((all) => ({ ...all, [id]: hints })),
     [],
   );
+  const selections = useRef(new Map<string, ActionItem>());
+  const setSelection = useCallback((id: string, item: ActionItem | undefined) => {
+    if (item) selections.current.set(id, item);
+    else selections.current.delete(id);
+  }, []);
+
+  const focusedWidget = config?.widgets.find((w) => w.id === focused);
+  const bindings = Object.entries(focusedWidget?.actions ?? {});
+  const runBound = (actionName: string) => {
+    const action = config?.actions[actionName];
+    if (!action || focused === undefined) return;
+    const item = selections.current.get(focused) ?? {};
+    setStatus({ tone: 'info', text: `${actionName}…` });
+    runAction(actionName, action, item, adapter).then(
+      (text) => setStatus({ tone: 'success', text }),
+      (error: unknown) =>
+        setStatus({ tone: 'error', text: error instanceof Error ? error.message : String(error) }),
+    );
+  };
 
   useInput((input, key) => {
     if (input === 'q' || key.escape) return exit();
     if (input === 'R') return reload();
     if (input === 'T') return cycleTheme();
     if (!config) return;
+    const name = keyName(input, key);
+    const bound = name === undefined ? undefined : focusedWidget?.actions?.[name];
+    if (bound !== undefined) return runBound(bound);
     if (key.tab) return setFocusedId(cycleFocus(ids, focused, key.shift ? -1 : 1));
     if (input === 'r')
       return focused === undefined ? undefined : refreshers.current.get(focused)?.();
@@ -178,6 +219,14 @@ export function App({
   const hints = config
     ? [
         ...GRID_HINTS,
+        ...bindings.map(([key, actionName]) => {
+          const action = config.actions[actionName];
+          return {
+            key,
+            label: actionName,
+            disabled: action ? disabledHint(action, adapter) : undefined,
+          };
+        }),
         ...((focused === undefined ? undefined : widgetHints[focused]) ??
           focusedDef?.keyHints ??
           []),
@@ -187,7 +236,7 @@ export function App({
   return (
     <ThemeProvider name={themeName} theme={theme} monochrome={monochrome}>
       <Box flexDirection="column" width={columns} height={rows}>
-        <Header version={version} width={columns} />
+        <Header version={version} width={columns} terminal={adapter.id} />
         {banner ? <Banner issues={issues} /> : null}
         {config ? (
           <Grid
@@ -198,10 +247,12 @@ export function App({
             widgetTypes={widgetTypes}
             registerRefresh={registerRefresh}
             setKeyHints={setKeyHints}
+            setSelection={setSelection}
           />
         ) : (
           <ConfigErrors issues={issues} />
         )}
+        <StatusLine status={status} width={columns} />
         <Footer hints={hints} width={columns} />
       </Box>
     </ThemeProvider>

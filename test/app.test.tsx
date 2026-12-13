@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { App } from '../src/app.js';
 import type { ConfigSource } from '../src/config/source.js';
 import { fileConfigSource } from '../src/config/source.js';
-import { memorySource, testTypes, twoByTwo } from './fixtures/widgets.js';
+import { memorySource, noTerminal, testTypes, twoByTwo } from './fixtures/widgets.js';
 
 afterEach(() => cleanup());
 
@@ -28,7 +28,13 @@ function renderApp(source: ConfigSource = memorySource(twoByTwo).source) {
   }
   const instance = render(
     <>
-      <App version="0.1.0" source={source} widgetTypes={testTypes} monochrome />
+      <App
+        terminal={noTerminal}
+        version="0.1.0"
+        source={source}
+        widgetTypes={testTypes}
+        monochrome
+      />
       <Probe />
     </>,
   );

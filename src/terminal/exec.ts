@@ -1,0 +1,150 @@
+import { execFile } from 'node:child_process';
+import { accessSync, constants, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { TerminalError } from './types.js';
+
+type Env = Record<string, string | undefined>;
+
+/** The CLIs the adapters call, by the config key that overrides each one. */
+export const BINARIES = {
+  rex: {
+    command: 'rex',
+    known: (home: string) => [
+      '/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex',
+      join(home, 'Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex'),
+    ],
+  },
+  herdrApp: {
+    command: 'herdr-app',
+    known: (home: string) => [join(home, '.local/bin/herdr-app')],
+  },
+  hc: {
+    command: 'hc',
+    known: (home: string) => [
+      join(home, '.local/bin/hc'),
+      join(home, '.local/share/herdr-core/current/Contents/MacOS/herdr-core'),
+    ],
+  },
+} as const;
+
+export type BinaryKey = keyof typeof BINARIES;
+export type BinaryPaths = Partial<Record<BinaryKey, string>>;
+
+function isExecutable(path: string): boolean {
+  try {
+    if (!statSync(path).isFile()) return false;
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Finds a CLI: the path from the config (`terminal.bin`), then PATH, then the
+ * places the apps install it. A missing binary names every place looked.
+ */
+export function resolveBinary(
+  key: BinaryKey,
+  options: { configured?: BinaryPaths; env?: Env; home?: string } = {},
+): string {
+  const { command, known } = BINARIES[key];
+  const env = options.env ?? process.env;
+  const configured = options.configured?.[key];
+  if (configured !== undefined) {
+    if (isExecutable(configured)) return configured;
+    throw new TerminalError(
+      'not_found',
+      `\`${command}\` was not found at ${configured} (terminal.bin.${key} in the config)`,
+    );
+  }
+  const pathDirs = (env.PATH ?? '').split(delimiter).filter(Boolean);
+  const candidates = [
+    ...pathDirs.map((dir) => join(dir, command)),
+    ...known(options.home ?? homedir()),
+  ];
+  const found = candidates.find(isExecutable);
+  if (found) return found;
+  throw new TerminalError(
+    'not_found',
+    `\`${command}\` was not found (looked on PATH and in ${known(options.home ?? homedir()).join(', ')}; set terminal.bin.${key} in the config)`,
+  );
+}
+
+export const EXEC_TIMEOUT_MS = 5000;
+
+/** Runs a CLI and returns its stdout. */
+export type Exec = (key: BinaryKey, args: readonly string[]) => Promise<string>;
+
+/** The first useful line of a failed command's output (Herdr prints `{"error": "..."}`). */
+function failureText(stdout: string, stderr: string): string {
+  for (const text of [stdout, stderr]) {
+    try {
+      const parsed = JSON.parse(text) as { error?: unknown };
+      if (typeof parsed.error === 'string') return parsed.error;
+    } catch {
+      // not JSON
+    }
+  }
+  const line = `${stderr}\n${stdout}`.split('\n').find((l) => l.trim() !== '');
+  return line?.replace(/^Error:\s*/, '').trim() ?? 'no output';
+}
+
+/**
+ * An Exec that calls the real binaries with execFile: an argument list, no
+ * shell, and a 5 second timeout. Binaries are looked up once per session.
+ */
+export function createExec(
+  options: { configured?: BinaryPaths; env?: Env; home?: string; timeoutMs?: number } = {},
+): Exec {
+  const cache = new Map<BinaryKey, string>();
+  const timeout = options.timeoutMs ?? EXEC_TIMEOUT_MS;
+  return (key, args) => {
+    let bin: string;
+    try {
+      bin = cache.get(key) ?? resolveBinary(key, options);
+      cache.set(key, bin);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    const name = BINARIES[key].command;
+    return new Promise((resolve, reject) => {
+      execFile(
+        bin,
+        [...args],
+        { timeout, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, ...options.env } },
+        (error, stdout, stderr) => {
+          if (!error) return resolve(stdout);
+          const failed = error as NodeJS.ErrnoException & { killed?: boolean; code?: unknown };
+          if (failed.code === 'ENOENT') {
+            return reject(new TerminalError('not_found', `\`${name}\` was not found at ${bin}`));
+          }
+          if (failed.killed) {
+            return reject(
+              new TerminalError(
+                'timeout',
+                `\`${name} ${args[0] ?? ''}\` timed out after ${timeout / 1000} s`,
+              ),
+            );
+          }
+          reject(
+            new TerminalError(
+              'failed',
+              `\`${name} ${args[0] ?? ''}\` failed: ${failureText(stdout, stderr)}`,
+            ),
+          );
+        },
+      );
+    });
+  };
+}
+
+/** Parses a CLI's JSON output, or fails with a message naming the command. */
+export function parseJson<T>(text: string, what: string): T {
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new TerminalError('bad_output', `${what} did not print JSON`);
+  }
+}

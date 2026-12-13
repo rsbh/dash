@@ -3,6 +3,7 @@ import { memo, useMemo } from 'react';
 import type { DashConfig, WidgetConfig } from '../config/schema.js';
 import { ThemeOverride } from '../theme/context.js';
 import { WidgetInputContext } from '../widgets/input.js';
+import type { ActionItem } from '../actions/template.js';
 import type { AnyWidgetDef, KeyHint, WidgetCtx } from '../widgets/types.js';
 import { computeLayout, type Rect } from './layout.js';
 import { WidgetFrame } from './widget-frame.js';
@@ -15,6 +16,7 @@ export type GridProps = {
   widgetTypes: readonly AnyWidgetDef[];
   registerRefresh: (id: string, reload: () => void) => () => void;
   setKeyHints: (id: string, hints: readonly KeyHint[]) => void;
+  setSelection: (id: string, item: ActionItem | undefined) => void;
 };
 
 type CellProps = {
@@ -24,6 +26,7 @@ type CellProps = {
   focused: boolean;
   registerRefresh: GridProps['registerRefresh'];
   setKeyHints: GridProps['setKeyHints'];
+  setSelection: GridProps['setSelection'];
 };
 
 /** One widget. Memoized, so a refresh in one widget does not redraw the others. */
@@ -34,6 +37,7 @@ const Cell = memo(function Cell({
   focused,
   registerRefresh,
   setKeyHints,
+  setSelection,
 }: CellProps) {
   const ctx = useMemo<WidgetCtx>(
     () => ({
@@ -41,12 +45,17 @@ const Cell = memo(function Cell({
       refreshMs: widget.refreshMs,
       registerRefresh: (reload) => registerRefresh(widget.id, reload),
       setKeyHints: (hints) => setKeyHints(widget.id, hints),
+      setSelection: (item) => setSelection(widget.id, item),
     }),
-    [widget.id, widget.refreshMs, registerRefresh, setKeyHints],
+    [widget.id, widget.refreshMs, registerRefresh, setKeyHints, setSelection],
   );
   const input = useMemo(
-    () => ({ focused, capturesArrows: def.capturesArrows ?? false }),
-    [focused, def.capturesArrows],
+    () => ({
+      focused,
+      capturesArrows: def.capturesArrows ?? false,
+      actionKeys: new Set(Object.keys(widget.actions ?? {})),
+    }),
+    [focused, def.capturesArrows, widget.actions],
   );
   const { Component } = def;
   return (
@@ -74,6 +83,7 @@ export function Grid({
   widgetTypes,
   registerRefresh,
   setKeyHints,
+  setSelection,
 }: GridProps) {
   const layout = useMemo(
     () => computeLayout(config.grid, config.widgets, { width, height }),
@@ -94,6 +104,7 @@ export function Grid({
             focused={widget.id === focusedId}
             registerRefresh={registerRefresh}
             setKeyHints={setKeyHints}
+            setSelection={setSelection}
           />
         );
       })}

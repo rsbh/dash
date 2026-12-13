@@ -5,6 +5,21 @@
 # file. Built-in themes: default, dark, light, high-contrast. See docs/themes.md.
 theme: night
 
+# Actions open tabs and splits in the terminal dash runs in (Rex or Herdr).
+# The Notes widget below binds Enter and s to them. See docs/config.md.
+actions:
+  # A shell tab in your home folder. If a tab named dash-shell is already open, it is shown instead.
+  shell:
+    kind: tab
+    name: dash-shell
+    cwd: '~' # quoted: a bare ~ means empty in YAML
+  # top in a split to the right of dash; dash keeps the keyboard.
+  top:
+    kind: split
+    direction: right
+    command: top
+    focus: false
+
 # The grid has 3 columns (the middle one twice as wide) and 2 equal rows.
 grid:
   columns: [1, 2, 1]
@@ -32,5 +47,6 @@ widgets:
     title: Notes
     position: { col: 0, row: 1, colSpan: 3 }
     options:
-      text: Press Tab or h/j/k/l to move between widgets, r to refresh, q to quit.
+      text: Tab or h/j/k/l moves between widgets. Here, Enter opens a shell tab and s splits top.
       align: center
+    actions: { enter: shell, s: top }

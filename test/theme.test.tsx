@@ -14,7 +14,7 @@ import { builtinCatalog, loadThemeCatalog, themeNames } from '../src/theme/load.
 import { resolveTheme, type ThemeFileEntry } from '../src/theme/resolve.js';
 import { swatches } from '../src/theme/swatch.js';
 import { COLOR_TOKENS, themeSchema, tokenOverridesSchema } from '../src/theme/tokens.js';
-import { memorySource, testTypes } from './fixtures/widgets.js';
+import { memorySource, testTypes, noTerminal } from './fixtures/widgets.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const temp = realpathSync(mkdtempSync(join(tmpdir(), 'dash-theme-')));
@@ -253,6 +253,7 @@ widgets:
   test('the configured theme colors the UI', () => {
     const app = render(
       <App
+        terminal={noTerminal}
         version="0.1.0"
         source={memorySource(twoTexts('dark')).source}
         widgetTypes={testTypes}
@@ -265,6 +266,7 @@ widgets:
   test('a per-widget override applies only inside that widget', () => {
     const app = render(
       <App
+        terminal={noTerminal}
         version="0.1.0"
         source={memorySource(twoTexts('dark', '{ text: "#ff0000" }')).source}
         widgetTypes={testTypes}
@@ -283,7 +285,13 @@ widgets:
   test('T cycles themes for the session, in sorted order', async () => {
     const memory = memorySource(twoTexts());
     const app = render(
-      <App version="0.1.0" source={memory.source} widgetTypes={testTypes} monochrome={false} />,
+      <App
+        terminal={noTerminal}
+        version="0.1.0"
+        source={memory.source}
+        widgetTypes={testTypes}
+        monochrome={false}
+      />,
     );
     await tick();
     const accentOf = (name: string) => toInkColor(builtinThemes.get(name)!.accent);
@@ -300,7 +308,13 @@ widgets:
   test('a T choice does not come back after the config theme changes and changes back', async () => {
     const memory = memorySource(twoTexts());
     const app = render(
-      <App version="0.1.0" source={memory.source} widgetTypes={testTypes} monochrome={false} />,
+      <App
+        terminal={noTerminal}
+        version="0.1.0"
+        source={memory.source}
+        widgetTypes={testTypes}
+        monochrome={false}
+      />,
     );
     await tick();
     app.stdin.write('T'); // default → high-contrast
@@ -318,7 +332,13 @@ widgets:
   test('a T choice survives a reload that keeps the config theme', async () => {
     const memory = memorySource(twoTexts());
     const app = render(
-      <App version="0.1.0" source={memory.source} widgetTypes={testTypes} monochrome={false} />,
+      <App
+        terminal={noTerminal}
+        version="0.1.0"
+        source={memory.source}
+        widgetTypes={testTypes}
+        monochrome={false}
+      />,
     );
     await tick();
     app.stdin.write('T');
@@ -332,7 +352,13 @@ widgets:
   test('the session theme is dropped when the config theme changes', async () => {
     const memory = memorySource(twoTexts());
     const app = render(
-      <App version="0.1.0" source={memory.source} widgetTypes={testTypes} monochrome={false} />,
+      <App
+        terminal={noTerminal}
+        version="0.1.0"
+        source={memory.source}
+        widgetTypes={testTypes}
+        monochrome={false}
+      />,
     );
     await tick();
     app.stdin.write('T');
@@ -354,6 +380,7 @@ widgets:
   const frame = (theme: string, monochrome = false) =>
     render(
       <App
+        terminal={noTerminal}
         version="0.1.0"
         source={memorySource(textOnly(theme)).source}
         widgetTypes={testTypes}
@@ -379,6 +406,7 @@ widgets:
     writeFileSync(join(configDir, 'config.yaml'), textOnly('twin'));
     const app = render(
       <App
+        terminal={noTerminal}
         version="0.1.0"
         source={fileConfigSource({
           kind: 'file',
@@ -395,6 +423,7 @@ widgets:
     const output =
       render(
         <App
+          terminal={noTerminal}
           version="0.1.0"
           source={{
             ...memorySource(textOnly('default')).source,
@@ -432,7 +461,9 @@ describe('live theme reload', () => {
       path: join(configDir, 'config.yaml'),
       explicit: true,
     });
-    const app = render(<App version="0.1.0" source={source} monochrome={false} />);
+    const app = render(
+      <App terminal={noTerminal} version="0.1.0" source={source} monochrome={false} />,
+    );
     expect(app.lastFrame()).toContain(fg('#111111'));
     writeFileSync(join(configDir, 'themes', 'night.yaml'), 'extends: dark\naccent: "#222222"\n');
     const end = Date.now() + 2000;
@@ -453,7 +484,9 @@ describe('themes folder created later', () => {
       path: join(configDir, 'config.yaml'),
       explicit: true,
     });
-    const app = render(<App version="0.1.0" source={source} monochrome={false} />);
+    const app = render(
+      <App terminal={noTerminal} version="0.1.0" source={source} monochrome={false} />,
+    );
     const waitFor = async (hex: string) => {
       const end = Date.now() + 2500;
       while (Date.now() < end && !(app.lastFrame() ?? '').includes(fg(hex))) await tick(25);
@@ -487,7 +520,9 @@ describe('themes folder replaced or broken', () => {
       path: join(configDir, 'config.yaml'),
       explicit: true,
     });
-    const app = render(<App version="0.1.0" source={source} monochrome={false} />);
+    const app = render(
+      <App terminal={noTerminal} version="0.1.0" source={source} monochrome={false} />,
+    );
     const waitFor = async (hex: string) => {
       const end = Date.now() + 2500;
       while (Date.now() < end && !(app.lastFrame() ?? '').includes(fg(hex))) await tick(25);

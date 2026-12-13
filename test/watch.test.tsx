@@ -7,6 +7,7 @@ import { App } from '../src/app.js';
 import { findConfig } from '../src/config/paths.js';
 import { fileConfigSource } from '../src/config/source.js';
 import { watchConfig } from '../src/config/watch.js';
+import { noTerminal } from './fixtures/widgets.js';
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), 'dash-watch-')));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -58,7 +59,9 @@ describe('live reload from disk', () => {
 
     const location = findConfig({ env: { XDG_CONFIG_HOME: xdg } });
     expect(location).toEqual({ kind: 'file', path: file, explicit: false });
-    const app = render(<App version="0.1.0" source={fileConfigSource(location)} />);
+    const app = render(
+      <App terminal={noTerminal} version="0.1.0" source={fileConfigSource(location)} />,
+    );
     expect(app.lastFrame()).toContain('first');
 
     writeFileSync(file, config('second'));
@@ -78,7 +81,7 @@ describe('review fixes: first config file', () => {
     const location = findConfig({ env });
     expect(location.kind).toBe('none');
     const source = fileConfigSource(location, { find: () => findConfig({ env }) });
-    const app = render(<App version="0.1.0" source={source} />);
+    const app = render(<App terminal={noTerminal} version="0.1.0" source={source} />);
     expect(app.lastFrame()).toContain('Welcome to dash');
 
     const file = join(xdg, 'dash', 'config.yaml');
