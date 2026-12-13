@@ -130,12 +130,12 @@ describe('config validation', () => {
   });
 
   test('an unknown type names the field path and lists the known types', () => {
-    const text = `${valid}  - id: w\n    type: weather\n    position: { col: 0, row: 1 }\n`;
+    const text = `${valid}  - id: w\n    type: no-such-widget\n    position: { col: 0, row: 1 }\n`;
     const issues = issuesOf(text);
     expect(issues).toContainEqual(
       expect.objectContaining({
         path: 'widgets[2].type',
-        message: 'unknown widget type "weather". Known types: clock, text',
+        message: `unknown widget type "no-such-widget". Known types: ${widgetTypes.map((w) => w.type).join(', ')}`,
         line: 16,
       }),
     );
@@ -258,7 +258,7 @@ describe('review fixes: parsing', () => {
 
   test('valid JSON still gets line numbers for validation errors', () => {
     const json =
-      '{\n  "grid": { "columns": 1, "rows": 1 },\n  "widgets": [\n    { "id": "w", "type": "weather", "position": { "col": 0, "row": 0 } }\n  ]\n}\n';
+      '{\n  "grid": { "columns": 1, "rows": 1 },\n  "widgets": [\n    { "id": "w", "type": "no-such-widget", "position": { "col": 0, "row": 0 } }\n  ]\n}\n';
     const result = parse(json, 'config.json');
     expect(result.ok).toBe(false);
     if (result.ok) return;

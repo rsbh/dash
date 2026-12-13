@@ -252,6 +252,6 @@ describe('dash widgets', () => {
     expect(listing.every((w) => w.ready)).toBe(true);
     const text = run();
     expect(text.status).toBe(0);
-    expect(text.stdout).toContain('clock  The time and date, in any time zone');
+    expect(text.stdout).toMatch(/^clock +The time and date, in any time zone$/m);
   });
 });

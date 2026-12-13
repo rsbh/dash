@@ -139,7 +139,7 @@ describe('widget docs generator', () => {
 describe('the generated files check', () => {
   test('a new widget folder without the regenerated registry and docs fails, with the command', () => {
     const root = copyRepo('stale-registry');
-    createWidget(root, 'weather', 'someone');
+    createWidget(root, 'zz-stale-check', 'someone');
     const check = spawnSync(process.execPath, [join(repo, 'scripts/generate.ts'), '--check'], {
       env: { ...process.env, DASH_GEN_ROOT: root },
       encoding: 'utf8',
@@ -147,7 +147,7 @@ describe('the generated files check', () => {
     expect(check.status).toBe(1);
     expect(check.stderr).toContain('src/widgets/registry.gen.ts');
     // A doc that does not exist yet counts as out of date.
-    expect(check.stderr).toContain('docs/widgets/weather.md');
+    expect(check.stderr).toContain('docs/widgets/zz-stale-check.md');
     expect(check.stderr).toContain('Run `bun run generate` and commit the result.');
   });
 });

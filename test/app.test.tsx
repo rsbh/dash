@@ -214,11 +214,11 @@ describe('reloading the config', () => {
     const memory = memorySource(twoByTwo);
     const app = renderApp(memory.source);
     await tick();
-    memory.save(twoByTwo.replace('id: b, type: probe', 'id: b, type: weather'));
+    memory.save(twoByTwo.replace('id: b, type: probe', 'id: b, type: no-such-widget'));
     await tick();
     expect(app.frame()).toContain('B keys');
     expect(app.frame()).toContain('Config not applied');
-    expect(app.frame()).toContain('weather');
+    expect(app.frame()).toContain('no-such-widget');
     memory.save(twoByTwo);
     await tick();
     expect(app.frame()).not.toContain('Config not applied');
