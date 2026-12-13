@@ -1,25 +1,21 @@
 #!/usr/bin/env node
 import { render } from 'ink';
 import { App } from './app.js';
-import { EXIT_USAGE, helpText, parseArgs } from './args.js';
+import { runCli } from './cli/router.js';
+import { commands } from './commands/index.gen.js';
 import { version } from './version.js';
 
 async function main(): Promise<number> {
-  const parsed = parseArgs(process.argv.slice(2));
-
-  switch (parsed.kind) {
-    case 'help':
-      process.stdout.write(`${helpText}\n`);
-      return 0;
-    case 'version':
-      process.stdout.write(`${version}\n`);
-      return 0;
-    case 'error':
-      process.stderr.write(`dash: ${parsed.message}\nRun \`dash --help\` for usage.\n`);
-      return EXIT_USAGE;
-    case 'run':
-      break;
-  }
+  const outcome = await runCli(process.argv.slice(2), {
+    stdout: (text) => process.stdout.write(text),
+    stderr: (text) => process.stderr.write(text),
+    stdinIsTTY: process.stdin.isTTY === true,
+    stdoutIsTTY: process.stdout.isTTY === true,
+    env: process.env,
+    version,
+    commands,
+  });
+  if (outcome.kind === 'exit') return outcome.code;
 
   if (!process.stdout.isTTY || !process.stdin.isTTY) {
     process.stderr.write(

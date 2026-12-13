@@ -25,14 +25,18 @@
   },
   "scripts": {
     "dev": "bun --watch src/cli.tsx",
+    "prebuild": "bun run generate",
     "build": "bun build src/cli.tsx --target node --outdir dist --packages external --sourcemap=linked",
     "prepack": "bun run build",
     "start": "node dist/cli.js",
     "typecheck": "bun check",
     "lint": "oxlint --max-warnings 0",
     "format": "bun fmt --no-script",
+    "pretest": "bun run generate",
     "test": "bun test",
-    "format:check": "bun fmt --no-script --check"
+    "format:check": "bun fmt --no-script --check",
+    "generate": "bun scripts/gen-subcommands.ts",
+    "generate:check": "bun scripts/gen-subcommands.ts --check"
   },
   "dependencies": {
     "ink": "^8.0.0",

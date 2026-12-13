@@ -38,6 +38,24 @@ describe('dash CLI', () => {
     expect(stderr).toContain('--nope');
   });
 
+  test('--help lists the commands', () => {
+    expect(run(['--help']).stdout).toMatch(/Commands\n\s+help\s+Show help/);
+  });
+
+  test('dash help --json prints one JSON document', () => {
+    const { code, stdout } = run(['help', '--json']);
+    expect(code).toBe(0);
+    expect(JSON.parse(stdout)).toContainEqual(expect.objectContaining({ name: 'help' }));
+  });
+
+  test('an unknown command exits 2 and suggests a close one', () => {
+    const { code, stderr, stdout } = run(['hlep']);
+    expect(code).toBe(2);
+    expect(stdout).toBe('');
+    expect(stderr).toContain('hlep is not a dash command.');
+    expect(stderr).toContain('Did you mean: help?');
+  });
+
   test('without a terminal it exits 1 and explains why', () => {
     const { code, stderr } = run([]);
     expect(code).toBe(1);
