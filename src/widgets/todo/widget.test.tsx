@@ -178,7 +178,14 @@ describe('todo in dash', () => {
     writeFileSync(file, 'not json');
     const { frame, type } = start(file);
     await tick();
-    expect(frame()).toContain('not valid JSON');
+    // The todo frame's text as one line: the message wraps where the temp path ends.
+    const todoText = frame()
+      .split('\n')
+      .map((line) => line.split(/[┃│║]/)[1] ?? '')
+      .join(' ')
+      .replaceAll(/\s+/g, ' ');
+    expect(todoText).toContain('is not valid JSON');
+    expect(todoText).toContain('fix it or move it away');
     await type('a', 'x', '\r');
     expect(readFileSync(file, 'utf8')).toBe('not json');
   });
