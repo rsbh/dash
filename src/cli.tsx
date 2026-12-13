@@ -2,6 +2,9 @@
 import { render } from 'ink';
 import { App } from './app.js';
 import { runCli } from './cli/router.js';
+import { findConfig } from './config/paths.js';
+import { fileConfigSource } from './config/source.js';
+import { existsSync } from 'node:fs';
 import { commands } from './commands/index.gen.js';
 import { version } from './version.js';
 
@@ -18,6 +21,13 @@ async function main(): Promise<number> {
   });
   if (outcome.kind === 'exit') return outcome.code;
 
+  const explicit = outcome.shared.config;
+  const location = findConfig({ explicit });
+  if (location.kind === 'file' && location.explicit && !existsSync(location.path)) {
+    process.stderr.write(`dash: config file not found: ${explicit}\n`);
+    return 1;
+  }
+
   if (!process.stdout.isTTY || !process.stdin.isTTY) {
     process.stderr.write(
       'dash: the dashboard needs an interactive terminal (stdin and stdout must be a TTY).\n',
@@ -25,7 +35,7 @@ async function main(): Promise<number> {
     return 1;
   }
 
-  const instance = render(<App version={version} />, {
+  const instance = render(<App version={version} source={fileConfigSource(location)} />, {
     exitOnCtrlC: true,
     alternateScreen: true,
   });

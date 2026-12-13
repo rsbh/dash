@@ -1,6 +1,8 @@
 import { Box, Text } from 'ink';
 
-export type KeyHint = { key: string; label: string };
+import type { KeyHint } from '../widgets/types.js';
+
+export type { KeyHint };
 
 export function Footer({ hints, width }: { hints: readonly KeyHint[]; width: number }) {
   return (

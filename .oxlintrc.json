@@ -5,12 +5,28 @@
     "correctness": "error",
     "suspicious": "warn"
   },
-  "env": { "node": true, "es2024": true },
+  "env": {
+    "node": true,
+    "es2024": true
+  },
   "ignorePatterns": ["dist/", "openspec/", "coverage/"],
   "rules": {
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "warn",
     "react/react-in-jsx-scope": "off",
-    "typescript/no-unused-vars": ["error", { "argsIgnorePattern": "^_" }]
-  }
+    "typescript/no-unused-vars": [
+      "error",
+      {
+        "argsIgnorePattern": "^_"
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["test/**"],
+      "rules": {
+        "unicorn/consistent-function-scoping": "off"
+      }
+    }
+  ]
 }
