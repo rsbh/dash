@@ -1,11 +1,14 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import {
   lstatSync,
+  chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -24,6 +27,7 @@ import { memorySource } from '../../../test/fixtures/widgets.js';
 import { widgetTypes } from '../registry.js';
 import todo from './index.js';
 import { advance, nextStatus, readTodos, todoPath, updateTodos, withLock } from './store.js';
+import { dropLastCharacter } from './widget.js';
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), 'dash-todo-')));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -134,6 +138,80 @@ describe('todo store', () => {
     expect(readFileSync(`${file}.lock`, 'utf8')).toEndWith(':paused');
   });
 
+  test("another machine's or an unreadable lock is never assumed abandoned", async () => {
+    for (const owner of ['other-host:1:x', 'not a lock']) {
+      const file = freshFile();
+      await updateTodos(file, () => []);
+      writeFileSync(`${file}.lock`, owner);
+      const old = new Date(Date.now() - 60_000);
+      utimesSync(`${file}.lock`, old, old);
+      const add = updateTodos(file, (list) => [...list, { id: 'a', text: 'a', status: 'todo' }]);
+      expect(add).rejects.toThrow('busy');
+      await add.catch(() => {});
+      expect(readFileSync(`${file}.lock`, 'utf8')).toBe(owner);
+    }
+  }, 10_000);
+
+  test('recovering a stale lock is exclusive: it waits for a recovery under way', async () => {
+    const file = freshFile();
+    await updateTodos(file, () => []);
+    const dead = `${hostname()}:4194999:dead`;
+    writeFileSync(`${file}.lock`, dead);
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(`${file}.lock`, old, old);
+    // A live dash is recovering it: this one does not remove it as well.
+    writeFileSync(`${file}.lock.break`, `${hostname()}:${process.pid}:recovering`);
+    const add = updateTodos(file, (list) => [...list, { id: 'a', text: 'a', status: 'todo' }]);
+    expect(add).rejects.toThrow('busy');
+    await add.catch(() => {});
+    expect(readFileSync(`${file}.lock`, 'utf8')).toBe(dead);
+    // A recovery left by a dash that died is cleared, and recovery goes on.
+    writeFileSync(`${file}.lock.break`, `${hostname()}:4194999:died`);
+    await updateTodos(file, (list) => [...list, { id: 'a', text: 'a', status: 'todo' }]);
+    expect(items(file)).toHaveLength(1);
+    expect(existsSync(`${file}.lock.break`)).toBe(false);
+  });
+
+  test('a stale lock that cannot be removed fails the change instead of hanging', async () => {
+    const file = freshFile();
+    await updateTodos(file, () => []);
+    writeFileSync(`${file}.lock`, `${hostname()}:4194999:dead`);
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(`${file}.lock`, old, old);
+    chmodSync(dirname(file), 0o555);
+    try {
+      const add = updateTodos(file, (list) => [...list, { id: 'a', text: 'a', status: 'todo' }]);
+      expect(add).rejects.toThrow();
+      await add.catch(() => {});
+    } finally {
+      chmodSync(dirname(file), 0o755);
+    }
+  });
+
+  test("a save keeps the file's permissions", async () => {
+    const file = freshFile();
+    await updateTodos(file, () => []);
+    chmodSync(file, 0o600);
+    await updateTodos(file, (list) => [...list, { id: 'a', text: 'a', status: 'todo' }]);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  test('a relative link resolves against the folder it is really in', async () => {
+    const root = dirname(freshFile());
+    mkdirSync(join(root, 'real', 'subdir'), { recursive: true });
+    await updateTodos(join(root, 'real', 'todo.json'), () => [
+      { id: 'a', text: 'a', status: 'todo' },
+    ]);
+    symlinkSync('../todo.json', join(root, 'real', 'subdir', 'todo.link'));
+    symlinkSync(join(root, 'real', 'subdir'), join(root, 'alias'));
+    await updateTodos(join(root, 'alias', 'todo.link'), (list) => [
+      ...list,
+      { id: 'b', text: 'b', status: 'todo' },
+    ]);
+    expect(items(join(root, 'real', 'todo.json')).map((i) => i.id)).toEqual(['a', 'b']);
+    expect(existsSync(join(root, 'todo.json'))).toBe(false);
+  });
+
   test('a holder whose lock was taken over does not publish', async () => {
     const file = freshFile();
     await updateTodos(file, () => [{ id: 'mine', text: 'mine', status: 'todo' }]);
@@ -222,6 +300,29 @@ describe('todo widget', () => {
     );
     expect(ui.lastFrame()).toContain('not valid JSON');
     expect(selections.at(-1)).toBeUndefined();
+  });
+
+  test('Backspace removes a whole character', () => {
+    expect(dropLastCharacter('Call 🚀')).toBe('Call ');
+    expect(dropLastCharacter('café')).toBe('caf');
+    expect(dropLastCharacter('👍🏽')).toBe('');
+    expect(dropLastCharacter('')).toBe('');
+  });
+
+  test('while typing, renderWidget sends it every key, as dash does', async () => {
+    const ui = renderWidget(todo, { fixture: fixture('default') });
+    await tick();
+    for (const key of ['a', 'q', 'r', 'x', '\r']) {
+      ui.stdin.write(key);
+      await tick();
+    }
+    expect(ui.lastFrame()).toContain('[ ] qrx');
+    for (const key of ['a', 'z', '\u001B']) {
+      ui.stdin.write(key);
+      await tick(80);
+    }
+    expect(ui.lastFrame()).not.toContain('new:');
+    expect(ui.lastFrame()).not.toContain('[ ] z');
   });
 
   test('an empty list says how to add an item', () => {
@@ -326,6 +427,25 @@ describe('todo in dash', () => {
     await eventually(() =>
       expect(items(file).map((i) => i.status)).toEqual(['todo', 'todo', 'doing']),
     );
+  });
+
+  test('a failed save keeps the editor open with its text, to try again', async () => {
+    const file = freshFile();
+    await updateTodos(file, () => []);
+    const { type, frame } = start(file);
+    await eventually(() => expect(frame()).toContain('Press a to add an item'));
+    chmodSync(dirname(file), 0o555);
+    try {
+      await type('a', 'Keep me', '\r');
+      await eventually(() => expect(frame()).toContain('new: Keep me'));
+      await tick(100);
+      expect(frame()).toContain('new: Keep me');
+    } finally {
+      chmodSync(dirname(file), 0o755);
+    }
+    await type('\r');
+    await eventually(() => expect(items(file).map((i) => i.text)).toEqual(['Keep me']));
+    await eventually(() => expect(frame()).not.toContain('new:'));
   });
 
   test('an invalid file shows the error and stays as it was', async () => {

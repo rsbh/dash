@@ -75,6 +75,8 @@ widgets:
 - The file is created when you add the first item, and you can edit it by hand.
 - Several dash windows on this machine can share one file: each change takes a
   lock (`todo.json.lock`) and reads the file again first, so no change is lost.
+  A lock left by a dash that crashed on this machine is cleared on its own; if
+  dash says the file is busy and no dash is running, remove the lock file.
   Keeping the file in a folder synced between machines is not safe: two
   machines changing it at once can overwrite each other.
 - dash sees changes made elsewhere when it loads the list again: press `r`, or

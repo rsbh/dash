@@ -375,6 +375,66 @@ describe('review: grid and harness', () => {
 });
 
 describe('taking text', () => {
+  // A plain widget that starts taking text on 'i', shows the last key, and crashes on 'b'.
+  const editor = defineWidget({
+    ...testMeta,
+    type: 'editor',
+    title: 'Editor',
+    options: z.strictObject({}),
+    Component: function Editor({ ctx }) {
+      const [last, setLast] = useState('none');
+      useWidgetInput((input) => {
+        if (input === 'i') ctx.setTextEntry(true);
+        setLast(input);
+      });
+      if (last === 'b') throw new Error('boom');
+      return <Text>last {last}</Text>;
+    },
+  });
+
+  test('a new refresh interval does not stop a widget taking text', async () => {
+    const yaml = (refresh: string) => `
+grid: { columns: 1, rows: 1 }
+widgets:
+  - { id: e, type: editor, position: { col: 0, row: 0 }, refresh: ${refresh} }
+`;
+    const memory = memorySource(yaml('30s'), [editor]);
+    const ui = render(
+      <App
+        version="0.1.0"
+        source={memory.source}
+        widgetTypes={[editor]}
+        monochrome
+        terminal={noTerminal}
+        env={{}}
+      />,
+    );
+    await tick();
+    ui.stdin.write('i');
+    await tick();
+    memory.save(yaml('45s'));
+    await tick(60);
+    // Still taking text: q reaches the widget instead of quitting dash.
+    ui.stdin.write('q');
+    await tick();
+    expect(ui.lastFrame()).toContain('last q');
+  });
+
+  test('the playground gets its keys back when a widget taking text crashes', async () => {
+    const { Playground } = await import('../scripts/widget-dev.js');
+    const ui = render(<Playground def={editor} fixtures={[]} size={{ w: 40, h: 8 }} />);
+    await tick();
+    ui.stdin.write('i');
+    await tick();
+    ui.stdin.write('b');
+    await tick();
+    expect(ui.lastFrame()).toContain('crashed');
+    // s (tiny size) works again.
+    ui.stdin.write('s');
+    await tick();
+    expect(ui.lastFrame()).toContain('· 10×3 ·');
+  });
+
   test('a widget remounted with new options stops taking text, so dash keys work again', async () => {
     const typer = defineWidget({
       ...testMeta,

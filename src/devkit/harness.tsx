@@ -4,12 +4,14 @@
  */
 import { Box } from 'ink';
 import { render } from 'ink-testing-library';
+import { useMemo, useState } from 'react';
 import { WidgetBoundary } from '../grid/widget-boundary.js';
+import { useReleaseTextEntry } from '../grid/widget-body.js';
 import { WidgetFrame } from '../grid/widget-frame.js';
 import { builtinThemes } from '../theme/builtins.js';
 import { ThemeProvider } from '../theme/context.js';
 import { WidgetInputContext } from '../widgets/input.js';
-import type { AnyWidgetDef, Size, WidgetCtx } from '../widgets/types.js';
+import type { AnyWidgetDef, Size, WidgetCtx, WidgetProps } from '../widgets/types.js';
 import type { ResourceState } from '../widgets/use-resource.js';
 import type { WidgetFixture } from './fixtures.js';
 
@@ -88,6 +90,15 @@ export type PreviewProps = {
 };
 
 /** The widget in its frame, at `size`, as the grid would draw it. */
+/** The widget inside the boundary: like the grid's body, it lets go of text entry when it goes away. */
+function PreviewBody({
+  Component,
+  ...props
+}: Omit<WidgetProps<unknown, unknown>, 'reload'> & { Component: AnyWidgetDef['Component'] }) {
+  useReleaseTextEntry(props.ctx);
+  return <Component {...props} reload={noReload} />;
+}
+
 export function WidgetPreview({
   def,
   options,
@@ -109,13 +120,13 @@ export function WidgetPreview({
       >
         {(inner) => (
           <WidgetBoundary onError={onError} resetKey={previewKey(options, data)}>
-            <Component
+            <PreviewBody
+              Component={Component}
               options={options}
               focused={focused}
               size={inner}
               ctx={widgetCtx}
               data={data}
-              reload={noReload}
             />
           </WidgetBoundary>
         )}
@@ -135,8 +146,14 @@ export type RenderWidgetOptions = {
 
 /** Renders a widget for a test: in its frame, with fixture options and data. */
 export function renderWidget(def: AnyWidgetDef, options: RenderWidgetOptions = {}) {
-  // Focused, as in the grid, so keys written to stdin reach useWidgetInput.
-  const input = { focused: true, capturesArrows: def.capturesArrows ?? false };
+  return render(<RenderedWidget def={def} options={options} />);
+}
+
+/**
+ * Focused, as in the grid, so keys written to stdin reach useWidgetInput; and
+ * while the widget takes text it gets every key, as in dash.
+ */
+function RenderedWidget({ def, options }: { def: AnyWidgetDef; options: RenderWidgetOptions }) {
   const {
     fixture,
     state = 'data',
@@ -144,7 +161,13 @@ export function renderWidget(def: AnyWidgetDef, options: RenderWidgetOptions = {
     theme = 'default',
     monochrome,
   } = options;
-  return render(
+  const [typing, setTyping] = useState(false);
+  const ctx = useMemo(() => ({ ...previewCtx(def.type), setTextEntry: setTyping }), [def.type]);
+  const input = useMemo(
+    () => ({ focused: true, capturesArrows: def.capturesArrows ?? false, capturesText: typing }),
+    [def.capturesArrows, typing],
+  );
+  return (
     <ThemeProvider name={theme} theme={builtinThemes.get(theme)!} monochrome={monochrome}>
       <WidgetInputContext.Provider value={input}>
         <WidgetPreview
@@ -152,8 +175,9 @@ export function renderWidget(def: AnyWidgetDef, options: RenderWidgetOptions = {
           options={fixtureOptions(def, fixture)}
           data={previewData(def, state, fixture)}
           size={size}
+          ctx={ctx}
         />
       </WidgetInputContext.Provider>
-    </ThemeProvider>,
+    </ThemeProvider>
   );
 }

@@ -16,9 +16,14 @@ type BodyProps = {
 const NO_DATA: ResourceState<undefined> = { status: 'ready', data: undefined, refreshing: false };
 const noReload = () => {};
 
-/** A widget that takes text stops when its view goes away: a crash, too small, new options. */
-function useReleaseTextEntry(ctx: WidgetCtx) {
-  useEffect(() => () => ctx.setTextEntry(false), [ctx]);
+/**
+ * A widget that takes text stops when its view goes away: a crash, too small,
+ * new options. Only then: `ctx.setTextEntry` stays the same while the view
+ * lives, even when other parts of ctx change.
+ */
+export function useReleaseTextEntry(ctx: WidgetCtx) {
+  const { setTextEntry } = ctx;
+  useEffect(() => () => setTextEntry(false), [setTextEntry]);
 }
 
 /** A widget without a data source: always "ready". */

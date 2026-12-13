@@ -31,7 +31,8 @@ export type WidgetCtx = {
    * While true, this widget gets every key, for typing: q, r, Tab, Esc and keys
    * bound to actions included (Ctrl+C still quits). Set it back to false when
    * the text is done; dash also clears it when the widget's view goes away
-   * (it crashed, became too small, or remounted with new options).
+   * (it crashed, became too small, or remounted with new options). It is the
+   * same function for as long as the widget's cell lives.
    */
   setTextEntry: (active: boolean) => void;
 };

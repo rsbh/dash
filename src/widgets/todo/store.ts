@@ -13,14 +13,14 @@ import {
   open,
   readFile,
   readlink,
+  realpath,
   rename,
   stat,
   unlink,
   utimes,
-  writeFile,
 } from 'node:fs/promises';
 import { homedir, hostname } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 
 export const STATUSES = ['todo', 'doing', 'done'] as const;
@@ -114,22 +114,38 @@ const HEARTBEAT_MS = 2000;
 const STALE_LOCK_MS = 10_000;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-/** The file a path names, following symlinks, so a change replaces the target and keeps the link. */
+/**
+ * The file a path names, following symlinks, so a change replaces the target
+ * and keeps the link. Relative links resolve against the folder they are
+ * really in (not the path spelled through another link); the target may not
+ * exist yet.
+ */
 export async function resolveTarget(file: string): Promise<string> {
   let path = resolve(file);
   for (let hops = 0; hops < 40; hops++) {
-    const info = await lstat(path).catch(() => undefined);
-    if (!info?.isSymbolicLink()) return path;
-    path = resolve(dirname(path), await readlink(path));
+    try {
+      return await realpath(path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    // Missing, or a link to something missing: resolve its folder, then its last step.
+    const folder = await realpath(dirname(path)).catch(() => dirname(path));
+    const named = join(folder, basename(path));
+    const info = await lstat(named).catch(() => undefined);
+    if (!info?.isSymbolicLink()) return named;
+    path = resolve(folder, await readlink(named));
   }
   throw new Error(`${file}: too many symbolic links`);
 }
 
-/** Whether the dash that wrote `owner` (host:pid:token) has surely exited. */
-function ownerGone(owner: string): boolean {
-  const [host, pid] = owner.split(':');
-  // Another machine sharing the folder, or an unreadable lock: only its age counts.
-  if (host !== hostname() || !pid || !/^\d+$/.test(pid)) return true;
+/**
+ * Whether the dash that wrote `owner` (host:pid:token) has surely exited: only
+ * when it ran on this machine and no such process exists. Another machine's
+ * lock, or one that cannot be read, is never assumed abandoned.
+ */
+function ownerGone(owner: string | undefined): boolean {
+  const [host, pid] = owner?.split(':') ?? [];
+  if (host !== hostname() || !pid || !/^\d+$/.test(pid)) return false;
   try {
     process.kill(Number(pid), 0);
     return false;
@@ -139,12 +155,57 @@ function ownerGone(owner: string): boolean {
   }
 }
 
+const readOwner = (lock: string) =>
+  readFile(lock, 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return '';
+    return undefined;
+  });
+
+/** Creates `path` holding `content`, failing with EEXIST when it is there. */
+async function createExclusive(path: string, content: string) {
+  const handle = await open(path, 'wx');
+  try {
+    await handle.writeFile(content);
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
+ * Removes the lock at `lock` if its owner `owner` has exited. Recovery is
+ * exclusive: it runs holding `<lock>.break`, and checks the lock again there,
+ * so two dashes that both found the same dead owner cannot remove a lock one
+ * of them took meanwhile. Resolves with whether it removed the lock.
+ */
+async function breakStaleLock(lock: string, owner: string, me: string): Promise<boolean> {
+  const breaker = `${lock}.break`;
+  try {
+    await createExclusive(breaker, me);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    // Another dash is recovering; if it died doing so, clear its marker.
+    if (ownerGone(await readOwner(breaker))) await unlink(breaker).catch(() => {});
+    return false;
+  }
+  try {
+    if ((await readOwner(lock)) !== owner || !ownerGone(owner)) return false;
+    await unlink(lock);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true;
+    throw new Error(`Could not remove the stale lock ${lock}: ${(error as Error).message}`, {
+      cause: error,
+    });
+  } finally {
+    await unlink(breaker).catch(() => {});
+  }
+}
+
 /**
  * Runs `work` holding `<file>.lock`, which every dash process honours. The
  * holder keeps the lock fresh while it works; it is taken over only when it is
- * stale and its owner has exited. `work` must call `stillHeld` right before it
- * publishes, so a holder whose lock was taken over anyway never overwrites the
- * new holder's change.
+ * stale and its owner, on this machine, has exited. `work` must call
+ * `stillHeld` right before it publishes, as a last check.
  */
 export async function withLock<T>(
   file: string,
@@ -156,28 +217,30 @@ export async function withLock<T>(
   const deadline = Date.now() + LOCK_WAIT_MS;
   for (;;) {
     try {
-      const handle = await open(lock, 'wx');
-      await handle.writeFile(me);
-      await handle.close();
+      await createExclusive(lock, me);
       break;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      const owner = await readFile(lock, 'utf8').catch(() => '');
-      const age = await stat(lock).then(
-        (s) => Date.now() - s.mtimeMs,
-        () => 0,
-      );
-      if (age > STALE_LOCK_MS && ownerGone(owner)) {
-        // Remove it only if it is still the lock we judged stale.
-        if ((await readFile(lock, 'utf8').catch(() => '')) === owner) {
-          await unlink(lock).catch(() => {});
-        }
-      } else if (Date.now() > deadline) {
-        throw new Error(`${file} is busy (another dash is changing it): try again`, {
-          cause: error,
-        });
-      } else await sleep(10 + Math.random() * 20);
     }
+    const owner = await readOwner(lock);
+    const age = await stat(lock).then(
+      (s) => Date.now() - s.mtimeMs,
+      () => 0,
+    );
+    if (
+      owner &&
+      age > STALE_LOCK_MS &&
+      ownerGone(owner) &&
+      (await breakStaleLock(lock, owner, me))
+    ) {
+      continue;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(
+        `${file} is busy (another dash is changing it): try again, or remove ${lock} if no dash is running`,
+      );
+    }
+    await sleep(10 + Math.random() * 20);
   }
   const heartbeat = setInterval(() => {
     const now = new Date();
@@ -185,7 +248,7 @@ export async function withLock<T>(
   }, HEARTBEAT_MS);
   heartbeat.unref();
   const stillHeld = async () => {
-    if ((await readFile(lock, 'utf8').catch(() => '')) !== me) {
+    if ((await readOwner(lock)) !== me) {
       throw new Error(`${file}: another dash took over the change; nothing was saved, try again`);
     }
   };
@@ -193,7 +256,19 @@ export async function withLock<T>(
     return await work(stillHeld);
   } finally {
     clearInterval(heartbeat);
-    if ((await readFile(lock, 'utf8').catch(() => '')) === me) await unlink(lock).catch(() => {});
+    if ((await readOwner(lock)) === me) await unlink(lock).catch(() => {});
+  }
+}
+
+/**
+ * The mode for a new version of `file`: the current file's permissions, so a
+ * private list stays private; for a new file, what the umask allows.
+ */
+async function fileMode(file: string): Promise<number> {
+  try {
+    return (await stat(file)).mode & 0o777;
+  } catch {
+    return 0o666 & ~process.umask();
   }
 }
 
@@ -211,7 +286,15 @@ export function updateTodos(
       const current = await readTodoFile(target);
       const items = change(current.items);
       const temp = `${target}.${process.pid}.tmp`;
-      await writeFile(temp, `${JSON.stringify({ ...current, items }, null, 2)}\n`);
+      // Private while it is written, then given the file's own permissions.
+      await unlink(temp).catch(() => {});
+      const handle = await open(temp, 'wx', 0o600);
+      try {
+        await handle.writeFile(`${JSON.stringify({ ...current, items }, null, 2)}\n`);
+        await handle.chmod(await fileMode(target));
+      } finally {
+        await handle.close();
+      }
       try {
         await stillHeld();
       } catch (error) {

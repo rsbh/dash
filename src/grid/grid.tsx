@@ -1,5 +1,5 @@
 import { Box } from 'ink';
-import { memo, useEffect, useMemo } from 'react';
+import { memo, useCallback, useEffect, useMemo } from 'react';
 import type { DashConfig, WidgetConfig } from '../config/schema.js';
 import { ThemeOverride } from '../theme/context.js';
 import { WidgetInputContext } from '../widgets/input.js';
@@ -64,6 +64,12 @@ const Cell = memo(function Cell({
     () => ({ type: def.type, options: widget.options }),
     [def.type, widget.options],
   );
+  // Stable while the cell lives (a new refresh interval makes a new ctx), so
+  // the body releases text entry only when its view really goes away.
+  const textEntry = useCallback(
+    (active: boolean) => setTextEntry(widget.id, active),
+    [widget.id, setTextEntry],
+  );
   const ctx = useMemo<WidgetCtx>(
     () => ({
       id: widget.id,
@@ -71,9 +77,9 @@ const Cell = memo(function Cell({
       registerRefresh: (reload) => registerRefresh(widget.id, reload),
       setKeyHints: (hints) => setKeyHints(widget.id, hints),
       setSelection: (item) => setSelection(widget.id, item),
-      setTextEntry: (active) => setTextEntry(widget.id, active),
+      setTextEntry: textEntry,
     }),
-    [widget.id, widget.refreshMs, registerRefresh, setKeyHints, setSelection, setTextEntry],
+    [widget.id, widget.refreshMs, registerRefresh, setKeyHints, setSelection, textEntry],
   );
   // A widget that goes away (config reload) stops taking text.
   useEffect(() => () => setTextEntry(widget.id, false), [widget.id, setTextEntry]);

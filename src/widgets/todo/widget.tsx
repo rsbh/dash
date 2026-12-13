@@ -20,6 +20,15 @@ const TYPING_HINTS: readonly KeyHint[] = [
   { key: 'esc', label: 'cancel' },
 ];
 
+const graphemes = new Intl.Segmenter();
+
+/** The text without its last character as a reader sees it (an emoji, an accented letter). */
+export function dropLastCharacter(text: string): string {
+  let last = 0;
+  for (const { index } of graphemes.segment(text)) last = index;
+  return text.slice(0, last);
+}
+
 /** Finished items go last; otherwise the file's order. */
 export function visibleItems(items: readonly TodoItem[], showDone: boolean): TodoItem[] {
   const open = items.filter((i) => i.status !== 'done');
@@ -76,30 +85,48 @@ function TodoList({
     );
   }, [ctx, selected]);
 
+  /** Applies `change`; resolves with whether it was saved (else `problem` says why). */
   const save = (change: (list: TodoItem[]) => TodoItem[], selectNew = false) => {
     setProblem(undefined);
     const saved = data.file ? updateTodos(data.file, change) : Promise.resolve(change(all));
-    saved.then(
+    return saved.then(
       (next) => {
         setLocal({ base: data.items, items: next });
         const added = next.at(-1);
         if (selectNew && added) setSelection({ id: added.id, index });
         if (data.file) reload();
+        return true;
       },
-      (error: unknown) => setProblem(error instanceof Error ? error.message : String(error)),
+      (error: unknown) => {
+        setProblem(error instanceof Error ? error.message : String(error));
+        return false;
+      },
     );
+  };
+  // An add or edit being saved: the editor stays open, with its text, until it is.
+  const [submitting, setSubmitting] = useState(false);
+  const submit = (change: (list: TodoItem[]) => TodoItem[], selectNew = false) => {
+    setSubmitting(true);
+    void save(change, selectNew).then((ok) => {
+      setSubmitting(false);
+      if (ok) setMode({ kind: 'list' });
+    });
   };
 
   useWidgetInput((input, key) => {
     if (typing) {
-      if (key.escape) return setMode({ kind: 'list' });
-      if (key.return) {
-        const text = draft.trim();
-        if (text && mode.kind === 'add') save(changes.add(text), true);
-        if (text && mode.kind === 'edit') save(changes.setText(mode.id, text));
+      if (submitting) return;
+      if (key.escape) {
+        setProblem(undefined);
         return setMode({ kind: 'list' });
       }
-      if (key.backspace || key.delete) return setDraft((d) => d.slice(0, -1));
+      if (key.return) {
+        const text = draft.trim();
+        if (text && mode.kind === 'add') return submit(changes.add(text), true);
+        if (text && mode.kind === 'edit') return submit(changes.setText(mode.id, text));
+        return setMode({ kind: 'list' });
+      }
+      if (key.backspace || key.delete) return setDraft(dropLastCharacter);
       if (key.ctrl && input === 'u') return setDraft('');
       if (key.ctrl || key.meta || key.tab) return;
       // A paste can bring several characters, and line breaks.
@@ -128,7 +155,7 @@ function TodoList({
     }
   });
 
-  const footer = typing ? 1 : confirmDelete || problem ? 1 : 0;
+  const footer = (typing ? 1 : 0) + (confirmDelete || problem ? 1 : 0);
   const rows = Math.max(0, size.h - footer);
   // Scroll so the selection stays in view.
   const first = Math.min(Math.max(0, index - rows + 1), Math.max(0, items.length - rows));
@@ -163,7 +190,8 @@ function TodoList({
           {mode.kind === 'add' ? 'new: ' : 'edit: '}
           {draft}▏
         </Text>
-      ) : confirmDelete ? (
+      ) : null}
+      {confirmDelete ? (
         <Text color={ui.color.warning} wrap="truncate">
           Press d again to delete
         </Text>
