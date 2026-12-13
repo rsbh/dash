@@ -58,13 +58,15 @@ function parseOrThrow(args: string[], flags: FlagSpecs, allowPositionals: boolea
 }
 
 function sharedOptions(values: Record<string, unknown>, io: RouterIO): SharedOptions {
-  const noColor = values['no-color'] === true || (io.env.NO_COLOR ?? '') !== '';
+  // FORCE_COLOR=0 turns colors off in chalk (and so in Ink); treat it like NO_COLOR.
+  const noColor =
+    values['no-color'] === true || (io.env.NO_COLOR ?? '') !== '' || io.env.FORCE_COLOR === '0';
   return {
     config: values.config as string | undefined,
     projects: values.projects as string | undefined,
     json: values.json === true,
     verbose: values.verbose === true,
-    color: io.stdoutIsTTY && !noColor,
+    color: (io.stdoutIsTTY || /^[123]$/.test(io.env.FORCE_COLOR ?? '')) && !noColor,
     yes: values.yes === true,
   };
 }
@@ -203,6 +205,7 @@ export async function runCli(argv: string[], io: RouterIO): Promise<RouteOutcome
       flags: ownFlags,
       shared,
       stdinIsTTY: io.stdinIsTTY,
+      env: io.env,
       log: (message) => io.stderr(`${message}\n`),
       commands: io.commands,
       confirm: (question) =>

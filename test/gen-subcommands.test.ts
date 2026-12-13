@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +27,8 @@ function copyRepo(name: string) {
   for (const path of ['src', 'bin', 'docs', 'bunfig.toml', 'package.json', 'tsconfig.json']) {
     cpSync(join(repo, path), join(root, path), { recursive: true });
   }
+  // Commands import their dependencies; link them rather than copying.
+  symlinkSync(join(repo, 'node_modules'), join(root, 'node_modules'), 'dir');
   return root;
 }
 
@@ -71,8 +81,8 @@ describe('generated subcommand lists', () => {
     const root = copyRepo('regen');
     writeFileSync(join(root, 'src/commands/doctor.ts'), fixtureCommand);
     const files = Object.fromEntries((await generate(root)).map((f) => [f.path, f.content]));
-    expect(files['bin/dash']).toContain("SUBCOMMANDS='doctor help'");
-    expect(files['src/shell-guard.ts']).toContain("['doctor', 'help']");
+    expect(files['bin/dash']).toContain("SUBCOMMANDS='doctor help themes'");
+    expect(files['src/shell-guard.ts']).toContain("['doctor', 'help', 'themes']");
     expect(files['src/commands/index.gen.ts']).toContain(
       "import doctorCommand from './doctor.js';",
     );

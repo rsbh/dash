@@ -1,15 +1,20 @@
+import { dirname, join } from 'node:path';
+import { builtinCatalog, loadThemeCatalog, themeNames, type ThemeCatalog } from '../theme/load.js';
 import { widgetTypes as builtInTypes } from '../widgets/registry.js';
 import type { AnyWidgetDef } from '../widgets/types.js';
 import { defaultConfig } from './default.js';
 import { loadConfigFile, type ConfigIssue } from './load.js';
 import { findConfig, type ConfigLocation } from './paths.js';
 import type { DashConfig } from './schema.js';
-import { watchConfig } from './watch.js';
+import { watchConfig, watchDirectory } from './watch.js';
 
-/** Where the app gets its config, and how it hears about changes. Tests pass their own. */
+export type SourceResult =
+  { ok: true; config: DashConfig; themes: ThemeCatalog } | { ok: false; issues: ConfigIssue[] };
+
+/** Where the app gets its config and themes, and how it hears about changes. Tests pass their own. */
 export type ConfigSource = {
   location: ConfigLocation;
-  load: () => { ok: true; config: DashConfig } | { ok: false; issues: ConfigIssue[] };
+  load: () => SourceResult;
   /** Starts watching; returns a function that stops. */
   watch?: (onChange: () => void) => () => void;
 };
@@ -18,13 +23,18 @@ export type FileConfigSourceOptions = {
   widgetTypes?: readonly AnyWidgetDef[];
   /** Looks for a config file again; used while none exists. Defaults to the standard lookup. */
   find?: () => ConfigLocation;
-  watchFile?: typeof watchConfig;
 };
 
+/** The `themes/` folder next to the config file (or in the config directory when there is none yet). */
+export function themesDir(location: ConfigLocation): string {
+  return join(location.kind === 'file' ? dirname(location.path) : location.dir, 'themes');
+}
+
 /**
- * A config source backed by files. While there is no config file, every load
- * (for example `R`) looks for one again and shows the default layout until it
- * appears. Once found, the file is loaded and watched from then on.
+ * Loads custom themes, then the config (whose `theme:` must name one of them
+ * or a built-in). While there is no config file, every load (for example `R`)
+ * looks for one again and shows the default layout until it appears. Once
+ * found, the file is loaded and watched from then on, along with `themes/`.
  */
 export function fileConfigSource(
   initial: ConfigLocation,
@@ -32,7 +42,6 @@ export function fileConfigSource(
 ): ConfigSource {
   const widgetTypes = options.widgetTypes ?? builtInTypes;
   const find = options.find ?? (() => findConfig());
-  const watchFile = options.watchFile ?? watchConfig;
 
   let location = initial;
   let onChange: (() => void) | undefined;
@@ -40,10 +49,15 @@ export function fileConfigSource(
 
   const startWatching = () => {
     if (location.kind !== 'file' || !onChange || stopWatching) return;
-    stopWatching = watchFile(location.path, onChange);
+    const stopFile = watchConfig(location.path, onChange);
+    const stopThemes = watchDirectory(themesDir(location), onChange);
+    stopWatching = () => {
+      stopFile();
+      stopThemes();
+    };
   };
 
-  const source: ConfigSource = {
+  return {
     get location() {
       return location;
     },
@@ -55,10 +69,13 @@ export function fileConfigSource(
           startWatching();
         }
       }
+      const themes = loadThemeCatalog(themesDir(location));
+      if (!themes.ok) return themes;
       if (location.kind === 'none') {
-        return { ok: true, config: defaultConfig(location.suggested) };
+        return { ok: true, config: defaultConfig(location.suggested), themes: themes.catalog };
       }
-      return loadConfigFile(location.path, widgetTypes);
+      const result = loadConfigFile(location.path, widgetTypes, themeNames(themes.catalog));
+      return result.ok ? { ...result, themes: themes.catalog } : result;
     },
     watch(listener) {
       onChange = listener;
@@ -70,5 +87,6 @@ export function fileConfigSource(
       };
     },
   };
-  return source;
 }
+
+export { builtinCatalog };

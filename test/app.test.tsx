@@ -28,7 +28,7 @@ function renderApp(source: ConfigSource = memorySource(twoByTwo).source) {
   }
   const instance = render(
     <>
-      <App version="0.1.0" source={source} widgetTypes={testTypes} />
+      <App version="0.1.0" source={source} widgetTypes={testTypes} monochrome />
       <Probe />
     </>,
   );

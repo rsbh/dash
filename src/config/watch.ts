@@ -8,11 +8,21 @@ import { basename, dirname } from 'node:path';
  */
 export function watchConfig(file: string, onChange: () => void, debounceMs = 300): () => void {
   const name = basename(file);
+  return watchDirectory(dirname(file), onChange, debounceMs, (changed) => changed === name);
+}
+
+/** Calls `onChange` after files in `dir` change (all files, or those `accept` lets through). */
+export function watchDirectory(
+  dir: string,
+  onChange: () => void,
+  debounceMs = 300,
+  accept: (name: string) => boolean = () => true,
+): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let watcher: ReturnType<typeof watch>;
   try {
-    watcher = watch(dirname(file), (_event, changed) => {
-      if (changed !== null && changed.toString() !== name) return;
+    watcher = watch(dir, (_event, changed) => {
+      if (changed !== null && !accept(changed.toString())) return;
       clearTimeout(timer);
       timer = setTimeout(onChange, debounceMs);
     });

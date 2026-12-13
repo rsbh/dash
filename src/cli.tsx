@@ -35,10 +35,17 @@ async function main(): Promise<number> {
     return 1;
   }
 
-  const instance = render(<App version={version} source={fileConfigSource(location)} />, {
-    exitOnCtrlC: true,
-    alternateScreen: true,
-  });
+  const instance = render(
+    <App
+      version={version}
+      source={fileConfigSource(location)}
+      monochrome={!outcome.shared.color}
+    />,
+    {
+      exitOnCtrlC: true,
+      alternateScreen: true,
+    },
+  );
   await instance.waitUntilExit();
   return 0;
 }

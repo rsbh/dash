@@ -1,0 +1,10 @@
+# A custom theme: starts from the built-in dark theme and changes a few tokens.
+# Use it with `theme: night` in a config file next to this themes/ folder,
+# for example: dash --config examples/config.yaml
+extends: dark
+accent: '#f5c2e7'
+borderFocused: '#f5c2e7'
+selectionBg: '#f5c2e7'
+priority:
+  urgent: '#ff5f87'
+borderStyle: double

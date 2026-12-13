@@ -41,6 +41,10 @@ Run `dash` in an interactive terminal to open the dashboard. Choose its widgets 
 `dash --help` lists the commands and options, and `dash --version` prints the version. See
 [docs/cli.md](docs/cli.md) for every command, the `--json` output, and exit codes.
 
+Colors come from a theme: `theme: dark` in the config, `T` to cycle themes while
+dash runs, and `dash themes` to list them. See [docs/themes.md](docs/themes.md) for
+custom themes.
+
 ### dash and the system `dash` shell
 
 Many systems already have a shell called `dash` (`/bin/dash`), and scripts call it by name. To keep

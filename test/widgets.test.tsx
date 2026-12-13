@@ -3,6 +3,8 @@ import { Box, Text } from 'ink';
 import type { ReactNode } from 'react';
 import { cleanup, render } from 'ink-testing-library';
 import { WidgetFrame } from '../src/grid/widget-frame.js';
+import { builtinThemes } from '../src/theme/builtins.js';
+import { ThemeProvider } from '../src/theme/context.js';
 import clock, { formatClock } from '../src/widgets/clock/index.js';
 import text from '../src/widgets/text/index.js';
 import type { WidgetCtx } from '../src/widgets/types.js';
@@ -46,13 +48,15 @@ describe('WidgetFrame', () => {
     expect(lastFrame()).toContain('body');
   });
 
-  test('the focused frame uses a different border', () => {
+  test('without colors the focused frame uses a heavier border', () => {
     const frame = (focused: boolean) =>
       render(
         inGrid(
-          <WidgetFrame title="t" focused={focused} rect={rect}>
-            {() => null}
-          </WidgetFrame>,
+          <ThemeProvider name="default" theme={builtinThemes.get('default')!} monochrome>
+            <WidgetFrame title="t" focused={focused} rect={rect}>
+              {() => null}
+            </WidgetFrame>
+          </ThemeProvider>,
         ),
       ).lastFrame() ?? '';
     expect(frame(true)).toContain('┏');

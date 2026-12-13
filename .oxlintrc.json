@@ -19,14 +19,23 @@
       {
         "argsIgnorePattern": "^_"
       }
-    ]
+    ],
+    "dash/no-literal-colors": "error"
   },
   "overrides": [
     {
       "files": ["test/**"],
       "rules": {
-        "unicorn/consistent-function-scoping": "off"
+        "unicorn/consistent-function-scoping": "off",
+        "dash/no-literal-colors": "off"
+      }
+    },
+    {
+      "files": ["src/theme/**"],
+      "rules": {
+        "dash/no-literal-colors": "off"
       }
     }
-  ]
+  ],
+  "jsPlugins": ["./lint/dash-plugin.js"]
 }
