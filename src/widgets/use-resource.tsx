@@ -1,5 +1,6 @@
 import { Text } from 'ink';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTheme } from '../theme/context.js';
 import type { WidgetCtx } from './types.js';
 
 export type ResourceState<T> =
@@ -103,13 +104,15 @@ export function ResourceView<T>({
   empty?: string;
   children: (data: T) => ReactNode;
 }) {
+  const ui = useTheme();
+  const muted = { color: ui.color.muted, dimColor: ui.monochrome };
   switch (resource.status) {
     case 'loading':
-      return <Text dimColor>Loading…</Text>;
+      return <Text {...muted}>Loading…</Text>;
     case 'empty':
-      return <Text dimColor>{empty}</Text>;
+      return <Text {...muted}>{empty}</Text>;
     case 'error':
-      return <Text color="red">{resource.error}</Text>;
+      return <Text color={ui.color.error}>{resource.error}</Text>;
     case 'ready':
       return <>{children(resource.data)}</>;
   }

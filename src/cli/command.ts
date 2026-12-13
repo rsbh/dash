@@ -27,7 +27,10 @@ export type SharedOptions = {
   projects?: string;
   json: boolean;
   verbose: boolean;
-  /** Whether human output may use color (stdout is a TTY, no --no-color, no NO_COLOR). */
+  /**
+   * Whether human output may use color: stdout is a TTY (or FORCE_COLOR is 1-3), and neither
+   * --no-color, NO_COLOR nor FORCE_COLOR=0 is set.
+   */
   color: boolean;
   /** `--yes` was given (only commands with `confirms: true` accept it). */
   yes: boolean;
@@ -41,6 +44,8 @@ export type CommandContext<F extends FlagSpecs = FlagSpecs> = {
   flags: FlagValues<F>;
   shared: SharedOptions;
   stdinIsTTY: boolean;
+  /** The environment the command runs in. */
+  env: Record<string, string | undefined>;
   /** Progress, warnings and other messages for people: always stderr. */
   log: (message: string) => void;
   /** Every registered command, for `dash help`. */

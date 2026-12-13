@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'bun:test';
 import { defaultConfig } from '../src/config/default.js';
 import { formatIssue, loadConfigFile, parseConfig } from '../src/config/load.js';
+import { fileConfigSource } from '../src/config/source.js';
 import { configDir, displayPath, findConfig } from '../src/config/paths.js';
 import { parseDuration } from '../src/config/schema.js';
 import { widgetTypes } from '../src/widgets/registry.js';
@@ -217,8 +218,10 @@ describe('config validation', () => {
 
 describe('shipped examples', () => {
   test('examples/config.yaml is valid', () => {
+    // Loaded the way dash loads it, so the example's custom theme in examples/themes/ counts.
     const file = new URL('../examples/config.yaml', import.meta.url).pathname;
-    expect(loadConfigFile(file, widgetTypes)).toMatchObject({ ok: true });
+    const source = fileConfigSource({ kind: 'file', path: file, explicit: true });
+    expect(source.load()).toMatchObject({ ok: true, config: { theme: 'night' } });
   });
 
   test('the JSON example in docs/config.md is valid', () => {

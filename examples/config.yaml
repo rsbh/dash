@@ -1,6 +1,10 @@
 # Example dash config. Copy it to ~/.config/dash/config.yaml and edit it:
 # dash reloads the file whenever you save it.
 #
+# The colors come from the "night" theme in themes/night.yaml next to this
+# file. Built-in themes: default, dark, light, high-contrast. See docs/themes.md.
+theme: night
+
 # The grid has 3 columns (the middle one twice as wide) and 2 equal rows.
 grid:
   columns: [1, 2, 1]

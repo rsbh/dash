@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { z } from 'zod';
 import { parseConfig } from '../../src/config/load.js';
 import type { ConfigSource } from '../../src/config/source.js';
+import { builtinCatalog, themeNames } from '../../src/theme/load.js';
 import { useWidgetInput } from '../../src/widgets/input.js';
 import { widgetTypes as builtIn } from '../../src/widgets/registry.js';
 import { defineWidget, type AnyWidgetDef } from '../../src/widgets/types.js';
@@ -57,7 +58,10 @@ export function memorySource(initial: string) {
   const listeners = new Set<() => void>();
   const source: ConfigSource = {
     location: { kind: 'file', path: '/test/config.yaml', explicit: false },
-    load: () => parseConfig(text, '/test/config.yaml', testTypes),
+    load: () => {
+      const result = parseConfig(text, '/test/config.yaml', testTypes, themeNames(builtinCatalog));
+      return result.ok ? { ...result, themes: builtinCatalog } : result;
+    },
     watch: (onChange) => {
       listeners.add(onChange);
       return () => listeners.delete(onChange);

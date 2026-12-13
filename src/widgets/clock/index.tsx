@@ -1,6 +1,7 @@
 import { Box, Text } from 'ink';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
+import { useTheme } from '../../theme/context.js';
 import { defineWidget } from '../types.js';
 
 const optionsSchema = z.strictObject({
@@ -52,10 +53,13 @@ function Clock({ options }: { options: ClockOptions }) {
     return () => clearInterval(timer);
   }, [options.seconds]);
   const { time, date } = formatClock(now, options);
+  const ui = useTheme();
   return (
     <Box flexDirection="column" alignItems="center" justifyContent="center" flexGrow={1}>
-      <Text bold>{time}</Text>
-      <Text dimColor wrap="truncate">
+      <Text bold color={ui.color.accent}>
+        {time}
+      </Text>
+      <Text color={ui.color.muted} dimColor={ui.monochrome} wrap="truncate">
         {date}
       </Text>
     </Box>

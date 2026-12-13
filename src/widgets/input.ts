@@ -6,9 +6,9 @@ export const WidgetInputContext = createContext({ focused: false, capturesArrows
 
 const ARROW_LETTERS = new Set(['h', 'j', 'k', 'l']);
 
-/** Keys the app handles before any widget: quit, focus movement, refresh and reload. */
+/** Keys the app handles before any widget: quit, focus movement, refresh, reload and theme. */
 export function isGlobalKey(input: string, key: Key, capturesArrows: boolean): boolean {
-  if (input === 'q' || input === 'r' || input === 'R' || key.escape || key.tab) return true;
+  if (['q', 'r', 'R', 'T'].includes(input) || key.escape || key.tab) return true;
   if (capturesArrows) return false;
   return (
     key.leftArrow || key.rightArrow || key.upArrow || key.downArrow || ARROW_LETTERS.has(input)

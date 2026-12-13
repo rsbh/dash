@@ -13,7 +13,8 @@ Usage
   $ dash <command> [options]  run a command
 
 Commands
-  help  Show help for dash or for one command
+  help    Show help for dash or for one command
+  themes  List the available themes with a sample of their colors
 
 Options
   --help     Show this help
@@ -82,4 +83,25 @@ Examples
   $ dash help
   $ dash help start
   $ dash help --json
+```
+
+### `dash themes`
+
+```
+List the available themes with a sample of their colors
+
+Usage
+  $ dash themes [--json]
+
+Shared options
+  --config <path>    Use this config file
+  --projects <path>  Use this projects file
+  --json             Print one JSON document to stdout
+  --no-color         Do not use colors
+  --verbose          Print more detail to stderr
+  --help             Show help for this command
+
+Examples
+  $ dash themes
+  $ dash themes --json
 ```

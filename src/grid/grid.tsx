@@ -1,6 +1,7 @@
 import { Box } from 'ink';
 import { memo, useMemo } from 'react';
 import type { DashConfig, WidgetConfig } from '../config/schema.js';
+import { ThemeOverride } from '../theme/context.js';
 import { WidgetInputContext } from '../widgets/input.js';
 import type { AnyWidgetDef, KeyHint, WidgetCtx } from '../widgets/types.js';
 import { computeLayout, type Rect } from './layout.js';
@@ -49,16 +50,18 @@ const Cell = memo(function Cell({
   );
   const { Component } = def;
   return (
-    <WidgetInputContext.Provider value={input}>
-      <WidgetFrame
-        title={widget.title ?? def.defaultTitle}
-        focused={focused}
-        rect={rect}
-        minSize={def.minSize}
-      >
-        {(size) => <Component options={widget.options} focused={focused} size={size} ctx={ctx} />}
-      </WidgetFrame>
-    </WidgetInputContext.Provider>
+    <ThemeOverride overrides={widget.theme}>
+      <WidgetInputContext.Provider value={input}>
+        <WidgetFrame
+          title={widget.title ?? def.defaultTitle}
+          focused={focused}
+          rect={rect}
+          minSize={def.minSize}
+        >
+          {(size) => <Component options={widget.options} focused={focused} size={size} ctx={ctx} />}
+        </WidgetFrame>
+      </WidgetInputContext.Provider>
+    </ThemeOverride>
   );
 });
 

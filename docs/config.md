@@ -70,6 +70,11 @@ The same config in JSON:
 }
 ```
 
+## `theme`
+
+The name of a built-in or custom theme, such as `dark`. Defaults to `default`, which uses your
+terminal's colors. See [themes.md](themes.md).
+
 ## `grid`
 
 | Field     | Type                       | Default | Meaning                                         |
@@ -103,6 +108,7 @@ A list of widgets, drawn in the order given. That order is also the Tab order.
 | `position` | object   | —               | Where the widget goes; see below.                              |
 | `refresh`  | duration | none            | How often a data widget reloads: `30s`, `5m`, `1h` or `500ms`. |
 | `options`  | object   | `{}`            | Settings for this widget type; see the widget's section.       |
+| `theme`    | object   | none            | Theme tokens for this widget only; see [themes.md](themes.md). |
 
 ### `position`
 
@@ -145,6 +151,7 @@ Text you write in the config.
 | `h` `j` `k` `l`, arrows | Focus the nearest widget in that direction.         |
 | `r`                     | Reload the focused widget's data.                   |
 | `R`                     | Reload the config file.                             |
+| `T`                     | Next theme, for this session only.                  |
 | `q`, `Esc`, `Ctrl+C`    | Quit.                                               |
 
 Other keys go to the focused widget. A widget that uses the arrow keys itself, such as a list, gets

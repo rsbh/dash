@@ -6,6 +6,9 @@ import { formatIssue, type ConfigIssue } from './config/load.js';
 import type { ConfigSource } from './config/source.js';
 import type { DashConfig } from './config/schema.js';
 import { cycleFocus, moveFocus, type Direction } from './grid/focus.js';
+import { DEFAULT_THEME } from './theme/builtins.js';
+import { ThemeProvider, useTheme } from './theme/context.js';
+import { builtinCatalog, themeNames, type ThemeCatalog } from './theme/load.js';
 import { Grid } from './grid/grid.js';
 import { computeLayout } from './grid/layout.js';
 import { widgetTypes as builtInTypes } from './widgets/registry.js';
@@ -23,20 +26,35 @@ const GRID_HINTS: readonly KeyHint[] = [
   { key: 'tab', label: 'next' },
   { key: 'r', label: 'refresh' },
   { key: 'R', label: 'reload config' },
+  { key: 'T', label: 'theme' },
 ];
 
 type ConfigState = {
   /** The layout on screen; undefined when the config never loaded. */
   config?: DashConfig;
+  themes: ThemeCatalog;
+  /** The theme picked with `T`; cleared when a reload changes the config's own theme. */
+  sessionTheme?: string;
   /** Problems from the last load: full-screen without a config, else a banner. */
   issues: ConfigIssue[];
 };
 
-function loadState(source: ConfigSource, previous?: DashConfig): ConfigState {
+function loadState(source: ConfigSource, previous?: ConfigState): ConfigState {
   const result = source.load();
   return result.ok
-    ? { config: result.config, issues: [] }
-    : { config: previous, issues: result.issues };
+    ? {
+        config: result.config,
+        themes: result.themes,
+        issues: [],
+        sessionTheme:
+          result.config.theme === previous?.config?.theme ? previous?.sessionTheme : undefined,
+      }
+    : {
+        config: previous?.config,
+        themes: previous?.themes ?? builtinCatalog,
+        sessionTheme: previous?.sessionTheme,
+        issues: result.issues,
+      };
 }
 
 function directionOf(
@@ -51,19 +69,32 @@ function directionOf(
 }
 
 function ConfigErrors({ issues }: { issues: ConfigIssue[] }) {
+  const ui = useTheme();
   return (
     <Box flexDirection="column" flexGrow={1} paddingX={1}>
-      <Text bold color="red">
+      <Text bold color={ui.color.error}>
         The config has {issues.length === 1 ? 'a problem' : `${issues.length} problems`}:
       </Text>
       {issues.map((issue, index) => (
-        <Text key={index}>{formatIssue(issue)}</Text>
+        <Text key={index} color={ui.color.text}>
+          {formatIssue(issue)}
+        </Text>
       ))}
       <Text> </Text>
-      <Text dimColor>
+      <Text color={ui.color.muted} dimColor={ui.monochrome}>
         Fix the file and save it: dash reloads it. Press R to reload now, q to quit.
       </Text>
     </Box>
+  );
+}
+
+function Banner({ issues }: { issues: ConfigIssue[] }) {
+  const ui = useTheme();
+  return (
+    <Text color={ui.color.error} bold={ui.monochrome} wrap="truncate">
+      Config not applied: {formatIssue(issues[0]!)}
+      {issues.length > 1 ? ` (+${issues.length - 1} more)` : ''}
+    </Text>
   );
 }
 
@@ -71,19 +102,37 @@ export type AppProps = {
   version: string;
   source: ConfigSource;
   widgetTypes?: readonly AnyWidgetDef[];
+  /** No colors (NO_COLOR or --no-color). Defaults to whether NO_COLOR is set. */
+  monochrome?: boolean;
 };
 
-export function App({ version, source, widgetTypes = builtInTypes }: AppProps) {
+export function App({
+  version,
+  source,
+  widgetTypes = builtInTypes,
+  monochrome = (process.env.NO_COLOR ?? '') !== '',
+}: AppProps) {
   const { exit } = useApp();
   const size = useWindowSize();
   const columns = size.columns || DEFAULT_COLUMNS;
   const rows = size.rows || DEFAULT_ROWS;
 
   const [state, setState] = useState<ConfigState>(() => loadState(source));
-  const reload = useCallback(() => setState((s) => loadState(source, s.config)), [source]);
+  const reload = useCallback(() => setState((s) => loadState(source, s)), [source]);
   useEffect(() => source.watch?.(reload), [source, reload]);
 
-  const { config, issues } = state;
+  const { config, issues, themes, sessionTheme } = state;
+
+  // `T` picks a theme for this session only; see loadState for when it is forgotten.
+  const configTheme = config?.theme ?? DEFAULT_THEME;
+  const themeName =
+    [sessionTheme, configTheme].find((n) => n && themes.themes.has(n)) ?? DEFAULT_THEME;
+  const theme = themes.themes.get(themeName) ?? builtinCatalog.themes.get(DEFAULT_THEME)!;
+  const cycleTheme = () => {
+    const names = themeNames(themes);
+    const next = names[(names.indexOf(themeName) + 1) % names.length] ?? DEFAULT_THEME;
+    setState((s) => ({ ...s, sessionTheme: next }));
+  };
   const banner = config !== undefined && issues.length > 0;
   const bodyHeight = Math.max(0, rows - CHROME_ROWS - (banner ? 1 : 0));
 
@@ -110,6 +159,7 @@ export function App({ version, source, widgetTypes = builtInTypes }: AppProps) {
   useInput((input, key) => {
     if (input === 'q' || key.escape) return exit();
     if (input === 'R') return reload();
+    if (input === 'T') return cycleTheme();
     if (!config) return;
     if (key.tab) return setFocusedId(cycleFocus(ids, focused, key.shift ? -1 : 1));
     if (input === 'r')
@@ -132,31 +182,28 @@ export function App({ version, source, widgetTypes = builtInTypes }: AppProps) {
           focusedDef?.keyHints ??
           []),
       ]
-    : [QUIT, { key: 'R', label: 'reload config' }];
+    : [QUIT, { key: 'R', label: 'reload config' }, { key: 'T', label: 'theme' }];
 
   return (
-    <Box flexDirection="column" width={columns} height={rows}>
-      <Header version={version} width={columns} />
-      {banner ? (
-        <Text color="red" wrap="truncate">
-          Config not applied: {formatIssue(issues[0]!)}
-          {issues.length > 1 ? ` (+${issues.length - 1} more)` : ''}
-        </Text>
-      ) : null}
-      {config ? (
-        <Grid
-          config={config}
-          width={columns}
-          height={bodyHeight}
-          focusedId={focused}
-          widgetTypes={widgetTypes}
-          registerRefresh={registerRefresh}
-          setKeyHints={setKeyHints}
-        />
-      ) : (
-        <ConfigErrors issues={issues} />
-      )}
-      <Footer hints={hints} width={columns} />
-    </Box>
+    <ThemeProvider name={themeName} theme={theme} monochrome={monochrome}>
+      <Box flexDirection="column" width={columns} height={rows}>
+        <Header version={version} width={columns} />
+        {banner ? <Banner issues={issues} /> : null}
+        {config ? (
+          <Grid
+            config={config}
+            width={columns}
+            height={bodyHeight}
+            focusedId={focused}
+            widgetTypes={widgetTypes}
+            registerRefresh={registerRefresh}
+            setKeyHints={setKeyHints}
+          />
+        ) : (
+          <ConfigErrors issues={issues} />
+        )}
+        <Footer hints={hints} width={columns} />
+      </Box>
+    </ThemeProvider>
   );
 }

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { builtinThemes } from '../theme/builtins.js';
+import { tokenOverridesSchema, type TokenOverrides } from '../theme/tokens.js';
 import type { AnyWidgetDef } from '../widgets/types.js';
 
 /** `90`, `90s`, `5m`, `1h` or `500ms` → milliseconds. A bare number is seconds. */
@@ -46,6 +48,8 @@ const widgetSchema = z.strictObject({
       message: 'use a duration such as 30s, 5m or 1h',
     }),
   options: z.unknown().optional(),
+  /** Token overrides that apply only inside this widget. */
+  theme: tokenOverridesSchema.optional(),
 });
 
 export type GridConfig = z.infer<typeof gridSchema>;
@@ -59,9 +63,10 @@ export type WidgetConfig = {
   refreshMs?: number;
   /** Parsed by the widget type's optionsSchema. */
   options: unknown;
+  theme?: TokenOverrides;
 };
 
-export type DashConfig = { grid: GridConfig; widgets: WidgetConfig[] };
+export type DashConfig = { theme?: string; grid: GridConfig; widgets: WidgetConfig[] };
 
 export function trackCount(spec: GridConfig['columns']): number {
   return typeof spec === 'number' ? spec : spec.length;
@@ -72,13 +77,28 @@ export function trackCount(spec: GridConfig['columns']): number {
  * duplicate ids, unknown types (listing the known ones), each widget's
  * options against its type, and placement: out of bounds and overlaps.
  */
-export function buildConfigSchema(widgetTypes: readonly AnyWidgetDef[]) {
+export function buildConfigSchema(
+  widgetTypes: readonly AnyWidgetDef[],
+  themeNames: readonly string[] = [...builtinThemes.keys()],
+) {
   const byType = new Map(widgetTypes.map((w) => [w.type, w]));
   const known = [...byType.keys()].toSorted().join(', ');
 
   return z
-    .strictObject({ grid: gridSchema, widgets: z.array(widgetSchema).default([]) })
+    .strictObject({
+      theme: z.string().optional(),
+      grid: gridSchema,
+      widgets: z.array(widgetSchema).default([]),
+    })
     .superRefine((config, ctx) => {
+      if (config.theme !== undefined && !themeNames.includes(config.theme)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['theme'],
+          message: `unknown theme "${config.theme}". Available themes: ${themeNames.toSorted().join(', ')}`,
+        });
+      }
+
       const cols = trackCount(config.grid.columns);
       const rows = trackCount(config.grid.rows);
       const firstIndex = new Map<string, number>();
@@ -152,6 +172,7 @@ export function buildConfigSchema(widgetTypes: readonly AnyWidgetDef[]) {
       });
     })
     .transform((config): DashConfig => ({
+      theme: config.theme,
       grid: config.grid,
       widgets: config.widgets.map((w) => ({
         id: w.id,
@@ -160,6 +181,7 @@ export function buildConfigSchema(widgetTypes: readonly AnyWidgetDef[]) {
         position: w.position,
         refreshMs: w.refresh === undefined ? undefined : parseDuration(w.refresh),
         options: byType.get(w.type)?.optionsSchema.safeParse(w.options ?? {}).data,
+        theme: w.theme as TokenOverrides | undefined,
       })),
     }));
 }
