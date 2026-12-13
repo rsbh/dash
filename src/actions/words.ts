@@ -3,6 +3,8 @@
  * spaces separate words, 'single quotes' keep everything, "double quotes"
  * keep everything but \" and \\, and a backslash outside quotes escapes the
  * next character. Nothing else is special: no variables, globs or `;`.
+ * A `{{ placeholder }}` stays whole even with spaces inside its braces, so it
+ * can be filled after splitting.
  */
 export function splitWords(command: string): string[] {
   const words: string[] = [];
@@ -11,6 +13,15 @@ export function splitWords(command: string): string[] {
   let quote: "'" | '"' | undefined;
   for (let i = 0; i < command.length; i++) {
     const c = command[i]!;
+    if (c === '{' && command[i + 1] === '{') {
+      const end = command.indexOf('}}', i + 2);
+      if (end !== -1) {
+        word += command.slice(i, end + 2);
+        inWord = true;
+        i = end + 1;
+        continue;
+      }
+    }
     if (quote === "'") {
       if (c === "'") quote = undefined;
       else word += c;

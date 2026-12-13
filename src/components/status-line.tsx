@@ -15,7 +15,8 @@ export function StatusLine({ status, width }: { status?: Status; width: number }
         : ui.color.info;
   return (
     <Text color={color} bold={ui.monochrome && status.tone === 'error'} wrap="truncate">
-      {status.text.slice(0, Math.max(0, width))}
+      {/* One row: a CLI error with newlines would otherwise take several. */}
+      {status.text.replace(/\s*\n\s*/g, ' ').slice(0, Math.max(0, width))}
     </Text>
   );
 }

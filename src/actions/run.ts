@@ -128,8 +128,8 @@ export async function runAction(
         if (!action.focus || !adapter.supports.focus) {
           return `${actionName}: tab ${name} is already open`;
         }
-        await adapter.focus(existing.ref);
-        return `${actionName}: showed the open tab ${name}`;
+        if (await adapter.focus(existing.ref)) return `${actionName}: showed the open tab ${name}`;
+        return `${actionName}: tab ${name} is open in ${existing.group || 'another session'}, which ${adapter.id} could not bring on screen`;
       });
     }
     const pane = await adapter.split({

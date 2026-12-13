@@ -114,32 +114,38 @@ export function createExec(
       return Promise.reject(error);
     }
     const name = BINARIES[key].command;
+    const what = `\`${name} ${args[0] ?? ''}\``;
     return new Promise((resolve, reject) => {
-      execFile(
+      let settled = false;
+      const settle = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        fn();
+      };
+      const child = execFile(
         bin,
         [...args],
-        { timeout, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, ...options.env } },
-        (error, stdout, stderr) => {
-          if (!error) return resolve(stdout);
-          const failed = error as NodeJS.ErrnoException & { killed?: boolean; code?: unknown };
-          if (failed.code === 'ENOENT') {
-            return reject(new TerminalError('not_found', `\`${name}\` was not found at ${bin}`));
-          }
-          if (failed.killed) {
-            return reject(
-              new TerminalError(
-                'timeout',
-                `\`${name} ${args[0] ?? ''}\` timed out after ${timeout / 1000} s`,
-              ),
-            );
-          }
-          reject(
-            new TerminalError(
-              'failed',
-              `\`${name} ${args[0] ?? ''}\` failed: ${failureText(stdout, stderr)}`,
-            ),
-          );
-        },
+        { maxBuffer: 16 * 1024 * 1024, env: { ...process.env, ...options.env } },
+        (error, stdout, stderr) =>
+          settle(() => {
+            if (!error) return resolve(stdout);
+            if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+              return reject(new TerminalError('not_found', `\`${name}\` was not found at ${bin}`));
+            }
+            reject(new TerminalError('failed', `${what} failed: ${failureText(stdout, stderr)}`));
+          }),
+      );
+      // Our own deadline, not execFile's: its callback waits for the process to
+      // exit and close its output, which a CLI that ignores SIGTERM (or leaves a
+      // child holding stdout) may never do. SIGKILL, and answer now either way.
+      const timer = setTimeout(
+        () =>
+          settle(() => {
+            child.kill('SIGKILL');
+            reject(new TerminalError('timeout', `${what} timed out after ${timeout / 1000} s`));
+          }),
+        timeout,
       );
     });
   };

@@ -172,12 +172,14 @@ export function createHerdrAdapter(exec: Exec, env: Env): TerminalAdapter {
       await exec('hc', herdrArgs.send(ref.id, text));
     },
     async focus(ref) {
+      // Herdr has one window, and these commands show what they focus.
       if (ref.kind === 'pane') {
         await exec('herdrApp', herdrArgs.focusPane(ref.id));
-        return;
+        return true;
       }
       if (ref.group) await exec('herdrApp', herdrArgs.showSpace(ref.group));
       await exec('herdrApp', herdrArgs.focusTab(ref.id));
+      return true;
     },
     listTabs,
     async findTab(name) {

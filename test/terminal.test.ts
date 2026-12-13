@@ -175,6 +175,23 @@ describe('createExec', () => {
     const error = await exec('hc', ['ls']).catch((e: unknown) => e);
     expect(error).toMatchObject({ code: 'timeout', message: '`hc ls` timed out after 0.2 s' });
   });
+  test('a command that handles SIGTERM and keeps running still times out on time', async () => {
+    const dir = join(temp, 'stubborn-bin');
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, 'hc');
+    // A JS program (run by this runtime) that ignores the polite kill and stays for 4 s.
+    writeFileSync(
+      path,
+      `#!${process.execPath}\nprocess.on('SIGTERM', () => {});\nsetTimeout(() => {}, 4000);\n`,
+    );
+    chmodSync(path, 0o755);
+    const exec = createExec({ env: { PATH: `${dir}:/usr/bin:/bin` }, home: temp, timeoutMs: 1000 });
+    const started = Date.now();
+    const error = await exec('hc', ['ls']).catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: 'timeout' });
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
   test('a missing binary is reported, not thrown synchronously', async () => {
     const exec = createExec({ env: { PATH: '/nowhere' }, home: join(temp, 'empty-home') });
     // hc: its fallback locations are all under the (empty) home, unlike /Applications/Rex.app.
@@ -292,6 +309,51 @@ describe('rex adapter', () => {
       ['Window 55873cbf', 'Onboarding', true, ['shell']],
       ['ENG-123', 'Onboarding', false, ['nvim']],
     ]);
+  });
+
+  test("a tab in dash's own session is on screen without asking the app", async () => {
+    const session = 'session:01a23561-cfeb-7a02-a989-9b45cfe7781d';
+    const { exec, calls } = fakeExec({ 'rex block inspect': `{"session_id":"${session}"}` });
+    const rex = createRexAdapter(exec, { REX_BLOCK: 'block:1' });
+    expect(await rex.focus({ kind: 'tab', adapter: 'rex', id: 'window:2', group: session })).toBe(
+      true,
+    );
+    expect(calls.map(([, a]) => a[0])).toEqual(['focus', 'block']);
+  });
+
+  test('another session counts as shown only if some app shows it', async () => {
+    const clients =
+      '{"clients":[{"client_id":"client:a","info":{"kind":"app"}},{"client_id":"client:b","info":{"kind":"app"}}]}';
+    const ref = {
+      kind: 'tab' as const,
+      adapter: 'rex' as const,
+      id: 'window:2',
+      group: 'session:other',
+    };
+    const answer =
+      (accept: (client: string) => boolean): Exec =>
+      (key, args) => {
+        if (args[0] === 'client') return Promise.resolve(clients);
+        if (args[0] === 'block') return Promise.resolve('{"session_id":"session:mine"}');
+        const client = args[0]?.startsWith('--client=') ? args[0].slice(9) : undefined;
+        if (client !== undefined && !accept(client)) {
+          return Promise.reject(new TerminalError('failed', 'remote control is off'));
+        }
+        return Promise.resolve('{}');
+      };
+    const env = { REX_BLOCK: 'block:1' };
+    expect(
+      await createRexAdapter(
+        answer(() => false),
+        env,
+      ).focus(ref),
+    ).toBe(false);
+    expect(
+      await createRexAdapter(
+        answer((c) => c === 'client:b'),
+        env,
+      ).focus(ref),
+    ).toBe(true);
   });
 
   test('finds a tab by exact name and focuses it in its session', async () => {

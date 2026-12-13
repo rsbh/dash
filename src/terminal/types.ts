@@ -69,8 +69,11 @@ export interface TerminalAdapter {
   split(options: SplitOptions): Promise<PaneRef>;
   /** Types text into a pane and presses Enter. */
   send(ref: PaneRef, text: string): Promise<void>;
-  /** Shows a tab or pane, in any session or space. */
-  focus(ref: PaneRef | TabRef): Promise<void>;
+  /**
+   * Focuses a tab or pane, in any session or space. Resolves to whether it is
+   * now on screen: false when it was focused in a session the app is not showing.
+   */
+  focus(ref: PaneRef | TabRef): Promise<boolean>;
   /** Every tab in the terminal, across sessions or spaces. */
   listTabs(): Promise<TabInfo[]>;
   /** The tab with exactly this name, in any session or space. */

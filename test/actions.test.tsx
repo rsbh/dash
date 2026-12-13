@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { Text } from 'ink';
+import { Text, type Key } from 'ink';
 import { cleanup, render } from 'ink-testing-library';
 import { useEffect } from 'react';
 import { z } from 'zod';
@@ -16,7 +16,7 @@ import {
   type TabInfo,
   type TerminalAdapter,
 } from '../src/terminal/types.js';
-import { useWidgetInput } from '../src/widgets/input.js';
+import { keyName, useWidgetInput } from '../src/widgets/input.js';
 import { defineWidget, type AnyWidgetDef } from '../src/widgets/types.js';
 import { memorySource, testTypes } from './fixtures/widgets.js';
 
@@ -41,7 +41,7 @@ function recordingAdapter(options: { tabs?: TabInfo[]; fail?: string } = {}) {
     openTab: record('openTab', pane) as TerminalAdapter['openTab'],
     split: record('split', pane) as TerminalAdapter['split'],
     send: record('send') as TerminalAdapter['send'],
-    focus: record('focus') as TerminalAdapter['focus'],
+    focus: record('focus', true) as TerminalAdapter['focus'],
     listTabs: record('listTabs', options.tabs ?? []) as TerminalAdapter['listTabs'],
     findTab: ((name: string) => {
       calls.push({ op: 'findTab', args: [name] });
@@ -54,6 +54,18 @@ function recordingAdapter(options: { tabs?: TabInfo[]; fail?: string } = {}) {
 }
 
 const tabAction = (extra: Partial<Action> = {}): Action => ({ kind: 'tab', focus: true, ...extra });
+
+describe('keyName', () => {
+  const key = (k: Partial<Key>) => ({ ...k }) as Key;
+  test('Enter, Space and characters, but not with Ctrl or Alt', () => {
+    expect(keyName('\r', key({ return: true }))).toBe('enter');
+    expect(keyName(' ', key({}))).toBe('space');
+    expect(keyName('s', key({}))).toBe('s');
+    expect(keyName('\r', key({ return: true, meta: true }))).toBeUndefined();
+    expect(keyName(' ', key({ ctrl: true }))).toBeUndefined();
+    expect(keyName('s', key({ meta: true }))).toBeUndefined();
+  });
+});
 
 describe('splitWords', () => {
   test('splits like a shell, without running one', () => {
@@ -69,6 +81,17 @@ describe('splitWords', () => {
     expect(splitWords("''")).toEqual(['']);
     expect(splitWords('  ')).toEqual([]);
   });
+  test('a placeholder with spaces inside its braces stays one word', () => {
+    expect(splitWords('echo {{ number }} x{{ a }}y')).toEqual([
+      'echo',
+      '{{ number }}',
+      'x{{ a }}y',
+    ]);
+    expect(
+      prepareAction(tabAction({ command: 'gh pr view {{ number }}' }), { number: 7 }).argv,
+    ).toEqual(['gh', 'pr', 'view', '7']);
+  });
+
   test('shell syntax stays literal', () => {
     expect(splitWords('echo $HOME; rm -rf ~ && x | y')).toEqual([
       'echo',
@@ -194,6 +217,34 @@ describe('runAction', () => {
     );
     expect(message).toBe('story: tab ENG-123 is already open');
     expect(calls.map((c) => c.op)).toEqual(['findTab']);
+  });
+
+  test('a padded placeholder with no value stops the action', async () => {
+    const { adapter, calls } = recordingAdapter();
+    const error = await runAction(
+      'x',
+      tabAction({ command: 'echo {{ number }}' }),
+      {},
+      adapter,
+    ).catch((e: unknown) => e);
+    expect((error as Error).message).toContain('no "number"');
+    expect(calls).toEqual([]);
+  });
+
+  test('an open tab the terminal could not bring on screen is reported as such', async () => {
+    const existing: TabInfo = {
+      ref: { kind: 'tab', adapter: 'rex', id: 'window:3', group: 'session:2' },
+      name: 'ENG-123',
+      group: 'other',
+      active: false,
+      panes: [],
+    };
+    const { adapter } = recordingAdapter({ tabs: [existing] });
+    adapter.focus = () => Promise.resolve(false);
+    const message = await runAction('story', tabAction({ name: 'ENG-123' }), {}, adapter);
+    expect(message).toBe(
+      'story: tab ENG-123 is open in other, which rex could not bring on screen',
+    );
   });
 
   test('pressing the key twice quickly opens the named tab once', async () => {
@@ -438,6 +489,48 @@ widgets:
     await tick();
     expect(ui.lastFrame()).toContain('tests failed: `rex split` failed: no such block');
     expect(ui.lastFrame()).toContain('PR 42');
+  });
+
+  test("a widget's own hint for a key an action took is not shown", () => {
+    const probeYaml = `
+actions:
+  logs: { kind: tab, name: logs }
+grid: { columns: 1, rows: 1 }
+widgets:
+  - { id: p, type: probe, position: { col: 0, row: 0 }, actions: { o: logs } }
+`;
+    const frame =
+      render(
+        <App
+          version="0.1.0"
+          source={memorySource(probeYaml).source}
+          widgetTypes={testTypes}
+          monochrome
+          terminal={() => recordingAdapter().adapter}
+        />,
+      ).lastFrame() ?? '';
+    const footer = frame.split('\n').at(-1)!;
+    expect(footer).toContain('o logs');
+    expect(footer).not.toContain('o open');
+  });
+
+  test('a multi-line error stays on the one status row', async () => {
+    const ui = app(recordingAdapter({ fail: 'first line\n  second line' }).adapter);
+    await tick();
+    ui.stdin.write('s');
+    await tick();
+    const frame = ui.lastFrame() ?? '';
+    expect(frame).toContain('tests failed: first line second line');
+    expect(frame.split('\n')).toHaveLength(24);
+  });
+
+  test('Alt+Enter is not Enter: it does not run the Enter action', async () => {
+    const { adapter, calls } = recordingAdapter();
+    const ui = app(adapter);
+    await tick();
+    ui.stdin.write('\u001B\r');
+    await tick();
+    expect(calls).toEqual([]);
   });
 
   test('with the none adapter the actions show as disabled, with the reason', async () => {

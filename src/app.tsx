@@ -227,9 +227,13 @@ export function App({
             disabled: action ? disabledHint(action, adapter) : undefined,
           };
         }),
-        ...((focused === undefined ? undefined : widgetHints[focused]) ??
+        // The widget's own hint for a key an action took would describe a key that
+        // no longer does that.
+        ...(
+          (focused === undefined ? undefined : widgetHints[focused]) ??
           focusedDef?.keyHints ??
-          []),
+          []
+        ).filter((hint) => !Object.hasOwn(focusedWidget?.actions ?? {}, hint.key)),
       ]
     : [QUIT, { key: 'R', label: 'reload config' }, { key: 'T', label: 'theme' }];
 

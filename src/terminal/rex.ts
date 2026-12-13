@@ -27,6 +27,7 @@ type RexWindows = {
   }[];
 };
 type RexClients = { clients: { client_id: string; info?: { kind?: string } }[] };
+type RexBlockInspect = { session_id?: string };
 
 /** Options before `--`, the program after it, so no value is read as a Rex option. */
 const program = (argv: readonly string[] | undefined) => (argv?.length ? ['--', ...argv] : []);
@@ -84,6 +85,7 @@ export const rexArgs = {
   sessions: () => ['ls', '--json'],
   windows: (session: string) => ['window', 'ls', `--session=${session}`, '--json', '--short=false'],
   clients: () => ['client', 'ls', '--json'],
+  inspectBlock: (block: string) => ['block', 'inspect', block, '--json'],
 };
 
 function created(text: string, what: string): PaneRef {
@@ -124,6 +126,16 @@ export function createRexAdapter(exec: Exec, env: Env): TerminalAdapter {
     return env.REX_BLOCK;
   };
 
+  /** The session holding dash's pane, or undefined when Rex cannot say. */
+  let own: Promise<string | undefined> | undefined;
+  const ownSession = () =>
+    (own ??= env.REX_BLOCK
+      ? exec('rex', rexArgs.inspectBlock(env.REX_BLOCK)).then(
+          (text) => parseJson<RexBlockInspect>(text, '`rex block inspect`').session_id,
+          () => undefined,
+        )
+      : Promise.resolve(undefined));
+
   const listTabs = async () => {
     const { sessions } = parseJson<RexSessions>(await exec('rex', rexArgs.sessions()), '`rex ls`');
     const lists = await Promise.all(
@@ -156,16 +168,23 @@ export function createRexAdapter(exec: Exec, env: Env): TerminalAdapter {
     },
     async focus(ref) {
       await exec('rex', rexArgs.focus(ref.id, ref.group));
-      // Another session is only on screen once the Rex app shows it. Best effort: apps
-      // without Remote Control refuse, and the tab is still focused in its session.
-      if (!ref.group) return;
+      // dash's own session is the one on screen; another session only is once a Rex
+      // app shows it. Best effort: an app without Remote Control refuses, which is
+      // fine as long as some app shows it.
+      if (!ref.group || ref.group === (await ownSession())) return true;
       const { clients } = parseJson<RexClients>(
         await exec('rex', rexArgs.clients()),
         '`rex client ls`',
       );
+      let shown = false;
       for (const client of clients.filter((c) => c.info?.kind !== 'cli')) {
-        await exec('rex', rexArgs.showSession(client.client_id, ref.group)).catch(() => undefined);
+        const ok = await exec('rex', rexArgs.showSession(client.client_id, ref.group)).then(
+          () => true,
+          () => false,
+        );
+        shown ||= ok;
       }
+      return shown;
     },
     listTabs,
     async findTab(name) {
