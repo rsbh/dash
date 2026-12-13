@@ -1,7 +1,19 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { z } from 'zod';
 import broken from './broken/weather/index.js';
-import { checkWidget } from './checks.js';
+import { exampleBlock } from '../../scripts/gen-widget-docs.js';
+import clock from '../../src/widgets/clock/index.js';
+import {
+  callsFetch,
+  checkWidget,
+  codeOnly,
+  exampleProblems,
+  optionProblems,
+  sourceProblems,
+} from './checks.js';
 
 /** Each contract check fails, naming what to fix, for a widget built to break them all. */
 describe('the contract catches a broken widget', () => {
@@ -28,5 +40,60 @@ describe('the contract catches a broken widget', () => {
     expect(problems).toContain(
       'loading: uses a color that is not a theme token (it shows with NO_COLOR)',
     );
+  });
+});
+
+describe('contract check details', () => {
+  test('comments, strings and method declarations are not fetch calls', () => {
+    const ok = [
+      '// use ctx.fetch(url), not fetch(url)',
+      "const help = 'call fetch(url) through ctx';",
+      '/* fetch(url) */ const x = 1;',
+      'const fake = { fetch(url) { return url; } };',
+      'const typed = { fetch(url: string): Promise<Response> { return ctx.fetch(url); } };',
+      'await ctx.fetch(url);',
+    ];
+    for (const code of ok) expect(callsFetch(codeOnly(code))).toBe(false);
+    const bad = [
+      'await fetch(url);',
+      'const r = fetch(`${base}/items`).then((r) => r.json());',
+      'x = `${fetch(u)}`;',
+    ];
+    for (const code of bad) expect(callsFetch(codeOnly(code))).toBe(true);
+  });
+
+  test('Bun.$ and Bun.spawn are process calls', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dash-contract-'));
+    writeFileSync(join(dir, 'data.ts'), 'export const run = () => Bun.$`gh pr list`;\n');
+    writeFileSync(join(dir, 'other.ts'), 'export const go = () => Bun.spawn(["gh"]);\n');
+    expect(sourceProblems(dir)).toEqual([
+      'data.ts starts a process directly: use ctx.exec',
+      'other.ts starts a process directly: use ctx.exec',
+    ]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test('an example with a refresh interval is a valid config entry, documented as written', () => {
+    const def = { ...clock, example: { position: { col: 0, row: 0 }, refresh: '30s' } };
+    expect(exampleProblems(def, [])).toEqual([]);
+    expect(exampleBlock(def)).toContain('refresh: 30s');
+  });
+
+  test('options nested in a nullable object or a list are checked too', () => {
+    const def = {
+      ...broken,
+      options: z.strictObject({
+        auth: z.strictObject({ apiToken: z.string() }).nullable().describe('Auth'),
+        rows: z
+          .array(z.strictObject({ label: z.string() }))
+          .default([])
+          .describe('Rows'),
+      }),
+    };
+    expect(optionProblems(def)).toEqual([
+      "option auth.apiToken has no description: add .describe('…')",
+      'option auth.apiToken looks like a secret: read it from an env var listed in requires.env instead',
+      "option rows.label has no description: add .describe('…')",
+    ]);
   });
 });

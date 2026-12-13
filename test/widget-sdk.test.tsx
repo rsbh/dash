@@ -9,6 +9,7 @@ import { cleanup, render } from 'ink-testing-library';
 import { z } from 'zod';
 import { App } from '../src/app.js';
 import { fixtureContext, FIXTURE_HELP, readFixtures } from '../src/devkit/fixtures.js';
+import { WidgetPreview } from '../src/devkit/harness.js';
 import { formatWidgets, listWidgets, type WidgetListing } from '../src/commands/widgets.js';
 import { createDataContext } from '../src/widgets/context.js';
 import { widgetTypes } from '../src/widgets/registry.js';
@@ -75,6 +76,37 @@ describe('hermetic tests', () => {
     ]);
   });
 
+  test('a Response answer can be read on every load', async () => {
+    const ctx = fixtureContext({ fetch: { 'https://example.com/r': Response.json([1, 2]) } });
+    expect(await (await ctx.fetch('https://example.com/r')).json()).toEqual([1, 2]);
+    expect(await (await ctx.fetch('https://example.com/r')).json()).toEqual([1, 2]);
+  });
+
+  test('in a preview, a crash in one case does not stick to the next', () => {
+    const fragile = defineWidget({
+      ...testMeta,
+      type: 'fragile',
+      title: 'Fragile',
+      options: z.strictObject({ n: z.number() }),
+      Component: ({ options }) => {
+        if (options.n === 0) throw new Error('zero');
+        return <Text>n is {options.n}</Text>;
+      },
+    });
+    const preview = (n: number) => (
+      <WidgetPreview
+        def={fragile}
+        options={{ n }}
+        data={{ status: 'ready', data: undefined, refreshing: false }}
+        size={{ w: 30, h: 5 }}
+      />
+    );
+    const ui = render(preview(0));
+    expect(ui.lastFrame()).toContain('crashed: zero');
+    ui.rerender(preview(2));
+    expect(ui.lastFrame()).toContain('n is 2');
+  });
+
   test('fixtures must be objects with options and data only', () => {
     expect(readFixtures('/no/such/widget')).toEqual([]);
   });
@@ -97,7 +129,7 @@ describe('requirements', () => {
         kind: 'bin',
         name: 'gh',
         met: false,
-        fix: 'install it (brew install gh), then run gh auth login',
+        fix: 'install it (brew install gh), run gh auth login, then restart dash',
       },
       { kind: 'env', name: 'LINEAR_API_KEY', met: true },
       { kind: 'adapter', name: 'Rex or Herdr', met: true },
@@ -110,7 +142,7 @@ describe('requirements', () => {
       host({ LINEAR_API_KEY: '' }),
     );
     expect(missing.map((m) => [m.name, m.fix])).toEqual([
-      ['gh', 'install it (brew install gh), then run gh auth login'],
+      ['gh', 'install it (brew install gh), run gh auth login, then restart dash'],
       ['LINEAR_API_KEY', 'create a key at linear.app/settings/api'],
       ['Rex or Herdr', 'run dash inside Rex or Herdr'],
     ]);
@@ -240,16 +272,22 @@ describe('dash widgets', () => {
   });
 
   test('the command lists every registered widget and exits with 0', () => {
+    const env = { PATH: bin, HOME: temp, XDG_CONFIG_HOME: temp };
     const run = (...args: string[]) =>
       spawnSync(process.execPath, [join(repo, 'src/cli.tsx'), 'widgets', ...args], {
         encoding: 'utf8',
-        env: { PATH: bin, HOME: temp, XDG_CONFIG_HOME: temp },
+        env,
       });
     const json = run('--json');
     expect(json.status).toBe(0);
     const listing = JSON.parse(json.stdout) as WidgetListing[];
     expect(listing.map((w) => w.type)).toEqual(widgetTypes.map((w) => w.type));
-    expect(listing.every((w) => w.ready)).toBe(true);
+    // Ready or not, per each widget's own requirements in this environment.
+    expect(listing).toEqual(
+      JSON.parse(
+        JSON.stringify(listWidgets(widgetTypes, createHost(env, 'none'))),
+      ) as WidgetListing[],
+    );
     const text = run();
     expect(text.status).toBe(0);
     expect(text.stdout).toMatch(/^clock +The time and date, in any time zone$/m);

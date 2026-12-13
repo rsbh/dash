@@ -65,7 +65,7 @@ loading, empty and error states for you.
 
 ```sh
 bun run widget:dev weather                    # 60×20, first fixture
-bun run widget:dev weather --fixture busy --size 40x12
+bun run widget:dev weather --fixture default --size 40x12
 ```
 
 It shows the widget alone with fixture data, no accounts needed, and reloads when

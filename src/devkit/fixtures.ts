@@ -41,7 +41,10 @@ export function fixtureContext(answers: FixtureAnswers = {}): DataContext & { ca
       }
       const answer = answers.fetch[url];
       if (answer instanceof Error) return Promise.reject(answer);
-      return Promise.resolve(answer instanceof Response ? answer : Response.json(answer));
+      // A fresh body every time, so a source can load again (a Response body reads once).
+      return Promise.resolve(
+        answer instanceof Response ? (answer.clone() as Response) : Response.json(answer),
+      );
     },
     env: answers.env ?? {},
     adapter: answers.adapter ?? createNoneAdapter(),

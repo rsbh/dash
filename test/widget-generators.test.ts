@@ -65,9 +65,17 @@ describe('registry generator', () => {
     });
     const [file] = generateRegistry(root);
     expect(file!.path).toBe('src/widgets/registry.gen.ts');
-    expect(file!.content).toContain("import githubPrsWidget from './github-prs/index.js';");
-    expect(file!.content).toContain('[githubPrsWidget, zetaWidget]');
+    expect(file!.content).toContain("import github_prsWidget from './github-prs/index.js';");
+    expect(file!.content).toContain('[github_prsWidget, zetaWidget]');
     expect(file!.content).not.toContain('_template');
+  });
+
+  test('types that differ only by a dash get different aliases', () => {
+    const [file] = generateRegistry(
+      folderRoot('aliases', { 'a1/index.ts': '', 'a-1/index.ts': '' }),
+    );
+    expect(file!.content).toContain("import a_1Widget from './a-1/index.js';");
+    expect(file!.content).toContain("import a1Widget from './a1/index.js';");
   });
 
   test('a folder without index.ts or with a bad name is an error, not skipped', () => {
@@ -97,6 +105,10 @@ describe('widget docs generator', () => {
       '| `labels` | list of string | `[]` | Only these labels |',
     ]);
     expect(optionsTable(z.strictObject({}))).toBe('This widget has no options.');
+    // A | in a default would split the table cell.
+    expect(
+      optionsTable(z.strictObject({ sep: z.string().default('a|b').describe('Separator') })),
+    ).toContain('| `sep` | string | `"a\\|b"` | Separator |');
   });
 
   test('fills the marked sections and keeps the rest of the README', () => {
@@ -179,7 +191,7 @@ describe('new-widget', () => {
     expect(index).toContain("title: 'Demo list'");
     expect(index).toContain("author: 'someone'");
     expect(readFileSync(join(root, 'src/widgets/registry.gen.ts'), 'utf8')).toContain(
-      "import demoListWidget from './demo-list/index.js';",
+      "import demo_listWidget from './demo-list/index.js';",
     );
     expect(readFileSync(join(root, 'docs/widgets/demo-list.md'), 'utf8')).toContain('| `limit` |');
 

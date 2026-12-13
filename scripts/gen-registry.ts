@@ -32,9 +32,9 @@ export function widgetFolders(root: string): string[] {
   return folders;
 }
 
-/** `github-prs` → `githubPrsWidget`. */
+/** `github-prs` → `github_prsWidget`. `_` is not allowed in a type, so two types never share an alias (a-1 and a1). */
 export function identifier(type: string): string {
-  return `${type.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())}Widget`;
+  return `${type.replaceAll('-', '_')}Widget`;
 }
 
 export function generate(root: string): GeneratedFile[] {

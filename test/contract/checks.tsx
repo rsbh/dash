@@ -78,8 +78,24 @@ type JsonSchema = {
   properties?: Record<string, JsonSchema>;
   items?: JsonSchema;
   anyOf?: JsonSchema[];
+  oneOf?: JsonSchema[];
+  allOf?: JsonSchema[];
   description?: string;
 };
+
+/** The object properties inside a schema: directly, in list items, or in any alternative (nullable, unions). */
+function nestedProperties(schema: JsonSchema): Record<string, JsonSchema> {
+  const found: Record<string, JsonSchema> = { ...schema.properties };
+  for (const inner of [
+    schema.items,
+    ...(schema.anyOf ?? []),
+    ...(schema.oneOf ?? []),
+    ...(schema.allOf ?? []),
+  ]) {
+    if (inner) Object.assign(found, nestedProperties(inner));
+  }
+  return found;
+}
 
 const SECRET = /token|api[-_]?key|secret|passw(or)?d/i;
 
@@ -102,8 +118,8 @@ export function optionProblems(def: AnyWidgetDef): string[] {
           `option ${name} looks like a secret: read it from an env var listed in requires.env instead`,
         );
       }
-      const nested = prop.properties ?? prop.items?.properties;
-      if (nested) walk(nested, `${name}.`);
+      const nested = nestedProperties(prop);
+      if (Object.keys(nested).length > 0) walk(nested, `${name}.`);
     }
   };
   walk(json.properties, '');
@@ -142,8 +158,77 @@ export function exampleProblems(def: AnyWidgetDef, fixtures: readonly WidgetFixt
 }
 
 const FORBIDDEN_IMPORT = /from\s+['"](node:)?(child_process|http|https|net|dgram|tls)['"]/;
-const DIRECT_FETCH = /(?<![.\w])fetch\s*\(/;
-const DIRECT_SPAWN = /\bBun\.(spawn|spawnSync|\$)\b/;
+const DIRECT_FETCH = /(?<![.\w$])fetch\s*\(/g;
+
+/**
+ * Blanks out comments and string contents (keeping line breaks and template
+ * `${…}` code), so the checks only see code: `// not fetch(url)` is fine.
+ */
+export function codeOnly(source: string): string {
+  let out = '';
+  let i = 0;
+  const blank = (text: string) => text.replaceAll(/[^\n]/g, ' ');
+  while (i < source.length) {
+    const c = source[i]!;
+    const next = source[i + 1];
+    if (c === '/' && next === '/') {
+      const end = source.indexOf('\n', i);
+      const stop = end === -1 ? source.length : end;
+      out += blank(source.slice(i, stop));
+      i = stop;
+    } else if (c === '/' && next === '*') {
+      const end = source.indexOf('*/', i + 2);
+      const stop = end === -1 ? source.length : end + 2;
+      out += blank(source.slice(i, stop));
+      i = stop;
+    } else if (c === "'" || c === '"' || c === '`') {
+      let j = i + 1;
+      let text = c;
+      while (j < source.length && source[j] !== c) {
+        if (source[j] === '\\') {
+          text += '  ';
+          j += 2;
+        } else if (c === '`' && source[j] === '$' && source[j + 1] === '{') {
+          // Template code is code: keep it, up to the matching brace.
+          let depth = 0;
+          let k = j + 1;
+          for (; k < source.length; k++) {
+            if (source[k] === '{') depth++;
+            else if (source[k] === '}' && --depth === 0) break;
+          }
+          text += codeOnly(source.slice(j, k + 1));
+          j = k + 1;
+        } else {
+          text += source[j] === '\n' ? '\n' : ' ';
+          j++;
+        }
+      }
+      out += `${text}${c}`;
+      i = j + 1;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
+
+/** Calls to a bare `fetch(…)`, not declarations such as a method `fetch(url) { … }`. */
+export function callsFetch(code: string): boolean {
+  for (const match of code.matchAll(DIRECT_FETCH)) {
+    let depth = 0;
+    let i = match.index + match[0].length - 1;
+    for (; i < code.length; i++) {
+      if (code[i] === '(') depth++;
+      else if (code[i] === ')' && --depth === 0) break;
+    }
+    const after = code.slice(i + 1).trimStart();
+    // `fetch(…) {` or `fetch(…): Type {` declares a method; anything else is a call.
+    if (!after.startsWith('{') && !/^:\s*[\w<]/.test(after)) return true;
+  }
+  return false;
+}
+const DIRECT_SPAWN = /\bBun\.(?:spawnSync|spawn)\b|\bBun\.\$/;
 
 function sourceFiles(folder: string): string[] {
   return readdirSync(folder).flatMap((name) => {
@@ -158,11 +243,13 @@ export function sourceProblems(folder: string): string[] {
   const problems: string[] = [];
   for (const file of sourceFiles(folder)) {
     const name = file.slice(folder.length + 1);
-    const text = readFileSync(file, 'utf8');
-    if (FORBIDDEN_IMPORT.test(text)) {
+    const source = readFileSync(file, 'utf8');
+    // Imports are checked on the source (their path is a string); calls on the code only.
+    const text = codeOnly(source);
+    if (FORBIDDEN_IMPORT.test(source)) {
       problems.push(`${name} imports a process or network module: use ctx.exec or ctx.fetch`);
     }
-    if (DIRECT_FETCH.test(text)) problems.push(`${name} calls fetch directly: use ctx.fetch`);
+    if (callsFetch(text)) problems.push(`${name} calls fetch directly: use ctx.fetch`);
     if (DIRECT_SPAWN.test(text)) problems.push(`${name} starts a process directly: use ctx.exec`);
   }
   return problems;

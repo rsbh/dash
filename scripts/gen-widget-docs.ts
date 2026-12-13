@@ -74,14 +74,14 @@ export function optionsTable(schema: ZodType): string {
     '| --- | --- | --- | --- |',
     ...options.map(
       (o) =>
-        `| \`${o.name}\` | ${cell(o.type)} | ${o.required ? 'required' : (o.default ?? '')} | ${cell(o.description ?? '')} |`,
+        `| \`${o.name}\` | ${cell(o.type)} | ${o.required ? 'required' : cell(o.default ?? '')} | ${cell(o.description ?? '')} |`,
     ),
   ].join('\n');
 }
 
 export function exampleBlock(def: AnyWidgetDef): string {
-  const { position, title, refreshMs, options } = def.example;
-  const entry = { id: def.type, type: def.type, title, position, refreshMs, options };
+  const { position, title, refresh, options } = def.example;
+  const entry = { id: def.type, type: def.type, title, position, refresh, options };
   const widget = Object.fromEntries(Object.entries(entry).filter(([, v]) => v !== undefined));
   const doc = new Document({ widgets: [widget] });
   // `position: { col: 0, row: 0 }` on one line, as in the config docs.

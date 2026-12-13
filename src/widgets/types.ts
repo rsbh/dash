@@ -80,7 +80,8 @@ export type DataSource<D> = { load: (signal: AbortSignal) => Promise<D> };
 export type WidgetExample = {
   position: { col: number; row: number; colSpan?: number; rowSpan?: number };
   title?: string;
-  refreshMs?: number;
+  /** How often to reload, as in the config: `30s`, `5m`. */
+  refresh?: string;
   options?: Readonly<Record<string, unknown>>;
 };
 

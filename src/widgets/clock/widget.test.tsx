@@ -3,24 +3,35 @@ import { cleanup } from 'ink-testing-library';
 import { readFixtures } from '../../devkit/fixtures.js';
 import { renderWidget } from '../../devkit/harness.js';
 import clock from './index.js';
+import type { ClockOptions } from './options.js';
 import { formatClock } from './widget.js';
 
 afterEach(() => cleanup());
 const [fixture] = readFixtures(import.meta.dir);
 
+/**
+ * Renders, and expects the time and date from just before or just after: a
+ * minute (or a day) may turn while it renders, but the clock is right either way.
+ */
+function expectShowsNow(render: () => string, options: ClockOptions) {
+  const before = formatClock(new Date(), options);
+  const frame = render();
+  const after = formatClock(new Date(), options);
+  const shows = (t: { time: string; date: string }) =>
+    frame.includes(t.time) && frame.includes(t.date);
+  expect(shows(before) || shows(after)).toBe(true);
+}
+
 describe('clock', () => {
   test('shows the time and date', () => {
-    const frame = renderWidget(clock).lastFrame() ?? '';
-    const { time, date } = formatClock(new Date(), { seconds: false, hour24: true });
-    expect(frame).toContain(time);
-    expect(frame).toContain(date);
+    expectShowsNow(() => renderWidget(clock).lastFrame() ?? '', { seconds: false, hour24: true });
   });
 
   test('the fixture shows seconds in its time zone', () => {
-    const frame = renderWidget(clock, { fixture }).lastFrame() ?? '';
-    const { date } = formatClock(new Date(), fixture!.options as never);
-    expect(frame).toContain(date);
-    expect(frame).toMatch(/\d{1,2}:\d{2}:\d{2}/);
+    expectShowsNow(
+      () => renderWidget(clock, { fixture }).lastFrame() ?? '',
+      fixture!.options as ClockOptions,
+    );
   });
 
   test('formatClock honours hour24, seconds and time zone', () => {

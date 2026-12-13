@@ -19,6 +19,15 @@ export type PreviewState = (typeof PREVIEW_STATES)[number];
 /** The error message the error state shows. */
 export const PREVIEW_ERROR = 'Could not load: the fixture failed on purpose';
 
+/** Changes with the options and the shown state, so a crash in one case doesn't stick to the next. */
+function previewKey(options: unknown, data: ResourceState<unknown>): string {
+  try {
+    return JSON.stringify([options, data]);
+  } catch {
+    return data.status;
+  }
+}
+
 /** A context that does nothing, for a widget shown on its own. */
 export function previewCtx(id = 'preview'): WidgetCtx {
   return {
@@ -95,7 +104,7 @@ export function WidgetPreview({
         minSize={def.minSize}
       >
         {(inner) => (
-          <WidgetBoundary onError={onError}>
+          <WidgetBoundary onError={onError} resetKey={previewKey(options, data)}>
             <Component
               options={options}
               focused={focused}

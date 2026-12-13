@@ -47,8 +47,8 @@ const PLATFORM_NAMES: Record<Platform, string> = { darwin: 'macOS', linux: 'Linu
 
 /** Fix hints for common programs. A widget's own `fixHints` take precedence. */
 const PROGRAM_FIXES: Readonly<Record<string, string>> = {
-  gh: 'install it (brew install gh), then run gh auth login',
-  git: 'install it (brew install git, or your package manager)',
+  gh: 'install it (brew install gh), run gh auth login, then restart dash',
+  git: 'install it (brew install git, or your package manager), then restart dash',
 };
 
 function or(names: readonly string[]): string {
@@ -81,7 +81,7 @@ export function requirementStatus(
       'bin',
       bin,
       host.hasProgram(bin),
-      hint(bin, PROGRAM_FIXES[bin] ?? `install ${bin} and put it on PATH`),
+      hint(bin, PROGRAM_FIXES[bin] ?? `install ${bin}, put it on PATH, then restart dash`),
     );
   }
   for (const name of def.requires.env ?? []) {
