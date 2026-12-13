@@ -68,9 +68,11 @@ widgets:
 ```
 
 - `status` is `todo`, `doing` or `done`. Finished items are shown last.
-- The file is created when you add the first item. You can edit it by hand, or
-  point two widgets (or two machines, through a synced folder) at the same file.
-- Every change reads the file again first, so edits made elsewhere are kept. dash
-  sees edits made elsewhere when it reloads the list: press `r`, or set
-  `refreshMs` (for example `5000`) on the widget.
+- The file is created when you add the first item, and you can edit it by hand.
+- Several dash windows on this machine can share one file: each change takes a
+  lock (`todo.json.lock`) and reads the file again first, so no change is lost.
+  Keeping the file in a folder synced between machines is not safe: two
+  machines changing it at once can overwrite each other.
+- dash sees changes made elsewhere when it loads the list again: press `r`, or
+  set `refresh` on the widget (for example `refresh: 5s`).
 - If the file is not valid JSON, the widget shows why and leaves the file alone.

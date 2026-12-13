@@ -1,5 +1,5 @@
 import { Box, Text } from 'ink';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTheme } from '../theme/context.js';
 import type { RequirementStatus } from '../widgets/requirements.js';
 import type { AnyWidgetDef, DataContext, Size, WidgetCtx } from '../widgets/types.js';
@@ -16,14 +16,21 @@ type BodyProps = {
 const NO_DATA: ResourceState<undefined> = { status: 'ready', data: undefined, refreshing: false };
 const noReload = () => {};
 
+/** A widget that takes text stops when its view goes away: a crash, too small, new options. */
+function useReleaseTextEntry(ctx: WidgetCtx) {
+  useEffect(() => () => ctx.setTextEntry(false), [ctx]);
+}
+
 /** A widget without a data source: always "ready". */
 function PlainBody({ def, ...props }: BodyProps) {
+  useReleaseTextEntry(props.ctx);
   const { Component } = def;
   return <Component {...props} data={NO_DATA} reload={noReload} />;
 }
 
 /** A widget with a data source: dash loads it and hands the state to the component. */
 function DataBody({ def, dataContext, ...props }: BodyProps & { dataContext: DataContext }) {
+  useReleaseTextEntry(props.ctx);
   // The body is keyed on the options and the terminal, so this runs once per mount.
   const source = useMemo(
     () => def.data!(props.options, dataContext),

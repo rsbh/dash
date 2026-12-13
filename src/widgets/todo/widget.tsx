@@ -5,15 +5,7 @@ import { useWidgetInput } from '../input.js';
 import type { KeyHint, WidgetProps } from '../types.js';
 import { ResourceView } from '../use-resource.js';
 import type { TodoOptions } from './options.js';
-import {
-  addItem,
-  advance,
-  removeItem,
-  setText,
-  type TodoData,
-  type TodoItem,
-  type TodoStatus,
-} from './store.js';
+import { changes, updateTodos, type TodoData, type TodoItem, type TodoStatus } from './store.js';
 
 const MARK: Record<TodoStatus, string> = { todo: '[ ]', doing: '[~]', done: '[x]' };
 
@@ -51,19 +43,25 @@ function TodoList({
   reload,
 }: Omit<WidgetProps<TodoOptions, TodoData>, 'data'> & { data: TodoData }) {
   const ui = useTheme();
-  const items = useMemo(
-    () => visibleItems(data.items, options.showDone),
-    [data.items, options.showDone],
-  );
-  const [selectedId, setSelectedId] = useState<string | undefined>(items[0]?.id);
+  // The list after our own last change, until the next load replaces it. Without
+  // a file (a fixture in the playground) this is the only copy: nothing is written.
+  const [local, setLocal] = useState<{ base: TodoItem[]; items: TodoItem[] }>();
+  const all = local?.base === data.items ? local.items : data.items;
+  const items = useMemo(() => visibleItems(all, options.showDone), [all, options.showDone]);
+  // The selected item, and where it was, so a deleted item's neighbour takes over.
+  const [selection, setSelection] = useState<{ id?: string; index: number }>({
+    id: items[0]?.id,
+    index: 0,
+  });
+  const select = (i: number) => setSelection({ id: items[i]?.id, index: i });
   const [mode, setMode] = useState<Mode>({ kind: 'list' });
   const [draft, setDraft] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<string | undefined>();
   const [problem, setProblem] = useState<string | undefined>();
 
-  // The selection follows its item; if that went away, the nearest one.
-  const found = items.findIndex((i) => i.id === selectedId);
-  const index = found === -1 ? Math.min(items.length - 1, 0) : found;
+  // The selection follows its item; if that went away, whatever is now in its place.
+  const found = items.findIndex((i) => i.id === selection.id);
+  const index = found === -1 ? Math.max(0, Math.min(selection.index, items.length - 1)) : found;
   const selected = items[index];
 
   const typing = mode.kind !== 'list';
@@ -76,16 +74,15 @@ function TodoList({
     );
   }, [ctx, selected]);
 
-  const save = (
-    change: Promise<TodoItem[]>,
-    select?: (items: TodoItem[]) => string | undefined,
-  ) => {
+  const save = (change: (list: TodoItem[]) => TodoItem[], selectNew = false) => {
     setProblem(undefined);
-    change.then(
+    const saved = data.file ? updateTodos(data.file, change) : Promise.resolve(change(all));
+    saved.then(
       (next) => {
-        const id = select?.(next);
-        if (id) setSelectedId(id);
-        reload();
+        setLocal({ base: data.items, items: next });
+        const added = next.at(-1);
+        if (selectNew && added) setSelection({ id: added.id, index });
+        if (data.file) reload();
       },
       (error: unknown) => setProblem(error instanceof Error ? error.message : String(error)),
     );
@@ -96,8 +93,8 @@ function TodoList({
       if (key.escape) return setMode({ kind: 'list' });
       if (key.return) {
         const text = draft.trim();
-        if (text && mode.kind === 'add') save(addItem(data.file, text), (next) => next.at(-1)?.id);
-        if (text && mode.kind === 'edit') save(setText(data.file, mode.id, text));
+        if (text && mode.kind === 'add') save(changes.add(text), true);
+        if (text && mode.kind === 'edit') save(changes.setText(mode.id, text));
         return setMode({ kind: 'list' });
       }
       if (key.backspace || key.delete) return setDraft((d) => d.slice(0, -1));
@@ -108,21 +105,23 @@ function TodoList({
     }
     const deleting = confirmDelete;
     setConfirmDelete(undefined);
-    if (input === 'j' || key.downArrow)
-      return setSelectedId(items[Math.min(items.length - 1, index + 1)]?.id);
-    if (input === 'k' || key.upArrow) return setSelectedId(items[Math.max(0, index - 1)]?.id);
+    if (input === 'j' || key.downArrow) return select(Math.min(items.length - 1, index + 1));
+    if (input === 'k' || key.upArrow) return select(Math.max(0, index - 1));
     if (input === 'a') {
       setDraft('');
       return setMode({ kind: 'add' });
     }
     if (!selected) return;
-    if (input === ' ') return save(advance(data.file, selected.id));
+    if (input === ' ') return save(changes.advance(selected.id));
     if (input === 'e') {
       setDraft(selected.text);
       return setMode({ kind: 'edit', id: selected.id });
     }
     if (input === 'd') {
-      if (deleting === selected.id) return save(removeItem(data.file, selected.id));
+      if (deleting === selected.id) {
+        setSelection({ id: undefined, index });
+        return save(changes.remove(selected.id));
+      }
       return setConfirmDelete(selected.id);
     }
   });

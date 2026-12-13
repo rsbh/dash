@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import { Text } from 'ink';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { cleanup, render } from 'ink-testing-library';
 import { z } from 'zod';
 import { App } from '../src/app.js';
@@ -371,5 +371,62 @@ describe('review: grid and harness', () => {
     ui.stdin.write('x');
     await tick();
     expect(ui.lastFrame()).toContain('last x');
+  });
+});
+
+describe('taking text', () => {
+  test('a widget remounted with new options stops taking text, so dash keys work again', async () => {
+    const typer = defineWidget({
+      ...testMeta,
+      type: 'typer',
+      title: 'Typer',
+      options: z.strictObject({ round: z.number() }),
+      data: (options) => ({ load: () => Promise.resolve(options.round) }),
+      // Takes text in round 1 and never lets go itself.
+      Component: function Typer({ ctx, data, options }) {
+        useEffect(() => {
+          if (options.round === 1) ctx.setTextEntry(true);
+        }, [ctx, options.round]);
+        return <Text>round {data.status === 'ready' ? data.data : '…'}</Text>;
+      },
+    });
+    const other = defineWidget({
+      ...testMeta,
+      type: 'other',
+      title: 'Other',
+      options: z.strictObject({}),
+      Component: () => <Text>other</Text>,
+    });
+    const yaml = (round: number) => `
+grid: { columns: 2, rows: 1 }
+widgets:
+  - { id: t, type: typer, position: { col: 0, row: 0 }, options: { round: ${round} } }
+  - { id: o, type: other, position: { col: 1, row: 0 } }
+`;
+    const memory = memorySource(yaml(1), [typer, other]);
+    const ui = render(
+      <App
+        version="0.1.0"
+        source={memory.source}
+        widgetTypes={[typer, other]}
+        monochrome
+        terminal={noTerminal}
+        env={{}}
+      />,
+    );
+    // Without colors the focused frame has a heavy border: ┃ right before its title.
+    const focusedTitle = () => (ui.lastFrame() ?? '').includes('┃Typer');
+    await tick();
+    ui.stdin.write('\t');
+    await tick();
+    expect(focusedTitle()).toBe(true); // Tab went to the typer, not to focus
+
+    // New options remount its view, which lets go of the keys: Tab moves focus again.
+    memory.save(yaml(2));
+    await tick(60);
+    expect(ui.lastFrame()).toContain('round 2');
+    ui.stdin.write('\t');
+    await tick();
+    expect(focusedTitle()).toBe(false);
   });
 });

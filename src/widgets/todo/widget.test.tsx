@@ -1,5 +1,12 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cleanup, render } from 'ink-testing-library';
@@ -93,6 +100,16 @@ describe('todo store', () => {
     expect(items(file).map((i) => i.text)).toEqual(['one', 'two', 'three']);
   });
 
+  test('a lock left by a dash that died is taken over', async () => {
+    const file = freshFile();
+    await updateTodos(file, () => []);
+    writeFileSync(`${file}.lock`, '99999');
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(`${file}.lock`, old, old);
+    await updateTodos(file, (list) => [...list, { id: 'a', text: 'a', status: 'todo' }]);
+    expect(items(file)).toHaveLength(1);
+  });
+
   test('an invalid file is reported and never overwritten', async () => {
     const file = freshFile();
     await updateTodos(file, () => []);
@@ -120,6 +137,22 @@ describe('todo widget', () => {
     expect(renderWidget(todo, { fixture: fixture('empty') }).lastFrame()).toContain(
       'Press a to add an item',
     );
+  });
+
+  test('in the playground, changes stay in memory', async () => {
+    const { Playground } = await import('../../../scripts/widget-dev.js');
+    const ui = render(
+      <Playground def={todo} fixtures={[fixture('default')!]} size={{ w: 50, h: 10 }} />,
+    );
+    await tick();
+    for (const key of ['a', 'Try the playground', '\r']) {
+      ui.stdin.write(key);
+      await tick();
+    }
+    expect(ui.lastFrame()).toContain('[ ] Try the playground');
+    ui.stdin.write(' ');
+    await tick();
+    expect(ui.lastFrame()).toContain('[~] Try the playground');
   });
 
   test('showDone: false hides finished items', () => {
@@ -186,6 +219,22 @@ describe('todo in dash', () => {
     expect(items(file)).toHaveLength(2);
     await type('d');
     await eventually(() => expect(items(file).map((i) => i.text)).toEqual(['Buy milk']));
+  });
+
+  test('deleting an item selects the one that took its place', async () => {
+    const file = freshFile();
+    await updateTodos(file, () =>
+      ['A', 'B', 'C', 'D'].map((text) => ({ id: text, text, status: 'todo' as const })),
+    );
+    const { type, frame } = start(file);
+    await eventually(() => expect(frame()).toContain('[ ] D'));
+    await type('j', 'j', 'd', 'd');
+    await eventually(() => expect(items(file).map((i) => i.text)).toEqual(['A', 'B', 'D']));
+    // D is selected now, not A: space advances D.
+    await type(' ');
+    await eventually(() =>
+      expect(items(file).map((i) => i.status)).toEqual(['todo', 'todo', 'doing']),
+    );
   });
 
   test('an invalid file shows the error and stays as it was', async () => {
