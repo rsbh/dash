@@ -45,6 +45,7 @@ function io(overrides: Partial<RouterIO> = {}) {
     stderr: (t) => err.push(t),
     stdinIsTTY: false,
     stdoutIsTTY: false,
+    stderrIsTTY: false,
     env: {},
     version: '1.2.3',
     commands,
@@ -199,6 +200,41 @@ describe('router: commands', () => {
   });
 });
 
+describe('router: output mode', () => {
+  test('<command> --help --json prints the help as JSON', async () => {
+    const r = await run(['projects', '--help', '--json']);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.stdout)).toMatchObject({
+      name: 'projects',
+      usage: 'dash projects [--tag <tag>]',
+    });
+  });
+
+  test('help --help --json prints the help command as JSON', async () => {
+    const r = await run(['help', '--help', '--json']);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.stdout)).toMatchObject({ name: 'help' });
+  });
+
+  test('top-level --help --json and --version --json print JSON', async () => {
+    const topHelp = await run(['--help', '--json']);
+    expect(JSON.parse(topHelp.stdout).map((c: { name: string }) => c.name)).toContain('projects');
+    expect(JSON.parse((await run(['--version', '--json'])).stdout)).toEqual({ version: '1.2.3' });
+  });
+
+  test('--json after -- is an argument, not the output mode', async () => {
+    const r = await run(['help', '--', '--json']);
+    expect(r.code).toBe(2);
+    expect(r.stderr).toStartWith('dash: --json is not a dash command.');
+  });
+
+  test('a parse error after -- --json is still reported as text', async () => {
+    const r = await run(['projects', '--nope', '--', '--json']);
+    expect(r.code).toBe(2);
+    expect(r.stderr).toStartWith('dash: Unknown option: --nope');
+  });
+});
+
 describe('router: unknown commands', () => {
   test('a typo suggests the closest command', async () => {
     const r = await run(['projcts']);
@@ -235,7 +271,7 @@ describe('router: confirmation', () => {
       questions.push(q);
       return false;
     };
-    const r = await run(['open', 'api'], { stdinIsTTY: true, ask });
+    const r = await run(['open', 'api'], { stdinIsTTY: true, stderrIsTTY: true, ask });
     expect(questions).toEqual(['Open api?']);
     expect(r.stdout).toBe('cancelled\n');
   });

@@ -31,6 +31,7 @@ async function run(argv: string[]) {
     stderr: (t) => (stderr += t),
     stdinIsTTY: false,
     stdoutIsTTY: false,
+    stderrIsTTY: false,
     env: {},
     version: '0.0.0',
     commands,

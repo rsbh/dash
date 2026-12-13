@@ -9,21 +9,44 @@ const neverAsk = () => Promise.reject(new Error('should not ask'));
 
 describe('confirm', () => {
   test('--yes confirms without asking', async () => {
-    expect(await confirm('Delete?', { yes: true, stdinIsTTY: false, ask: neverAsk })).toBe(true);
+    expect(
+      await confirm('Delete?', { yes: true, stdinIsTTY: false, stderrIsTTY: false, ask: neverAsk }),
+    ).toBe(true);
   });
 
   test('without a terminal it fails with exit code 2 and mentions --yes', async () => {
-    const error = await confirm('Delete?', { yes: false, stdinIsTTY: false }).catch((e) => e);
+    const error = await confirm('Delete?', {
+      yes: false,
+      stdinIsTTY: false,
+      stderrIsTTY: true,
+    }).catch((e) => e);
     expect(error).toBeInstanceOf(UsageError);
     expect(error.exitCode).toBe(2);
     expect(error.code).toBe('confirmation_required');
     expect(error.message).toContain('--yes');
   });
 
+  test('with stderr redirected it cannot show the question, so it asks for --yes', async () => {
+    const error = await confirm('Delete?', {
+      yes: false,
+      stdinIsTTY: true,
+      stderrIsTTY: false,
+      ask: neverAsk,
+    }).catch((e) => e);
+    expect(error).toBeInstanceOf(UsageError);
+    expect(error.exitCode).toBe(2);
+    expect(error.message).toContain('--yes');
+  });
+
   test('in a terminal it asks', async () => {
-    expect(await confirm('Delete?', { yes: false, stdinIsTTY: true, ask: async () => true })).toBe(
-      true,
-    );
+    expect(
+      await confirm('Delete?', {
+        yes: false,
+        stdinIsTTY: true,
+        stderrIsTTY: true,
+        ask: async () => true,
+      }),
+    ).toBe(true);
   });
 });
 

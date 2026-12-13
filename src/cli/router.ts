@@ -8,7 +8,7 @@ import {
 } from './command.js';
 import { confirm } from './confirm.js';
 import { CliError, EXIT_OK, UsageError } from './errors.js';
-import { formatCommandHelp, formatTopHelp } from './help.js';
+import { commandHelpData, formatCommandHelp, formatTopHelp, topHelpData } from './help.js';
 import { suggest } from './suggest.js';
 
 export type RouterIO = {
@@ -16,6 +16,7 @@ export type RouterIO = {
   stderr: (text: string) => void;
   stdinIsTTY: boolean;
   stdoutIsTTY: boolean;
+  stderrIsTTY: boolean;
   env: Record<string, string | undefined>;
   version: string;
   commands: readonly AnyCommand[];
@@ -101,11 +102,31 @@ function printError(
   return cliError.exitCode;
 }
 
+/**
+ * Whether `flag` was given as an option, for when parsing failed and there are
+ * no parsed values. Tokens after `--` are positional arguments, not options.
+ */
+function hasFlag(args: readonly string[], flag: string): boolean {
+  const end = args.indexOf('--');
+  return (end === -1 ? args : args.slice(0, end)).includes(flag);
+}
+
+/** Prints a result as JSON or as text. */
+function print(io: RouterIO, json: boolean, result: { data?: unknown; text?: string }) {
+  if (json) io.stdout(`${JSON.stringify(result.data ?? null, null, 2)}\n`);
+  else if (result.text !== undefined) {
+    io.stdout(result.text.endsWith('\n') ? result.text : `${result.text}\n`);
+  }
+}
+
 async function runTopLevel(argv: string[], io: RouterIO): Promise<RouteOutcome> {
-  const json = argv.includes('--json');
+  let json = hasFlag(argv, '--json');
+  let verbose = hasFlag(argv, '--verbose');
   try {
     const flags = { ...SHARED_FLAGS, version: { type: 'boolean', description: '' } } as FlagSpecs;
     const { values, positionals } = parseOrThrow(argv, flags, true);
+    json = values.json === true;
+    verbose = values.verbose === true;
     if (positionals.length > 0) {
       const name = positionals[0]!;
       throw new UsageError(
@@ -116,16 +137,16 @@ async function runTopLevel(argv: string[], io: RouterIO): Promise<RouteOutcome> 
       );
     }
     if (values.help === true) {
-      io.stdout(`${formatTopHelp(io.commands)}\n`);
+      print(io, json, { text: formatTopHelp(io.commands), data: topHelpData(io.commands) });
       return { kind: 'exit', code: EXIT_OK };
     }
     if (values.version === true) {
-      io.stdout(`${io.version}\n`);
+      print(io, json, { text: io.version, data: { version: io.version } });
       return { kind: 'exit', code: EXIT_OK };
     }
     return { kind: 'tui', shared: sharedOptions(values, io) };
   } catch (error) {
-    return { kind: 'exit', code: printError(error, io, json, argv.includes('--verbose')) };
+    return { kind: 'exit', code: printError(error, io, json, verbose) };
   }
 }
 
@@ -134,8 +155,8 @@ export async function runCli(argv: string[], io: RouterIO): Promise<RouteOutcome
   const [name, ...rest] = argv;
   if (name === undefined || name.startsWith('-')) return runTopLevel(argv, io);
 
-  const json = rest.includes('--json');
-  const verbose = rest.includes('--verbose');
+  let json = hasFlag(rest, '--json');
+  let verbose = hasFlag(rest, '--verbose');
   const command = io.commands.find((c) => c.name === name);
   if (!command) {
     const matches = suggest(
@@ -157,8 +178,10 @@ export async function runCli(argv: string[], io: RouterIO): Promise<RouteOutcome
       ...(command.confirms ? YES_FLAG : {}),
     };
     const { values, positionals } = parseOrThrow(rest, flags, true);
+    json = values.json === true;
+    verbose = values.verbose === true;
     if (values.help === true) {
-      io.stdout(`${formatCommandHelp(command)}\n`);
+      print(io, json, { text: formatCommandHelp(command), data: commandHelpData(command) });
       return { kind: 'exit', code: EXIT_OK };
     }
 
@@ -183,12 +206,15 @@ export async function runCli(argv: string[], io: RouterIO): Promise<RouteOutcome
       log: (message) => io.stderr(`${message}\n`),
       commands: io.commands,
       confirm: (question) =>
-        confirm(question, { yes: shared.yes, stdinIsTTY: io.stdinIsTTY, ask: io.ask }),
+        confirm(question, {
+          yes: shared.yes,
+          stdinIsTTY: io.stdinIsTTY,
+          stderrIsTTY: io.stderrIsTTY,
+          ask: io.ask,
+        }),
     });
 
-    if (json) io.stdout(`${JSON.stringify(result.data ?? null, null, 2)}\n`);
-    else if (result.text !== undefined)
-      io.stdout(result.text.endsWith('\n') ? result.text : `${result.text}\n`);
+    print(io, json, result);
     return { kind: 'exit', code: EXIT_OK };
   } catch (error) {
     return { kind: 'exit', code: printError(error, io, json, verbose, command) };

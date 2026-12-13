@@ -12,6 +12,27 @@ function flagRows(flags: FlagSpecs): [string, string][] {
   ]);
 }
 
+/** `dash help --json` and `dash --help --json`: the command list. */
+export function topHelpData(commands: readonly AnyCommand[]) {
+  return commands
+    .toSorted((a, b) => a.name.localeCompare(b.name))
+    .map((c) => ({ name: c.name, summary: c.summary, usage: c.usage }));
+}
+
+/** `dash help <command> --json` and `dash <command> --help --json`. */
+export function commandHelpData(command: AnyCommand) {
+  const flags: FlagSpecs = { ...command.flags, ...(command.confirms ? YES_FLAG : {}) };
+  return {
+    name: command.name,
+    summary: command.summary,
+    usage: command.usage,
+    examples: command.examples,
+    args: command.args ?? [],
+    flags: Object.entries(flags).map(([name, spec]) => ({ name, ...spec })),
+    sharedFlags: Object.entries(SHARED_FLAGS).map(([name, spec]) => ({ name, ...spec })),
+  };
+}
+
 /** `dash --help` and `dash help`. */
 export function formatTopHelp(commands: readonly AnyCommand[]): string {
   const sorted = commands.toSorted((a, b) => a.name.localeCompare(b.name));

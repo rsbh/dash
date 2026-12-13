@@ -54,15 +54,22 @@ export function askInTerminal(question: string): Promise<boolean> {
 }
 
 /**
- * Asks before doing something. `--yes` skips the question. Without a terminal
- * there is nobody to answer, so the command fails with exit code 2.
+ * Asks before doing something. `--yes` skips the question. The prompt needs a
+ * terminal on stdin (to answer) and on stderr (to show the question; Ink only
+ * writes the final frame to a redirected stream). Without both, the command
+ * fails with exit code 2 and asks for --yes.
  */
 export async function confirm(
   question: string,
-  options: { yes: boolean; stdinIsTTY: boolean; ask?: (question: string) => Promise<boolean> },
+  options: {
+    yes: boolean;
+    stdinIsTTY: boolean;
+    stderrIsTTY: boolean;
+    ask?: (question: string) => Promise<boolean>;
+  },
 ): Promise<boolean> {
   if (options.yes) return true;
-  if (!options.stdinIsTTY) {
+  if (!options.stdinIsTTY || !options.stderrIsTTY) {
     throw new UsageError(
       `${question} needs confirmation, but there is no terminal to ask in. Pass --yes to confirm.`,
       undefined,

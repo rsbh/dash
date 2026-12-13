@@ -1,6 +1,6 @@
-import { defineCommand, type FlagSpecs } from '../cli/command.js';
+import { defineCommand } from '../cli/command.js';
 import { UsageError } from '../cli/errors.js';
-import { formatCommandHelp, formatTopHelp } from '../cli/help.js';
+import { commandHelpData, formatCommandHelp, formatTopHelp, topHelpData } from '../cli/help.js';
 import { suggest } from '../cli/suggest.js';
 
 export default defineCommand({
@@ -12,11 +12,7 @@ export default defineCommand({
   run: ({ args, commands }) => {
     const [name] = args;
     if (name === undefined) {
-      const sorted = commands.toSorted((a, b) => a.name.localeCompare(b.name));
-      return {
-        text: formatTopHelp(commands),
-        data: sorted.map((c) => ({ name: c.name, summary: c.summary, usage: c.usage })),
-      };
+      return { text: formatTopHelp(commands), data: topHelpData(commands) };
     }
     const command = commands.find((c) => c.name === name);
     if (!command) {
@@ -30,18 +26,6 @@ export default defineCommand({
         'unknown_command',
       );
     }
-    const { summary, usage, examples, args: argSpecs = [], flags = {}, confirms = false } = command;
-    return {
-      text: formatCommandHelp(command),
-      data: {
-        name,
-        summary,
-        usage,
-        examples,
-        args: argSpecs,
-        flags: Object.entries(flags as FlagSpecs).map(([flag, spec]) => ({ name: flag, ...spec })),
-        confirms,
-      },
-    };
+    return { text: formatCommandHelp(command), data: commandHelpData(command) };
   },
 });
