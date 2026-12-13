@@ -196,7 +196,7 @@ as errors that name the widgets involved.
 ## Widget types
 
 Each widget type has a page in [widgets/](widgets/README.md) with its options, an example and
-what it needs: [`clock`](widgets/clock.md) and [`text`](widgets/text.md). `dash widgets` lists
+what it needs: [`clock`](widgets/clock.md), [`text`](widgets/text.md) and [`todo`](widgets/todo.md). `dash widgets` lists
 them all and shows whether this machine has what each one needs. A widget that is missing
 something (a program, an environment variable, a terminal) says what and how to fix it in its
 frame instead of loading.

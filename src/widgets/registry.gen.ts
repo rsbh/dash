@@ -2,6 +2,7 @@
 import type { AnyWidgetDef } from './types.js';
 import clockWidget from './clock/index.js';
 import textWidget from './text/index.js';
+import todoWidget from './todo/index.js';
 
 /** Every widget, sorted by type. */
-export const widgetTypes: readonly AnyWidgetDef[] = [clockWidget, textWidget];
+export const widgetTypes: readonly AnyWidgetDef[] = [clockWidget, textWidget, todoWidget];

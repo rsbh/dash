@@ -15,6 +15,7 @@ import { useMemo, useState } from 'react';
 import { readFixtures, type WidgetFixture } from '../src/devkit/fixtures.js';
 import {
   fixtureOptions,
+  previewCtx,
   previewData,
   WidgetPreview,
   type PreviewState,
@@ -53,10 +54,14 @@ export function Playground({ def, fixtures, size, fixture }: PlaygroundProps) {
   const [state, setState] = useState<PreviewState>('data');
   const [tiny, setTiny] = useState(false);
   const [themeIndex, setThemeIndex] = useState(0);
+  // While the widget takes text (ctx.setTextEntry), every key goes to it.
+  const [typing, setTyping] = useState(false);
+  const ctx = useMemo(() => ({ ...previewCtx(def.type), setTextEntry: setTyping }), [def.type]);
   const current = fixtures[index];
   const theme = THEMES[themeIndex]!;
 
   useInput((input) => {
+    if (typing) return;
     if (input === 'q') exit();
     else if (input === 'f') {
       setIndex((i) => (state === 'data' ? (i + 1) % Math.max(1, fixtures.length) : i));
@@ -76,8 +81,13 @@ export function Playground({ def, fixtures, size, fixture }: PlaygroundProps) {
     }
   }, [def, current]);
   const input = useMemo(
-    () => ({ focused: true, capturesArrows: def.capturesArrows ?? false, actionKeys: KEYS }),
-    [def.capturesArrows],
+    () => ({
+      focused: true,
+      capturesArrows: def.capturesArrows ?? false,
+      actionKeys: KEYS,
+      capturesText: typing,
+    }),
+    [def.capturesArrows, typing],
   );
   const shown = tiny ? TINY : size;
   const fixtureLabel = current ? `${current.name} (${index + 1}/${fixtures.length})` : 'none';
@@ -105,6 +115,7 @@ export function Playground({ def, fixtures, size, fixture }: PlaygroundProps) {
               options={options.value}
               data={previewData(def, state, current)}
               size={shown}
+              ctx={ctx}
             />
           </WidgetInputContext.Provider>
         )}

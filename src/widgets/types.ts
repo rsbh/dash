@@ -27,6 +27,14 @@ export type WidgetCtx = {
    * (`{ number: 42, branch: 'fix' }`). Undefined when nothing is selected.
    */
   setSelection: (item: ActionItem | undefined) => void;
+  /**
+   * While true, this widget gets every key, for typing: q, r, Tab, Esc and keys
+   * bound to actions included (Ctrl+C still quits). Set it back to false when
+   * the text is done; dash also clears it when the widget's view goes away
+   * (it crashed, became too small, or remounted with new options). It is the
+   * same function for as long as the widget's cell lives.
+   */
+  setTextEntry: (active: boolean) => void;
 };
 
 export type WidgetProps<O, D = undefined> = {
@@ -40,6 +48,8 @@ export type WidgetProps<O, D = undefined> = {
    * Always ready with `undefined` for a widget without a data source.
    */
   data: ResourceState<D>;
+  /** Loads the data again, such as after the widget changed it. Does nothing without a source. */
+  reload: () => void;
 };
 
 /** The operating systems dash runs on, as `process.platform` names them. */

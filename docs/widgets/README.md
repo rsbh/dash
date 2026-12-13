@@ -6,7 +6,8 @@ Every widget dash ships with. Add one to `widgets:` in the config (see [config.m
 run `dash widgets` to see which ones this machine can run. To write a widget, see
 [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
-| Type                | Description                              | Needs |
-| ------------------- | ---------------------------------------- | ----- |
-| [`clock`](clock.md) | The time and date, in any time zone      |       |
-| [`text`](text.md)   | A note: any text you write in the config |       |
+| Type                | Description                                                       | Needs |
+| ------------------- | ----------------------------------------------------------------- | ----- |
+| [`clock`](clock.md) | The time and date, in any time zone                               |       |
+| [`text`](text.md)   | A note: any text you write in the config                          |       |
+| [`todo`](todo.md)   | A to-do list with todo, doing and done, kept in a local JSON file |       |
