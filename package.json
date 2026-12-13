@@ -1,0 +1,53 @@
+{
+  "name": "@rsbh/dash",
+  "version": "0.1.0",
+  "description": "A terminal home screen of widgets that drives Rex and Herdr.",
+  "license": "MIT",
+  "author": "Rishabh Mishra",
+  "repository": "github:rsbh/dash",
+  "type": "module",
+  "bin": {
+    "dash": "bin/dash"
+  },
+  "files": [
+    "bin",
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "dev": "bun --watch src/cli.tsx",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/cli.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "ink": "^8.0.0",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.3",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "ink-testing-library": "^4.0.0",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0"
+  },
+  "packageManager": "bun@1.4.5"
+}
