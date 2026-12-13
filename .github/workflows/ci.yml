@@ -16,21 +16,12 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      # This repository uses SHA-256 object IDs, which actions/checkout cannot
-      # fetch (it creates a SHA-1 repository). A plain clone detects the format.
-      - name: Checkout
-        env:
-          REPO: ${{ github.server_url }}/${{ github.repository }}.git
-          REF: ${{ github.ref }}
-        run: |
-          git clone --quiet --depth=1 --no-tags "$REPO" .
-          git fetch --quiet --depth=1 origin "$REF"
-          git checkout --quiet --detach FETCH_HEAD
-          git log --oneline -1
+      # v6.0.3+ supports this repository's SHA-256 object IDs.
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: bun install --frozen-lockfile
