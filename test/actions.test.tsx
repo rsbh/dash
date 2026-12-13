@@ -8,6 +8,7 @@ import type { Action } from '../src/actions/schema.js';
 import { fill, placeholders } from '../src/actions/template.js';
 import { splitWords } from '../src/actions/words.js';
 import { App } from '../src/app.js';
+import { oneLine } from '../src/components/status-line.js';
 import { parseConfig } from '../src/config/load.js';
 import { createNoneAdapter } from '../src/terminal/none.js';
 import {
@@ -55,6 +56,20 @@ function recordingAdapter(options: { tabs?: TabInfo[]; fail?: string } = {}) {
 
 const tabAction = (extra: Partial<Action> = {}): Action => ({ kind: 'tab', focus: true, ...extra });
 
+describe('status line text', () => {
+  test('folds lines into one, keeping other spacing', () => {
+    expect(oneLine('first  \n   second\r\nthird')).toBe('first second third');
+    expect(oneLine('a    b')).toBe('a    b');
+  });
+  test('long runs of spaces take linear time', () => {
+    const spaces = ' '.repeat(200_000);
+    const started = performance.now();
+    oneLine(`a${spaces}b`);
+    oneLine(`a${spaces}\n${spaces}b`);
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+});
+
 describe('keyName', () => {
   const key = (k: Partial<Key>) => ({ ...k }) as Key;
   test('Enter, Space and characters, but not with Ctrl or Alt', () => {
@@ -90,6 +105,12 @@ describe('splitWords', () => {
     expect(
       prepareAction(tabAction({ command: 'gh pr view {{ number }}' }), { number: 7 }).argv,
     ).toEqual(['gh', 'pr', 'view', '7']);
+  });
+
+  test('braces that are not a placeholder keep normal quoting', () => {
+    expect(splitWords(`echo '{{' '}}'`)).toEqual(['echo', '{{', '}}']);
+    expect(splitWords(`echo "{{ a b }}"`)).toEqual(['echo', '{{ a b }}']);
+    expect(splitWords('x {{ n }}')).toEqual(['x', '{{ n }}']);
   });
 
   test('shell syntax stays literal', () => {

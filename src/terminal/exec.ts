@@ -143,6 +143,9 @@ export function createExec(
         () =>
           settle(() => {
             child.kill('SIGKILL');
+            // A grandchild may still hold the pipes open; let go of them so dash can exit.
+            child.stdout?.destroy();
+            child.stderr?.destroy();
             reject(new TerminalError('timeout', `${what} timed out after ${timeout / 1000} s`));
           }),
         timeout,

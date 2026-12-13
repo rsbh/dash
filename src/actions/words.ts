@@ -1,3 +1,5 @@
+import { placeholderAt } from './template.js';
+
 /**
  * Splits a command into words the way a shell would, without running one:
  * spaces separate words, 'single quotes' keep everything, "double quotes"
@@ -13,14 +15,13 @@ export function splitWords(command: string): string[] {
   let quote: "'" | '"' | undefined;
   for (let i = 0; i < command.length; i++) {
     const c = command[i]!;
-    if (c === '{' && command[i + 1] === '{') {
-      const end = command.indexOf('}}', i + 2);
-      if (end !== -1) {
-        word += command.slice(i, end + 2);
-        inWord = true;
-        i = end + 1;
-        continue;
-      }
+    // Only a real placeholder: `echo '{{' '}}'` is still two quoted words.
+    const span = c === '{' ? placeholderAt(command, i) : 0;
+    if (span > 0) {
+      word += command.slice(i, i + span);
+      inWord = true;
+      i += span - 1;
+      continue;
     }
     if (quote === "'") {
       if (c === "'") quote = undefined;

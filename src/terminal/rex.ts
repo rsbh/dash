@@ -130,10 +130,10 @@ export function createRexAdapter(exec: Exec, env: Env): TerminalAdapter {
   let own: Promise<string | undefined> | undefined;
   const ownSession = () =>
     (own ??= env.REX_BLOCK
-      ? exec('rex', rexArgs.inspectBlock(env.REX_BLOCK)).then(
-          (text) => parseJson<RexBlockInspect>(text, '`rex block inspect`').session_id,
-          () => undefined,
-        )
+      ? exec('rex', rexArgs.inspectBlock(env.REX_BLOCK))
+          .then((text) => parseJson<RexBlockInspect>(text, '`rex block inspect`').session_id)
+          // A failed call or unreadable output: unknown, so focus asks the apps instead.
+          .catch(() => undefined)
       : Promise.resolve(undefined));
 
   const listTabs = async () => {

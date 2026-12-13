@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   mkdirSync,
@@ -9,6 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, test } from 'bun:test';
 import { detectAdapter } from '../src/terminal/detect.js';
 import { createExec, resolveBinary, type BinaryKey, type Exec } from '../src/terminal/exec.js';
@@ -26,6 +28,7 @@ import { SHARED_FLAGS } from '../src/cli/command.js';
 import { buildConfigSchema } from '../src/config/schema.js';
 import { DETECTORS } from '../src/terminal/detect.js';
 
+const repo = fileURLToPath(new URL('..', import.meta.url));
 const temp = realpathSync(mkdtempSync(join(tmpdir(), 'dash-terminal-')));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
 
@@ -192,6 +195,24 @@ describe('createExec', () => {
     expect(Date.now() - started).toBeLessThan(2000);
   });
 
+  test('after a timeout dash can exit even if a grandchild still holds the output', () => {
+    const dir = join(temp, 'leaky-bin');
+    // Exits at once, leaving a background child with its stdout for 4 s.
+    script(dir, 'hc', 'sleep 4 & exit 0');
+    const probe = join(temp, 'leaky-probe.ts');
+    writeFileSync(
+      probe,
+      `import { createExec } from ${JSON.stringify(join(repo, 'src/terminal/exec.ts'))};
+const exec = createExec({ env: { PATH: ${JSON.stringify(`${dir}:/usr/bin:/bin`)} }, home: '/nowhere', timeoutMs: 300 });
+await exec('hc', ['ls']).catch((e) => console.log(e.code));
+`,
+    );
+    const started = Date.now();
+    const result = spawnSync(process.execPath, [probe], { encoding: 'utf8' });
+    expect(result.stdout.trim()).toBe('timeout');
+    expect(Date.now() - started).toBeLessThan(2500);
+  });
+
   test('a missing binary is reported, not thrown synchronously', async () => {
     const exec = createExec({ env: { PATH: '/nowhere' }, home: join(temp, 'empty-home') });
     // hc: its fallback locations are all under the (empty) home, unlike /Applications/Rex.app.
@@ -319,6 +340,28 @@ describe('rex adapter', () => {
       true,
     );
     expect(calls.map(([, a]) => a[0])).toEqual(['focus', 'block']);
+  });
+
+  test('unreadable block inspect output does not break later focus calls', async () => {
+    let selects = 0;
+    const exec: Exec = (_key, args) => {
+      if (args[0] === 'block') return Promise.resolve('not json');
+      if (args[0] === 'client') {
+        return Promise.resolve('{"clients":[{"client_id":"client:a","info":{"kind":"app"}}]}');
+      }
+      if (args.includes('session.select')) selects++;
+      return Promise.resolve('{}');
+    };
+    const rex = createRexAdapter(exec, { REX_BLOCK: 'block:1' });
+    const ref = {
+      kind: 'tab' as const,
+      adapter: 'rex' as const,
+      id: 'window:2',
+      group: 'session:x',
+    };
+    expect(await rex.focus(ref)).toBe(true);
+    expect(await rex.focus(ref)).toBe(true);
+    expect(selects).toBe(2);
   });
 
   test('another session counts as shown only if some app shows it', async () => {

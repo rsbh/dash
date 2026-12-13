@@ -1,7 +1,16 @@
 /** Values from the item the user selected in a widget, such as a PR's `number` and `branch`. */
 export type ActionItem = Readonly<Record<string, string | number | boolean | undefined>>;
 
-const PLACEHOLDER = /\{\{\s*([^{}\s]*)\s*\}\}/g;
+/** `{{name}}`, with optional spaces inside the braces. The one placeholder grammar. */
+const PLACEHOLDER_SOURCE = String.raw`\{\{\s*([^{}\s]*)\s*\}\}`;
+const PLACEHOLDER = new RegExp(PLACEHOLDER_SOURCE, 'g');
+
+/** The length of the placeholder starting at `at` in `text`, or 0 when none starts there. */
+export function placeholderAt(text: string, at: number): number {
+  const sticky = new RegExp(PLACEHOLDER_SOURCE, 'y');
+  sticky.lastIndex = at;
+  return sticky.exec(text)?.[0].length ?? 0;
+}
 
 export class TemplateError extends Error {}
 
