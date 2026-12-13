@@ -325,6 +325,18 @@ describe('todo widget', () => {
     expect(ui.lastFrame()).not.toContain('[ ] z');
   });
 
+  test('keys faster than redraws still move and delete the right item', async () => {
+    const ui = renderWidget(todo, { fixture: fixture('default') });
+    await tick();
+    // No redraw between these: each key must build on the one before.
+    for (const key of ['j', 'j', 'd', 'd']) ui.stdin.write(key);
+    await tick(80);
+    const frame = ui.lastFrame() ?? '';
+    expect(frame).not.toContain('Reply to the CodeRabbit comments');
+    expect(frame).toContain('Review the widget contract PR');
+    expect(frame).toContain('Write the weather widget');
+  });
+
   test('an empty list says how to add an item', () => {
     expect(renderWidget(todo, { fixture: fixture('empty') }).lastFrame()).toContain(
       'Press a to add an item',

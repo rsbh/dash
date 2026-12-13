@@ -1,5 +1,5 @@
 import { Box, Text } from 'ink';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme, type UiTheme } from '../../theme/context.js';
 import { useWidgetInput } from '../input.js';
 import type { KeyHint, WidgetProps } from '../types.js';
@@ -72,6 +72,12 @@ function TodoList({
   const found = items.findIndex((i) => i.id === selection.id);
   const index = found === -1 ? Math.max(0, Math.min(selection.index, items.length - 1)) : found;
   const selected = items[index];
+  // The selection and a pending delete as the keys left them, ahead of the next
+  // redraw; caught up with what is on screen after each one.
+  const pending = useRef<{ index: number; confirm?: string }>({ index });
+  useEffect(() => {
+    pending.current.index = index;
+  });
 
   const typing = mode.kind !== 'list';
   useEffect(() => ctx.setTextEntry(typing), [ctx, typing]);
@@ -132,26 +138,35 @@ function TodoList({
       // A paste can bring several characters, and line breaks.
       return setDraft((d) => d + input.replaceAll(/[\r\n]+/g, ' '));
     }
-    const deleting = confirmDelete;
+    // From `pending`, not this render: keys can come faster than redraws.
+    const at = Math.max(0, Math.min(pending.current.index, items.length - 1));
+    const current = items[at];
+    const deleting = pending.current.confirm;
+    pending.current.confirm = undefined;
     setConfirmDelete(undefined);
-    if (input === 'j' || key.downArrow) return select(Math.min(items.length - 1, index + 1));
-    if (input === 'k' || key.upArrow) return select(Math.max(0, index - 1));
+    const move = (to: number) => {
+      pending.current.index = to;
+      select(to);
+    };
+    if (input === 'j' || key.downArrow) return move(Math.min(items.length - 1, at + 1));
+    if (input === 'k' || key.upArrow) return move(Math.max(0, at - 1));
     if (input === 'a') {
       setDraft('');
       return setMode({ kind: 'add' });
     }
-    if (!selected) return;
-    if (input === ' ') return save(changes.advance(selected.id));
+    if (!current) return;
+    if (input === ' ') return save(changes.advance(current.id));
     if (input === 'e') {
-      setDraft(selected.text);
-      return setMode({ kind: 'edit', id: selected.id });
+      setDraft(current.text);
+      return setMode({ kind: 'edit', id: current.id });
     }
     if (input === 'd') {
-      if (deleting === selected.id) {
-        setSelection({ id: undefined, index });
-        return save(changes.remove(selected.id));
+      if (deleting === current.id) {
+        setSelection({ id: undefined, index: at });
+        return save(changes.remove(current.id));
       }
-      return setConfirmDelete(selected.id);
+      pending.current.confirm = current.id;
+      return setConfirmDelete(current.id);
     }
   });
 
