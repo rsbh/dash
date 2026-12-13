@@ -473,6 +473,48 @@ describe('themes folder created later', () => {
   });
 });
 
+describe('themes folder replaced or broken', () => {
+  test('a themes/ folder that is removed and created again is still watched', async () => {
+    const configDir = join(temp, 'replaced-themes');
+    mkdirSync(join(configDir, 'themes'), { recursive: true });
+    writeFileSync(join(configDir, 'themes', 'r.yaml'), 'extends: dark\naccent: "#555555"\n');
+    writeFileSync(
+      join(configDir, 'config.yaml'),
+      'theme: r\ngrid: { columns: 1, rows: 1 }\nwidgets:\n  - { id: c, type: text, position: { col: 0, row: 0 }, options: { text: hi } }\n',
+    );
+    const source = fileConfigSource({
+      kind: 'file',
+      path: join(configDir, 'config.yaml'),
+      explicit: true,
+    });
+    const app = render(<App version="0.1.0" source={source} monochrome={false} />);
+    const waitFor = async (hex: string) => {
+      const end = Date.now() + 2500;
+      while (Date.now() < end && !(app.lastFrame() ?? '').includes(fg(hex))) await tick(25);
+      expect(app.lastFrame()).toContain(fg(hex));
+    };
+    expect(app.lastFrame()).toContain(fg('#555555'));
+
+    rmSync(join(configDir, 'themes'), { recursive: true });
+    await tick(150);
+    mkdirSync(join(configDir, 'themes'));
+    writeFileSync(join(configDir, 'themes', 'r.yaml'), 'extends: dark\naccent: "#666666"\n');
+    await waitFor('#666666');
+
+    // Saves inside the new folder still reload.
+    writeFileSync(join(configDir, 'themes', 'r.yaml'), 'extends: dark\naccent: "#777777"\n');
+    await waitFor('#777777');
+  });
+
+  test('a themes path that is not a folder is reported, not ignored', () => {
+    const configDir = join(temp, 'themes-file');
+    mkdirSync(configDir, { recursive: true });
+    writeFileSync(join(configDir, 'themes'), 'not a folder');
+    const result = loadThemeCatalog(join(configDir, 'themes'));
+    expect(result).toMatchObject({ ok: false, issues: [{ file: join(configDir, 'themes') }] });
+  });
+});
+
 describe('dash themes', () => {
   // The caller's color settings must not leak into these runs.
   const uncolored = Object.fromEntries(

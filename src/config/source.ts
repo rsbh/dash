@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { builtinCatalog, loadThemeCatalog, themeNames, type ThemeCatalog } from '../theme/load.js';
 import { widgetTypes as builtInTypes } from '../widgets/registry.js';
@@ -48,6 +48,8 @@ export function fileConfigSource(
   let onChange: (() => void) | undefined;
   let stopFile: (() => void) | undefined;
   let stopThemes: (() => void) | undefined;
+  /** The inode of the themes/ folder being watched; a replaced folder has a new one. */
+  let themesIno: number | undefined;
 
   // The config folder is watched for the config file and for themes/ itself, so creating
   // themes/ later triggers a reload, and that reload starts watching the files inside it.
@@ -58,12 +60,19 @@ export function fileConfigSource(
       const names = new Set([basename(location.path), basename(dir)]);
       stopFile = watchDirectory(dirname(location.path), onChange, undefined, (n) => names.has(n));
     }
-    if (!stopThemes && existsSync(dir)) stopThemes = watchDirectory(dir, onChange);
+    // fs.watch follows the folder's inode, so a removed or replaced themes/ needs a new watcher.
+    const stat = statSync(dir, { throwIfNoEntry: false });
+    const ino = stat?.isDirectory() ? stat.ino : undefined;
+    if (ino !== themesIno) {
+      stopThemes?.();
+      stopThemes = ino === undefined ? undefined : watchDirectory(dir, onChange);
+      themesIno = ino;
+    }
   };
   const stopWatching = () => {
     stopFile?.();
     stopThemes?.();
-    stopFile = stopThemes = undefined;
+    stopFile = stopThemes = themesIno = undefined;
   };
 
   return {

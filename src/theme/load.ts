@@ -37,7 +37,12 @@ export function loadThemeCatalog(
     names = readdirSync(dir)
       .filter((f) => THEME_EXTENSIONS.includes(extname(f).toLowerCase()))
       .toSorted();
-  } catch {
+  } catch (error) {
+    // No themes/ folder means no custom themes. Anything else (a file named themes, no
+    // permission) is a problem to report, so the last good themes stay on screen.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      return { ok: false, issues: [{ file: dir, path: '', message: (error as Error).message }] };
+    }
     names = [];
   }
 
