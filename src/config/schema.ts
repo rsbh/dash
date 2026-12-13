@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { ACTION_KEY, actionSchema, type Action } from '../actions/schema.js';
+import type { BinaryPaths } from '../terminal/exec.js';
+import { ADAPTER_SETTINGS, type AdapterSetting } from '../terminal/types.js';
 import { builtinThemes } from '../theme/builtins.js';
 import { tokenOverridesSchema, type TokenOverrides } from '../theme/tokens.js';
 import type { AnyWidgetDef } from '../widgets/types.js';
@@ -50,7 +53,24 @@ const widgetSchema = z.strictObject({
   options: z.unknown().optional(),
   /** Token overrides that apply only inside this widget. */
   theme: tokenOverridesSchema.optional(),
+  /** Keys bound to actions while this widget has focus: `{ enter: checkout, s: tests }`. */
+  actions: z.record(z.string(), z.string()).optional(),
 });
+
+/** Which terminal to drive, and where its CLIs are when they are not on PATH. */
+const terminalSchema = z.strictObject({
+  adapter: z
+    .enum(ADAPTER_SETTINGS, { error: `use one of: ${ADAPTER_SETTINGS.join(', ')}` })
+    .default('auto'),
+  bin: z
+    .strictObject({ rex: z.string().min(1), herdrApp: z.string().min(1), hc: z.string().min(1) })
+    .partial()
+    .optional(),
+});
+
+export type TerminalConfig = { adapter: AdapterSetting; bin?: BinaryPaths };
+
+const ACTION_NAME = /^[a-z0-9][a-z0-9_-]*$/i;
 
 export type GridConfig = z.infer<typeof gridSchema>;
 export type Position = z.infer<typeof positionSchema>;
@@ -64,9 +84,21 @@ export type WidgetConfig = {
   /** Parsed by the widget type's optionsSchema. */
   options: unknown;
   theme?: TokenOverrides;
+  /** Action names by key (`enter`, `space` or one character). */
+  actions?: Readonly<Record<string, string>>;
 };
 
-export type DashConfig = { theme?: string; grid: GridConfig; widgets: WidgetConfig[] };
+export type DashConfig = {
+  theme?: string;
+  terminal: TerminalConfig;
+  actions: Readonly<Record<string, Action>>;
+  grid: GridConfig;
+  widgets: WidgetConfig[];
+};
+
+/** Keys dash itself uses, which an action cannot take. */
+const RESERVED_KEYS = new Set(['q', 'r', 'R', 'T']);
+const ARROW_KEYS = new Set(['h', 'j', 'k', 'l']);
 
 export function trackCount(spec: GridConfig['columns']): number {
   return typeof spec === 'number' ? spec : spec.length;
@@ -87,6 +119,13 @@ export function buildConfigSchema(
   return z
     .strictObject({
       theme: z.string().optional(),
+      terminal: terminalSchema.default({ adapter: 'auto' }),
+      actions: z
+        .record(
+          z.string().regex(ACTION_NAME, 'use letters, digits, - and _ for action names'),
+          actionSchema,
+        )
+        .default({}),
       grid: gridSchema,
       widgets: z.array(widgetSchema).default([]),
     })
@@ -138,6 +177,21 @@ export function buildConfigSchema(
           }
         }
 
+        for (const [key, action] of Object.entries(widget.actions ?? {})) {
+          const problem = !ACTION_KEY.test(key)
+            ? `"${key}" is not a key: use enter, space or one character`
+            : RESERVED_KEYS.has(key) || (ARROW_KEYS.has(key) && !def?.capturesArrows)
+              ? `"${key}" is used by dash itself; pick another key`
+              : !Object.hasOwn(config.actions, action)
+                ? `unknown action "${action}". ${
+                    Object.keys(config.actions).length === 0
+                      ? 'Define it under actions:'
+                      : `Defined actions: ${Object.keys(config.actions).toSorted().join(', ')}`
+                  }`
+                : undefined;
+          if (problem) ctx.addIssue({ code: 'custom', path: at('actions', key), message: problem });
+        }
+
         const { col, row, colSpan, rowSpan } = widget.position;
         if (col + colSpan > cols) {
           ctx.addIssue({
@@ -173,6 +227,8 @@ export function buildConfigSchema(
     })
     .transform((config): DashConfig => ({
       theme: config.theme,
+      terminal: config.terminal,
+      actions: config.actions,
       grid: config.grid,
       widgets: config.widgets.map((w) => ({
         id: w.id,
@@ -182,6 +238,7 @@ export function buildConfigSchema(
         refreshMs: w.refresh === undefined ? undefined : parseDuration(w.refresh),
         options: byType.get(w.type)?.optionsSchema.safeParse(w.options ?? {}).data,
         theme: w.theme as TokenOverrides | undefined,
+        actions: w.actions,
       })),
     }));
 }

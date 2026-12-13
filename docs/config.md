@@ -75,6 +75,76 @@ The same config in JSON:
 The name of a built-in or custom theme, such as `dark`. Defaults to `default`, which uses your
 terminal's colors. See [themes.md](themes.md).
 
+## `terminal`
+
+dash can open tabs and splits in the terminal it runs in. It recognizes Rex (`REX_BLOCK` is set)
+and Herdr (`HC_TERMINAL_ID` is set); in any other terminal, actions are shown as disabled. The
+header shows which one dash found: `terminal: rex`, `terminal: herdr` or `terminal: none`.
+
+```yaml
+terminal:
+  adapter: auto # or rex, herdr, none
+  bin: # only when the CLIs are not on PATH or in the usual places
+    rex: /Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex
+    herdrApp: ~/.local/bin/herdr-app
+    hc: ~/.local/bin/hc
+```
+
+`dash --terminal <auto|rex|herdr|none>` overrides `adapter` for one run, for example
+`dash --terminal none` to see the dashboard as it looks in a plain terminal.
+
+| Field          | Default | Meaning                                                                |
+| -------------- | ------- | ---------------------------------------------------------------------- |
+| `adapter`      | `auto`  | `auto` detects the terminal; `rex`, `herdr` or `none` forces one.      |
+| `bin.rex`      | found   | The `rex` CLI. Otherwise dash looks on PATH, then inside Rex.app.      |
+| `bin.herdrApp` | found   | The `herdr-app` CLI. Otherwise PATH, then `~/.local/bin`.              |
+| `bin.hc`       | found   | The `hc` CLI (Herdr's terminals). Otherwise PATH, then `~/.local/bin`. |
+
+Each terminal command has 5 seconds to finish. If it is missing, slow or fails, the status line
+above the footer says what happened and dash keeps running.
+
+## `actions`
+
+Named actions that open a tab or split dash's pane. A widget binds keys to them (see `actions` in
+[`widgets`](#widgets)).
+
+```yaml
+actions:
+  checkout:
+    kind: tab
+    name: 'PR {{number}}'
+    cwd: ~/code/app
+    command: gh pr checkout {{number}}
+  tests:
+    kind: split
+    direction: below
+    command: bun test --watch
+    focus: false
+  dev:
+    kind: tab
+    name: dev server
+    send: bun run dev # typed into the tab's shell, then Enter
+```
+
+| Field       | Default               | Meaning                                                                                                                                    |
+| ----------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `kind`      | —                     | `tab` or `split`.                                                                                                                          |
+| `name`      | none                  | The tab's name. If a tab with this name is open anywhere, dash reuses it: it shows it, or with `focus: false` leaves it in the background. |
+| `cwd`       | the terminal's folder | Where to start. `~/code` is under your home folder; write a lone home folder as `'~'` in quotes, because YAML reads a bare `~` as empty.   |
+| `command`   | a shell               | The program to run, such as `gh pr checkout {{number}}`.                                                                                   |
+| `direction` | `right`               | For a split: `right`, `left`, `above` or `below` of dash's pane.                                                                           |
+| `focus`     | `true`                | Move to the new tab or pane. `false` keeps the keyboard in dash.                                                                           |
+| `send`      | none                  | Text typed into the new shell, followed by Enter. No `{{placeholders}}`: the shell would read their values as code.                        |
+
+`{{placeholders}}` in `name`, `cwd` and `command` are filled from the item selected in the
+widget, such as a pull request's `number` or `branch`; each widget lists the fields it offers. If
+the item lacks a field, the action does not run and the status line names it.
+
+`command` is split into words like a shell would split it (quotes group words), but no shell runs
+it: `;`, `|`, `$VAR` and `~` are passed on as they are. Each placeholder value stays inside its
+word, so a branch named `x; rm -rf ~` reaches the program as one argument. Use
+`command: sh -c '...'` when you want a shell.
+
 ## `grid`
 
 | Field     | Type                       | Default | Meaning                                         |
@@ -109,6 +179,7 @@ A list of widgets, drawn in the order given. That order is also the Tab order.
 | `refresh`  | duration | none            | How often a data widget reloads: `30s`, `5m`, `1h` or `500ms`. |
 | `options`  | object   | `{}`            | Settings for this widget type; see the widget's section.       |
 | `theme`    | object   | none            | Theme tokens for this widget only; see [themes.md](themes.md). |
+| `actions`  | object   | none            | Keys that run [actions](#actions) here: `{ enter: checkout }`. |
 
 ### `position`
 
@@ -153,6 +224,10 @@ Text you write in the config.
 | `R`                     | Reload the config file.                             |
 | `T`                     | Next theme, for this session only.                  |
 | `q`, `Esc`, `Ctrl+C`    | Quit.                                               |
+
+A widget's `actions` keys (`enter`, `space` or one character) run their action while it has
+focus. The keys above belong to dash and cannot be bound. The footer lists the bound keys; one
+that the terminal cannot run is struck through with the reason, such as `needs Rex or Herdr`.
 
 Other keys go to the focused widget. A widget that uses the arrow keys itself, such as a list, gets
 `h` `j` `k` `l` and the arrows; then only `Tab` and `Shift+Tab` move focus. The footer shows the

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { render } from 'ink';
 import { App } from './app.js';
+import { terminalFactory } from './terminal/index.js';
 import { runCli } from './cli/router.js';
 import { findConfig } from './config/paths.js';
 import { fileConfigSource } from './config/source.js';
@@ -40,6 +41,7 @@ async function main(): Promise<number> {
       version={version}
       source={fileConfigSource(location)}
       monochrome={!outcome.shared.color}
+      terminal={terminalFactory(outcome.shared.terminal)}
     />,
     {
       exitOnCtrlC: true,

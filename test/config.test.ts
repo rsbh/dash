@@ -224,6 +224,15 @@ describe('shipped examples', () => {
     expect(source.load()).toMatchObject({ ok: true, config: { theme: 'night' } });
   });
 
+  test('the terminal and actions examples in docs/config.md are valid', () => {
+    const docs = readFileSync(new URL('../docs/config.md', import.meta.url), 'utf8');
+    const section = (heading: string) =>
+      /```yaml\n([\s\S]*?)```/.exec(docs.slice(docs.indexOf(heading)))?.[1] ?? '';
+    const yaml = `${section('## `terminal`')}${section('## `actions`')}grid: { columns: 1, rows: 1 }\n`;
+    const result = parseConfig(yaml, 'docs.yaml', widgetTypes);
+    expect(result).toMatchObject({ ok: true, config: { actions: { checkout: { kind: 'tab' } } } });
+  });
+
   test('the JSON example in docs/config.md is valid', () => {
     const docs = readFileSync(new URL('../docs/config.md', import.meta.url), 'utf8');
     const json = /```json\n([\s\S]*?)```/.exec(docs)?.[1] ?? '';

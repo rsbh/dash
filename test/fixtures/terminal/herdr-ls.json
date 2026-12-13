@@ -1,0 +1,79 @@
+{
+  "spaces": [
+    {
+      "id": "spc13bcd6cc0c04a1567e2d3d7346f7605",
+      "name": "authn-rs",
+      "folder": "/Users/me",
+      "machine": null,
+      "active": true,
+      "tabs": [
+        {
+          "id": "tb441f44398b6f498a40f3e80ddd7ff8cf",
+          "name": "1",
+          "active": false,
+          "settled": false,
+          "terminals": [
+            {
+              "terminal": "t6",
+              "pane": "p598da29361fe043fcf864c82386c80a6",
+              "status": "idle",
+              "app": "claude-code",
+              "name": null,
+              "sub_agents": []
+            }
+          ]
+        },
+        {
+          "id": "tb69757351f8fa5b6f25d55467baf31c21",
+          "name": "2",
+          "active": true,
+          "settled": false,
+          "terminals": [
+            {
+              "terminal": "t7",
+              "pane": "p7d31a9f5bb46caf1e79ebac0daaa3050",
+              "status": "working",
+              "app": "claude-code",
+              "name": null,
+              "sub_agents": []
+            },
+            {
+              "terminal": "t12",
+              "pane": "p82b505c106627a0b74ee2f534a6f2ad0",
+              "status": null,
+              "app": null,
+              "name": null,
+              "sub_agents": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "spc0000000000000000000000000000docs",
+      "name": "docs",
+      "folder": "/Users/me/docs",
+      "machine": null,
+      "active": false,
+      "tabs": [
+        {
+          "id": "tb5ea136fbcef461744d6dea3456be8b80",
+          "name": "ENG-123",
+          "active": false,
+          "settled": false,
+          "terminals": [
+            {
+              "terminal": "t13",
+              "pane": "p15d77b1db80ce7a54bbafe4d86f56488",
+              "status": null,
+              "app": null,
+              "name": null,
+              "sub_agents": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "recent": []
+}
