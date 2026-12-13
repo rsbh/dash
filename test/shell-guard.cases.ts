@@ -51,6 +51,13 @@ export const guardCases: GuardCase[] = [
     expect: 'shell',
   },
   {
+    name: 'bare -- ends the options like system dash',
+    args: ['--', 'build.sh'],
+    stdinTty: true,
+    files: ['build.sh'],
+    expect: 'shell',
+  },
+  {
     name: 'short option with digits is not a shell option',
     args: ['-1'],
     stdinTty: true,

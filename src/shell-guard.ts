@@ -8,6 +8,7 @@
  */
 import { spawn } from 'node:child_process';
 import { accessSync, constants, realpathSync, statSync } from 'node:fs';
+import { constants as osConstants } from 'node:os';
 import { delimiter, join } from 'node:path';
 
 /** Subcommands of the TUI. Must match SUBCOMMANDS in bin/dash. */
@@ -30,8 +31,8 @@ export function decide(input: GuardInput): 'shell' | 'tui' {
   const first = args[0];
   if (first === undefined) return stdinIsTty ? 'tui' : 'shell';
   if (subcommands.includes(first)) return 'tui';
+  if (first === '--' || first === '-') return 'shell';
   if (first.startsWith('--')) return 'tui';
-  if (first === '-') return 'shell';
   if (/^[-+][A-Za-z]+$/.test(first)) return 'shell';
   if (/^[-+]/.test(first)) return 'tui';
   return isFile(first) ? 'shell' : 'tui';
@@ -81,15 +82,16 @@ export function runSystemDash(shellPath: string, args: readonly string[]): Promi
     const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP'];
     const forward = (signal: NodeJS.Signals) => child.kill(signal);
     for (const signal of signals) process.on(signal, forward);
-    child.on('error', () => resolve(127));
+    const cleanup = () => {
+      for (const signal of signals) process.off(signal, forward);
+    };
+    child.on('error', () => {
+      cleanup();
+      resolve(127);
+    });
     child.on('exit', (code, signal) => {
-      for (const s of signals) process.off(s, forward);
-      if (signal) {
-        const numbers: Record<string, number> = { SIGINT: 2, SIGTERM: 15, SIGHUP: 1 };
-        resolve(128 + (numbers[signal] ?? 1));
-      } else {
-        resolve(code ?? 1);
-      }
+      cleanup();
+      resolve(signal ? 128 + (osConstants.signals[signal] ?? 1) : (code ?? 1));
     });
   });
 }

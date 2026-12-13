@@ -135,6 +135,28 @@ describe('shell guard: bin/dash launcher', () => {
     expect(result.stderr).toContain('/nope/dash');
   });
 
+  test('finds a dash in the current directory from a trailing empty PATH entry', () => {
+    const install = makeInstall('trailing-colon');
+    rmSync(join(install.sysBin, 'dash'));
+    writeExecutable(join(install.cwd, 'dash'), '#!/bin/sh\necho "CWD $*"\n');
+    const result = spawnSync(join(install.npmBin, 'dash'), ['-c', 'true'], {
+      cwd: install.cwd,
+      env: { ...install.env, PATH: `${install.npmBin}:${root}/tools:` },
+      encoding: 'utf8',
+    });
+    expect(result.stdout).toContain('CWD -c true');
+  });
+
+  test('resolves its own path even when CDPATH is set', () => {
+    const install = makeInstall('cdpath');
+    const result = spawnSync(join(install.npmBin, 'dash'), ['--help'], {
+      cwd: install.cwd,
+      env: { ...install.env, CDPATH: `.:${install.base}` },
+      encoding: 'utf8',
+    });
+    expect(result.stdout.trim()).toBe(`TUI ${join(install.base, 'pkg', 'dist', 'cli.js')} --help`);
+  });
+
   test.skipIf(!existsSync('/bin/dash'))('real /bin/dash: output and exit code pass through', () => {
     const install = makeInstall('real');
     rmSync(join(install.sysBin, 'dash'));
@@ -200,6 +222,37 @@ describe('shell guard: src/shell-guard.ts', () => {
         fallbacks: ['/nope/dash'],
       }),
     ).toBeUndefined();
+  });
+
+  test('findSystemDash treats a trailing empty PATH entry as the current directory', () => {
+    const install = makeInstall('ts-trailing');
+    rmSync(join(install.sysBin, 'dash'));
+    const previous = process.cwd();
+    writeExecutable(join(install.cwd, 'dash'), '#!/bin/sh\n');
+    process.chdir(install.cwd);
+    try {
+      const found = findSystemDash({
+        pathEnv: `${install.npmBin}:`,
+        self: install.launcher,
+        fallbacks: [],
+      });
+      expect(found).toBe('dash');
+    } finally {
+      process.chdir(previous);
+    }
+  });
+
+  test('runSystemDash reports death by signal as 128 + the signal number', async () => {
+    const install = makeInstall('ts-signal');
+    const killer = join(install.base, 'killer');
+    writeExecutable(killer, '#!/bin/sh\nkill -KILL $$\n');
+    expect(await runSystemDash(killer, [])).toBe(137);
+  });
+
+  test('runSystemDash returns 127 and removes its signal listeners when spawn fails', async () => {
+    const before = process.listenerCount('SIGTERM');
+    expect(await runSystemDash(join(root, 'does-not-exist'), [])).toBe(127);
+    expect(process.listenerCount('SIGTERM')).toBe(before);
   });
 
   test('runSystemDash passes args through and returns the exit code', async () => {
