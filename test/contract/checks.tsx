@@ -83,18 +83,22 @@ type JsonSchema = {
   description?: string;
 };
 
-/** The object properties inside a schema: directly, in list items, or in any alternative (nullable, unions). */
-function nestedProperties(schema: JsonSchema): Record<string, JsonSchema> {
-  const found: Record<string, JsonSchema> = { ...schema.properties };
+/**
+ * Every object a schema can be: itself, its list items, and each alternative
+ * (nullable, unions), kept apart so a property two branches share is checked
+ * in each.
+ */
+function objectBranches(schema: JsonSchema): JsonSchema[] {
+  const branches = schema.properties ? [schema] : [];
   for (const inner of [
     schema.items,
     ...(schema.anyOf ?? []),
     ...(schema.oneOf ?? []),
     ...(schema.allOf ?? []),
   ]) {
-    if (inner) Object.assign(found, nestedProperties(inner));
+    if (inner) branches.push(...objectBranches(inner));
   }
-  return found;
+  return branches;
 }
 
 const SECRET = /token|api[-_]?key|secret|passw(or)?d/i;
@@ -118,12 +122,13 @@ export function optionProblems(def: AnyWidgetDef): string[] {
           `option ${name} looks like a secret: read it from an env var listed in requires.env instead`,
         );
       }
-      const nested = nestedProperties(prop);
-      if (Object.keys(nested).length > 0) walk(nested, `${name}.`);
+      // The prop itself if it is an object, else the objects inside it.
+      const branches = prop.properties ? [prop] : objectBranches(prop);
+      for (const branch of branches) walk(branch.properties!, `${name}.`);
     }
   };
   walk(json.properties, '');
-  return problems;
+  return [...new Set(problems)];
 }
 
 /** The example is a valid config entry, and the fixtures fit the widget. */
@@ -222,9 +227,17 @@ export function callsFetch(code: string): boolean {
       if (code[i] === '(') depth++;
       else if (code[i] === ')' && --depth === 0) break;
     }
+    // A method starts a member: after {, ;, , or } (or a line start), maybe after `async`.
+    const before = code
+      .slice(0, match.index)
+      .replace(/\basync\s*$/, '')
+      .trimEnd();
+    const startsMember =
+      before === '' || /[{};,]$/.test(before) || /\n\s*$/.test(code.slice(0, match.index));
+    // … and has a body: `{`, or `: ReturnType {` (a type has no ; , ) ? = before its {).
     const after = code.slice(i + 1).trimStart();
-    // `fetch(…) {` or `fetch(…): Type {` declares a method; anything else is a call.
-    if (!after.startsWith('{') && !/^:\s*[\w<]/.test(after)) return true;
+    const hasBody = after.startsWith('{') || /^:[^;,)?=]*\{/.test(after);
+    if (!(startsMember && hasBody)) return true;
   }
   return false;
 }

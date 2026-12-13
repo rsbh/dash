@@ -55,6 +55,10 @@ describe('contract check details', () => {
     ];
     for (const code of ok) expect(callsFetch(codeOnly(code))).toBe(false);
     const bad = [
+      'const result = enabled ? fetch(url) : fallback;',
+      'const r = cond ? fetch(a) : { ok: false };',
+      'return fetch(url);',
+      'const p = fetch(url)\n{ }',
       'await fetch(url);',
       'const r = fetch(`${base}/items`).then((r) => r.json());',
       'x = `${fetch(u)}`;',
@@ -77,6 +81,28 @@ describe('contract check details', () => {
     const def = { ...clock, example: { position: { col: 0, row: 0 }, refresh: '30s' } };
     expect(exampleProblems(def, [])).toEqual([]);
     expect(exampleBlock(def)).toContain('refresh: 30s');
+  });
+
+  test('a property two alternatives share is checked in each', () => {
+    const def = {
+      ...broken,
+      options: z.strictObject({
+        auth: z
+          .union([
+            z.strictObject({
+              credentials: z.strictObject({ apiToken: z.string() }).describe('Token'),
+            }),
+            z.strictObject({
+              credentials: z.strictObject({ user: z.string().describe('User') }).describe('User'),
+            }),
+          ])
+          .describe('Auth'),
+      }),
+    };
+    expect(optionProblems(def)).toEqual([
+      "option auth.credentials.apiToken has no description: add .describe('…')",
+      'option auth.credentials.apiToken looks like a secret: read it from an env var listed in requires.env instead',
+    ]);
   });
 
   test('options nested in a nullable object or a list are checked too', () => {

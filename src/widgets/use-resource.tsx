@@ -51,27 +51,23 @@ export function useResource<T>(
     const settle = () => {
       if (id === latest.current) inFlight.current = false;
     };
-    // A fetcher that throws before returning a promise is an error like any other.
-    new Promise<T>((resolve) => resolve(fetcherRef.current(current.signal))).then(
-      (data) => {
+    // A fetcher that throws before returning a promise, and an isEmpty that
+    // throws, are errors like any other: shown in the widget, never unhandled.
+    new Promise<T>((resolve) => resolve(fetcherRef.current(current.signal)))
+      .then((data): ResourceState<T> =>
+        isEmptyRef.current(data)
+          ? { status: 'empty', refreshing: false }
+          : { status: 'ready', data, refreshing: false },
+      )
+      .catch((error: unknown): ResourceState<T> => ({
+        status: 'error',
+        error: error instanceof Error ? error.message : String(error),
+        refreshing: false,
+      }))
+      .then((next) => {
         settle();
-        if (id !== latest.current) return;
-        setState(
-          isEmptyRef.current(data)
-            ? { status: 'empty', refreshing: false }
-            : { status: 'ready', data, refreshing: false },
-        );
-      },
-      (error: unknown) => {
-        settle();
-        if (id !== latest.current) return;
-        setState({
-          status: 'error',
-          error: error instanceof Error ? error.message : String(error),
-          refreshing: false,
-        });
-      },
-    );
+        if (id === latest.current) setState(next);
+      });
   }, []);
 
   const reload = useCallback(() => {

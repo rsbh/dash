@@ -112,6 +112,35 @@ describe('useResource', () => {
     expect(lastFrame()).toContain('No items.');
   });
 
+  test('an isEmpty that throws shows as an error, and a later load recovers', async () => {
+    let fail = true;
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    const { ctx, refresh } = fakeCtx();
+    function Probe() {
+      const resource = useResource(() => Promise.resolve([1]), {
+        ctx,
+        isEmpty: () => {
+          if (fail) throw new Error('cannot classify');
+          return false;
+        },
+      });
+      return (
+        <ResourceView resource={resource}>{(d) => <Text>items {d.length}</Text>}</ResourceView>
+      );
+    }
+    const { lastFrame } = render(<Probe />);
+    await tick();
+    expect(lastFrame()).toContain('cannot classify');
+    fail = false;
+    refresh();
+    await tick();
+    expect(lastFrame()).toContain('items 1');
+    process.off('unhandledRejection', onUnhandled);
+    expect(unhandled).toEqual([]);
+  });
+
   test('a failure shows the error without throwing', async () => {
     const fetcher = async () => {
       throw new Error('GitHub is down');
