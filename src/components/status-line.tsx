@@ -2,18 +2,12 @@ import { Text } from 'ink';
 import { useTheme } from '../theme/context.js';
 
 /**
- * Joins lines with one space, trimming the space around each line break. Each
- * piece is trimmed once, so long runs of spaces cost linear time, not more.
+ * Puts text on one line: each run of whitespace that contains a line break
+ * becomes one space; other runs stay as they are. `\s+` takes each run whole,
+ * so this is one linear pass, however long the runs are.
  */
 export function oneLine(text: string): string {
-  const lines = text.split(/\r?\n/);
-  if (lines.length === 1) return text;
-  return lines
-    .map((line, i) => {
-      const start = i === 0 ? line : line.trimStart();
-      return i === lines.length - 1 ? start : start.trimEnd();
-    })
-    .join(' ');
+  return text.replace(/\s+/g, (run) => (run.includes('\n') ? ' ' : run));
 }
 
 export type Status = { tone: 'info' | 'success' | 'error'; text: string };

@@ -60,12 +60,16 @@ describe('status line text', () => {
   test('folds lines into one, keeping other spacing', () => {
     expect(oneLine('first  \n   second\r\nthird')).toBe('first second third');
     expect(oneLine('a    b')).toBe('a    b');
+    expect(oneLine('a\n\nb')).toBe('a b');
+    expect(oneLine('a \r\n \n\t b')).toBe('a b');
+    expect(oneLine('one line')).toBe('one line');
   });
   test('long runs of spaces take linear time', () => {
     const spaces = ' '.repeat(200_000);
     const started = performance.now();
     oneLine(`a${spaces}b`);
     oneLine(`a${spaces}\n${spaces}b`);
+    oneLine(`a${'\n'.repeat(200_000)}b`);
     expect(performance.now() - started).toBeLessThan(100);
   });
 });
