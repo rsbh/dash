@@ -230,12 +230,15 @@ export function callsFetch(code: string): boolean {
 }
 const DIRECT_SPAWN = /\bBun\.(?:spawnSync|spawn)\b|\bBun\.\$/;
 
+/** Sorted, so problems come in the same order on every system. */
 function sourceFiles(folder: string): string[] {
-  return readdirSync(folder).flatMap((name) => {
-    const path = join(folder, name);
-    if (statSync(path).isDirectory()) return name === 'fixtures' ? [] : sourceFiles(path);
-    return /\.tsx?$/.test(name) ? [path] : [];
-  });
+  return readdirSync(folder)
+    .toSorted()
+    .flatMap((name) => {
+      const path = join(folder, name);
+      if (statSync(path).isDirectory()) return name === 'fixtures' ? [] : sourceFiles(path);
+      return /\.tsx?$/.test(name) ? [path] : [];
+    });
 }
 
 /** Widgets reach programs and the network only through ctx, so tests can use fixtures. */
