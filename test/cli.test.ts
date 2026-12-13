@@ -56,6 +56,12 @@ describe('dash CLI', () => {
     expect(stderr).toContain('Did you mean: help?');
   });
 
+  test('--config with a missing file exits 1 and names it', () => {
+    const { code, stderr } = run(['--config', './missing.yaml']);
+    expect(code).toBe(1);
+    expect(stderr).toContain('./missing.yaml');
+  });
+
   test('without a terminal it exits 1 and explains why', () => {
     const { code, stderr } = run([]);
     expect(code).toBe(1);

@@ -1,0 +1,92 @@
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+import { cleanup, render } from 'ink-testing-library';
+import { App } from '../src/app.js';
+import { findConfig } from '../src/config/paths.js';
+import { fileConfigSource } from '../src/config/source.js';
+import { watchConfig } from '../src/config/watch.js';
+
+const temp = realpathSync(mkdtempSync(join(tmpdir(), 'dash-watch-')));
+afterAll(() => rmSync(temp, { recursive: true, force: true }));
+afterEach(() => cleanup());
+
+const config = (text: string) => `
+grid: { columns: 2, rows: 1 }
+widgets:
+  - { id: clock, type: clock, position: { col: 0, row: 0 } }
+  - { id: note, type: text, position: { col: 1, row: 0 }, options: { text: "${text}" } }
+`;
+
+/** Polls until `check` passes or two seconds pass (the spec's reload budget). */
+async function within2s(check: () => boolean) {
+  const end = Date.now() + 2000;
+  while (Date.now() < end) {
+    if (check()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  return check();
+}
+
+describe('watchConfig', () => {
+  test('calls back once per burst of saves, including atomic renames', async () => {
+    const dir = join(temp, 'burst');
+    mkdirSync(dir);
+    const file = join(dir, 'config.yaml');
+    writeFileSync(file, 'a');
+    let calls = 0;
+    const stop = watchConfig(file, () => calls++, 100);
+    writeFileSync(file, 'b');
+    writeFileSync(file, 'c');
+    writeFileSync(join(dir, 'config.yaml.tmp'), 'd');
+    renameSync(join(dir, 'config.yaml.tmp'), file);
+    expect(await within2s(() => calls === 1)).toBe(true);
+    writeFileSync(join(dir, 'other.txt'), 'x');
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(calls).toBe(1);
+    stop();
+  });
+});
+
+describe('live reload from disk', () => {
+  test('a saved edit re-renders; an invalid save keeps the layout with a banner', async () => {
+    const xdg = join(temp, 'xdg');
+    mkdirSync(join(xdg, 'dash'), { recursive: true });
+    const file = join(xdg, 'dash', 'config.yaml');
+    writeFileSync(file, config('first'));
+
+    const location = findConfig({ env: { XDG_CONFIG_HOME: xdg } });
+    expect(location).toEqual({ kind: 'file', path: file, explicit: false });
+    const app = render(<App version="0.1.0" source={fileConfigSource(location)} />);
+    expect(app.lastFrame()).toContain('first');
+
+    writeFileSync(file, config('second'));
+    expect(await within2s(() => (app.lastFrame() ?? '').includes('second'))).toBe(true);
+
+    writeFileSync(file, config('third').replace('type: text', 'type: weather'));
+    expect(await within2s(() => (app.lastFrame() ?? '').includes('Config not applied'))).toBe(true);
+    expect(app.lastFrame()).toContain('second');
+  });
+});
+
+describe('review fixes: first config file', () => {
+  test('R finds a config created after start, and it is watched from then on', async () => {
+    const xdg = join(temp, 'later');
+    mkdirSync(join(xdg, 'dash'), { recursive: true });
+    const env = { XDG_CONFIG_HOME: xdg };
+    const location = findConfig({ env });
+    expect(location.kind).toBe('none');
+    const source = fileConfigSource(location, { find: () => findConfig({ env }) });
+    const app = render(<App version="0.1.0" source={source} />);
+    expect(app.lastFrame()).toContain('Welcome to dash');
+
+    const file = join(xdg, 'dash', 'config.yaml');
+    writeFileSync(file, config('created later'));
+    app.stdin.write('R');
+    expect(await within2s(() => (app.lastFrame() ?? '').includes('created later'))).toBe(true);
+
+    writeFileSync(file, config('and watched'));
+    expect(await within2s(() => (app.lastFrame() ?? '').includes('and watched'))).toBe(true);
+  });
+});

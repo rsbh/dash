@@ -30,7 +30,9 @@ bun run start        # run the built app with Node
 
 ## Using dash
 
-Run `dash` in an interactive terminal to open the dashboard.
+Run `dash` in an interactive terminal to open the dashboard. Choose its widgets and grid in
+`~/.config/dash/config.yaml`; see [docs/config.md](docs/config.md) and
+[examples/config.yaml](examples/config.yaml).
 
 | Key                  | Action |
 | -------------------- | ------ |

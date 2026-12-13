@@ -1,0 +1,32 @@
+# Example dash config. Copy it to ~/.config/dash/config.yaml and edit it:
+# dash reloads the file whenever you save it.
+#
+# The grid has 3 columns (the middle one twice as wide) and 2 equal rows.
+grid:
+  columns: [1, 2, 1]
+  rows: 2
+  gap: 0
+
+widgets:
+  - id: clock
+    type: clock
+    position: { col: 0, row: 0 }
+    options:
+      hour24: true
+
+  - id: today
+    type: text
+    title: Today
+    position: { col: 1, row: 0, colSpan: 2 }
+    options:
+      text: |
+        - Review open pull requests
+        - Ship the widget grid
+
+  - id: notes
+    type: text
+    title: Notes
+    position: { col: 0, row: 1, colSpan: 3 }
+    options:
+      text: Press Tab or h/j/k/l to move between widgets, r to refresh, q to quit.
+      align: center
