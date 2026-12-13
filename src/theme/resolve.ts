@@ -1,7 +1,12 @@
 import { builtinThemes } from './builtins.js';
 import { mergeTheme, type Theme, type ThemeFile } from './tokens.js';
 
-export type ThemeFileEntry = { file: string; data: ThemeFile };
+export type ThemeFileEntry = {
+  file: string;
+  data: ThemeFile;
+  /** The line of `extends:` in the file, for error messages. */
+  extendsLine?: number;
+};
 
 export type ResolveError = { theme: string; file?: string; message: string };
 

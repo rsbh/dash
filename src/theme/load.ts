@@ -69,7 +69,7 @@ export function loadThemeCatalog(
       issues.push(...valid.issues);
       continue;
     }
-    files.set(theme, { file, data: valid.data });
+    files.set(theme, { file, data: valid.data, extendsLine: parsed.lineAt(['extends']) });
   }
   if (issues.length > 0) return { ok: false, issues };
 
@@ -78,10 +78,12 @@ export function loadThemeCatalog(
   for (const [name, entry] of files) {
     const resolved = resolveTheme(name, files);
     if (!resolved.ok) {
+      const at = files.get(resolved.error.theme) ?? entry;
       issues.push({
-        file: resolved.error.file ?? entry.file,
+        file: resolved.error.file ?? at.file,
         path: 'extends',
         message: resolved.error.message,
+        line: at.extendsLine,
       });
       continue;
     }

@@ -1,4 +1,5 @@
-import { dirname, join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { builtinCatalog, loadThemeCatalog, themeNames, type ThemeCatalog } from '../theme/load.js';
 import { widgetTypes as builtInTypes } from '../widgets/registry.js';
 import type { AnyWidgetDef } from '../widgets/types.js';
@@ -6,7 +7,7 @@ import { defaultConfig } from './default.js';
 import { loadConfigFile, type ConfigIssue } from './load.js';
 import { findConfig, type ConfigLocation } from './paths.js';
 import type { DashConfig } from './schema.js';
-import { watchConfig, watchDirectory } from './watch.js';
+import { watchDirectory } from './watch.js';
 
 export type SourceResult =
   { ok: true; config: DashConfig; themes: ThemeCatalog } | { ok: false; issues: ConfigIssue[] };
@@ -45,16 +46,24 @@ export function fileConfigSource(
 
   let location = initial;
   let onChange: (() => void) | undefined;
-  let stopWatching: (() => void) | undefined;
+  let stopFile: (() => void) | undefined;
+  let stopThemes: (() => void) | undefined;
 
+  // The config folder is watched for the config file and for themes/ itself, so creating
+  // themes/ later triggers a reload, and that reload starts watching the files inside it.
   const startWatching = () => {
-    if (location.kind !== 'file' || !onChange || stopWatching) return;
-    const stopFile = watchConfig(location.path, onChange);
-    const stopThemes = watchDirectory(themesDir(location), onChange);
-    stopWatching = () => {
-      stopFile();
-      stopThemes();
-    };
+    if (location.kind !== 'file' || !onChange) return;
+    const dir = themesDir(location);
+    if (!stopFile) {
+      const names = new Set([basename(location.path), basename(dir)]);
+      stopFile = watchDirectory(dirname(location.path), onChange, undefined, (n) => names.has(n));
+    }
+    if (!stopThemes && existsSync(dir)) stopThemes = watchDirectory(dir, onChange);
+  };
+  const stopWatching = () => {
+    stopFile?.();
+    stopThemes?.();
+    stopFile = stopThemes = undefined;
   };
 
   return {
@@ -64,11 +73,9 @@ export function fileConfigSource(
     load() {
       if (location.kind === 'none') {
         const found = find();
-        if (found.kind === 'file') {
-          location = found;
-          startWatching();
-        }
+        if (found.kind === 'file') location = found;
       }
+      startWatching();
       const themes = loadThemeCatalog(themesDir(location));
       if (!themes.ok) return themes;
       if (location.kind === 'none') {
@@ -81,8 +88,7 @@ export function fileConfigSource(
       onChange = listener;
       startWatching();
       return () => {
-        stopWatching?.();
-        stopWatching = undefined;
+        stopWatching();
         onChange = undefined;
       };
     },

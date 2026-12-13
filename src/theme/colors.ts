@@ -56,7 +56,8 @@ export const colorSchema = z.union(
 export type Color = z.infer<typeof colorSchema>;
 
 export function isAnsiName(value: string): boolean {
-  return (ANSI_NAMES as readonly string[]).includes(value) || value in ALIASES;
+  // Own keys only: `toString` and other inherited names are not colors.
+  return (ANSI_NAMES as readonly string[]).includes(value) || Object.hasOwn(ALIASES, value);
 }
 
 /** Whether a color is one of the terminal's 16 ANSI colors (or the terminal default). */
@@ -72,5 +73,5 @@ export function isAnsiColor(color: Color): boolean {
 export function toInkColor(color: Color | undefined): string | undefined {
   if (color === undefined || color === DEFAULT_COLOR) return undefined;
   if (typeof color === 'number') return `ansi256(${color})`;
-  return ALIASES[color] ?? color;
+  return Object.hasOwn(ALIASES, color) ? ALIASES[color] : color;
 }

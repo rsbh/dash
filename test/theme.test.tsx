@@ -13,7 +13,7 @@ import { isAnsiColor, toInkColor } from '../src/theme/colors.js';
 import { builtinCatalog, loadThemeCatalog, themeNames } from '../src/theme/load.js';
 import { resolveTheme, type ThemeFileEntry } from '../src/theme/resolve.js';
 import { swatches } from '../src/theme/swatch.js';
-import { COLOR_TOKENS, themeSchema } from '../src/theme/tokens.js';
+import { COLOR_TOKENS, themeSchema, tokenOverridesSchema } from '../src/theme/tokens.js';
 import { memorySource, testTypes } from './fixtures/widgets.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -78,6 +78,19 @@ describe('theme model', () => {
     expect(toInkColor('grey')).toBe('gray');
     expect(toInkColor(208)).toBe('ansi256(208)');
     expect(toInkColor('default')).toBeUndefined();
+  });
+
+  test('inherited object keys such as toString are not color names', () => {
+    for (const name of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+      expect(isAnsiColor(name)).toBe(false);
+      expect(tokenOverridesSchema.safeParse({ accent: name }).success).toBe(false);
+    }
+  });
+
+  test('a theme file with accent: toString is reported, not drawn', () => {
+    const path = dir('proto-name', { 'odd.yaml': 'accent: toString\n' });
+    const result = loadThemeCatalog(path);
+    expect(result).toMatchObject({ ok: false, issues: [{ path: 'accent', line: 1 }] });
   });
 
   test('a hex color becomes the nearest 256-color value on a 256-color terminal', () => {
@@ -195,11 +208,26 @@ describe('theme files', () => {
     expect(result.issues.map((i) => i.file)).toEqual([join(path, 'a.yaml'), join(path, 'b.yaml')]);
   });
 
+  test('an unknown parent is reported with the line of extends', () => {
+    const path = dir('missing-parent', {
+      'night.yaml': '# night\naccent: red\nextends: missing\n',
+    });
+    const result = loadThemeCatalog(path);
+    expect(result).toMatchObject({
+      ok: false,
+      issues: [{ file: join(path, 'night.yaml'), path: 'extends', line: 3 }],
+    });
+  });
+
   test('a cycle between theme files is reported', () => {
     const path = dir('cycle', { 'a.yaml': 'extends: b\n', 'b.yaml': 'extends: a\n' });
     const result = loadThemeCatalog(path);
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.issues[0]!.message).toContain('cycle');
+    if (!result.ok)
+      expect(result.issues[0]).toMatchObject({
+        message: expect.stringContaining('cycle'),
+        line: 1,
+      });
   });
 });
 
@@ -267,6 +295,38 @@ widgets:
     app.stdin.write('T');
     await tick();
     expect(app.lastFrame()).toContain(fg(builtinThemes.get('light')!.accent as string));
+  });
+
+  test('a T choice does not come back after the config theme changes and changes back', async () => {
+    const memory = memorySource(twoTexts());
+    const app = render(
+      <App version="0.1.0" source={memory.source} widgetTypes={testTypes} monochrome={false} />,
+    );
+    await tick();
+    app.stdin.write('T'); // default → high-contrast
+    await tick();
+    expect(app.lastFrame()).toContain('\u001B[93m');
+    memory.save(twoTexts('dark'));
+    await tick();
+    memory.save(twoTexts('default'));
+    await tick();
+    const frame = app.lastFrame() ?? '';
+    expect(frame).not.toContain('\u001B[93m');
+    expect(frame).toContain('\u001B[34m'); // default's blue accent
+  });
+
+  test('a T choice survives a reload that keeps the config theme', async () => {
+    const memory = memorySource(twoTexts());
+    const app = render(
+      <App version="0.1.0" source={memory.source} widgetTypes={testTypes} monochrome={false} />,
+    );
+    await tick();
+    app.stdin.write('T');
+    await tick();
+    memory.save(twoTexts().replace('NOTES', 'MEMO'));
+    await tick();
+    expect(app.lastFrame()).toContain('MEMO');
+    expect(app.lastFrame()).toContain('\u001B[93m');
   });
 
   test('the session theme is dropped when the config theme changes', async () => {
@@ -378,6 +438,38 @@ describe('live theme reload', () => {
     const end = Date.now() + 2000;
     while (Date.now() < end && !(app.lastFrame() ?? '').includes(fg('#222222'))) await tick(25);
     expect(app.lastFrame()).toContain(fg('#222222'));
+  });
+});
+
+describe('themes folder created later', () => {
+  test('a themes/ folder made after startup is watched from then on', async () => {
+    const configDir = join(temp, 'late-themes');
+    mkdirSync(configDir, { recursive: true });
+    const config = (theme: string) =>
+      `theme: ${theme}\ngrid: { columns: 1, rows: 1 }\nwidgets:\n  - { id: c, type: text, position: { col: 0, row: 0 }, options: { text: hi } }\n`;
+    writeFileSync(join(configDir, 'config.yaml'), config('dark'));
+    const source = fileConfigSource({
+      kind: 'file',
+      path: join(configDir, 'config.yaml'),
+      explicit: true,
+    });
+    const app = render(<App version="0.1.0" source={source} monochrome={false} />);
+    const waitFor = async (hex: string) => {
+      const end = Date.now() + 2500;
+      while (Date.now() < end && !(app.lastFrame() ?? '').includes(fg(hex))) await tick(25);
+      expect(app.lastFrame()).toContain(fg(hex));
+    };
+
+    // Create themes/ with a theme, then point the config at it: no R pressed.
+    mkdirSync(join(configDir, 'themes'));
+    writeFileSync(join(configDir, 'themes', 'late.yaml'), 'extends: dark\naccent: "#333333"\n');
+    await tick(400);
+    writeFileSync(join(configDir, 'config.yaml'), config('late'));
+    await waitFor('#333333');
+
+    // Later saves of the theme file are picked up too.
+    writeFileSync(join(configDir, 'themes', 'late.yaml'), 'extends: dark\naccent: "#444444"\n');
+    await waitFor('#444444');
   });
 });
 

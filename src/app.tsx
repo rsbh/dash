@@ -33,6 +33,8 @@ type ConfigState = {
   /** The layout on screen; undefined when the config never loaded. */
   config?: DashConfig;
   themes: ThemeCatalog;
+  /** The theme picked with `T`; cleared when a reload changes the config's own theme. */
+  sessionTheme?: string;
   /** Problems from the last load: full-screen without a config, else a banner. */
   issues: ConfigIssue[];
 };
@@ -40,10 +42,17 @@ type ConfigState = {
 function loadState(source: ConfigSource, previous?: ConfigState): ConfigState {
   const result = source.load();
   return result.ok
-    ? { config: result.config, themes: result.themes, issues: [] }
+    ? {
+        config: result.config,
+        themes: result.themes,
+        issues: [],
+        sessionTheme:
+          result.config.theme === previous?.config?.theme ? previous?.sessionTheme : undefined,
+      }
     : {
         config: previous?.config,
         themes: previous?.themes ?? builtinCatalog,
+        sessionTheme: previous?.sessionTheme,
         issues: result.issues,
       };
 }
@@ -112,22 +121,17 @@ export function App({
   const reload = useCallback(() => setState((s) => loadState(source, s)), [source]);
   useEffect(() => source.watch?.(reload), [source, reload]);
 
-  const { config, issues, themes } = state;
+  const { config, issues, themes, sessionTheme } = state;
 
-  // `T` picks a theme for this session only. It is forgotten when the config's own theme changes.
+  // `T` picks a theme for this session only; see loadState for when it is forgotten.
   const configTheme = config?.theme ?? DEFAULT_THEME;
-  const [sessionTheme, setSessionTheme] = useState<{ name: string; over: string } | undefined>();
   const themeName =
-    sessionTheme && sessionTheme.over === configTheme && themes.themes.has(sessionTheme.name)
-      ? sessionTheme.name
-      : themes.themes.has(configTheme)
-        ? configTheme
-        : DEFAULT_THEME;
+    [sessionTheme, configTheme].find((n) => n && themes.themes.has(n)) ?? DEFAULT_THEME;
   const theme = themes.themes.get(themeName) ?? builtinCatalog.themes.get(DEFAULT_THEME)!;
   const cycleTheme = () => {
     const names = themeNames(themes);
     const next = names[(names.indexOf(themeName) + 1) % names.length] ?? DEFAULT_THEME;
-    setSessionTheme({ name: next, over: configTheme });
+    setState((s) => ({ ...s, sessionTheme: next }));
   };
   const banner = config !== undefined && issues.length > 0;
   const bodyHeight = Math.max(0, rows - CHROME_ROWS - (banner ? 1 : 0));
