@@ -42,6 +42,22 @@ export function markers(pr: Pr, ui: UiTheme, ascii: boolean): Marker[] {
 
 const keyOf = (pr: Pr) => `${pr.repo}#${pr.number}`;
 
+/** What actions bound to the widget get for `pr`. */
+function placeholders(pr: Pr | undefined) {
+  return pr
+    ? {
+        number: pr.number,
+        repo: pr.repo,
+        owner: pr.owner,
+        name: pr.name,
+        branch: pr.branch,
+        url: pr.url,
+        title: pr.title,
+        author: pr.author,
+      }
+    : undefined;
+}
+
 function List({
   variant,
   data,
@@ -70,20 +86,7 @@ function List({
   });
 
   useEffect(() => {
-    ctx.setSelection(
-      selected
-        ? {
-            number: selected.number,
-            repo: selected.repo,
-            owner: selected.owner,
-            name: selected.name,
-            branch: selected.branch,
-            url: selected.url,
-            title: selected.title,
-            author: selected.author,
-          }
-        : undefined,
-    );
+    ctx.setSelection(placeholders(selected));
   }, [ctx, selected]);
   // Gone (an error or empty view took its place): actions have no PR to act on.
   useEffect(() => () => ctx.setSelection(undefined), [ctx]);
@@ -100,6 +103,8 @@ function List({
     const at = Math.max(0, Math.min(pending.current, prs.length - 1));
     const move = (to: number) => {
       pending.current = to;
+      // Now, not after the redraw: an action key right behind this one acts on it.
+      ctx.setSelection(placeholders(prs[to]));
       select(to);
     };
     if (input === 'j' || key.downArrow) return move(Math.min(prs.length - 1, at + 1));

@@ -27,7 +27,7 @@ widgets:
 | `repos`   | list of string | `[]`           | Only PRs in these repositories: owner/name, or owner/* for all of an owner. Empty: everywhere. |
 | `exclude` | list of string | `[]`           | Leave out PRs in these repositories (owner/name or owner/*)                                    |
 | `limit`   | whole number   | `20`           | How many PRs to show at most                                                                   |
-| `host`    | string         | `"github.com"` | GitHub host; set it for GitHub Enterprise                                                      |
+| `host`    | string         | `"github.com"` | GitHub host; for GitHub Enterprise, also set GH_HOST and GH_ENTERPRISE_TOKEN                   |
 
 <!-- options:end -->
 
@@ -45,8 +45,11 @@ widgets:
 The widget reads a GitHub token from `GITHUB_TOKEN`, never from the config.
 Make a read-only token at <https://github.com/settings/tokens> with the
 `repo` scope (or use the one the GitHub CLI has: `export GITHUB_TOKEN=$(gh auth token)`),
-set it in your shell profile and restart dash. For GitHub Enterprise, set
-`host` and use a token from that host.
+set it in your shell profile and restart dash. `GITHUB_TOKEN` is only ever sent
+to github.com. For GitHub Enterprise, set `host` in the config, and in your
+environment set `GH_HOST` to the same host and `GH_ENTERPRISE_TOKEN` to a token
+from it: dash sends a token to another host only when your environment names it,
+so a config change alone cannot send your token somewhere new.
 
 ## Each row
 
@@ -77,7 +80,7 @@ The ASCII markers are used when the terminal's locale is not UTF-8.
 actions:
   checkout:
     kind: tab
-    name: 'pr-{{number}}'
+    name: '{{repo}}#{{number}}' # PR numbers repeat across repos
     cwd: '~/code/{{name}}'
     command: 'gh pr checkout {{number}} -R {{repo}}'
 

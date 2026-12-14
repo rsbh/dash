@@ -16,7 +16,7 @@ export const githubOptionsSchema = z.strictObject({
     .string()
     .regex(/^[a-z0-9.-]+(:\d+)?$/i, 'use a host name such as github.com or github.acme.com')
     .default('github.com')
-    .describe('GitHub host; set it for GitHub Enterprise'),
+    .describe('GitHub host; for GitHub Enterprise, also set GH_HOST and GH_ENTERPRISE_TOKEN'),
 });
 
 export type GithubOptions = z.infer<typeof githubOptionsSchema>;

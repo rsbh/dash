@@ -2,8 +2,10 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cleanup, render } from 'ink-testing-library';
+import { prepareAction } from '../../actions/run.js';
 import { App } from '../../app.js';
 import { parseConfig } from '../../config/load.js';
+import { fileConfigSource } from '../../config/source.js';
 import { readFixtures } from '../../devkit/fixtures.js';
 import { previewCtx, renderWidget, WidgetPreview } from '../../devkit/harness.js';
 import { builtinCatalog, themeNames } from '../../theme/load.js';
@@ -11,7 +13,7 @@ import { builtinThemes } from '../../theme/builtins.js';
 import { ThemeProvider } from '../../theme/context.js';
 import type { WidgetSystem } from '../../system/system.js';
 import { memorySource, recordingAdapter } from '../../../test/fixtures/widgets.js';
-import { fetchPrs, parsePrs, utf8Locale, type PrData } from '../_github/api.js';
+import { fetchPrs, parsePrs, tokenFor, utf8Locale, type PrData } from '../_github/api.js';
 import { githubOptionsSchema } from '../_github/options.js';
 import { graphqlUrl, repoMatches, searchString } from '../_github/query.js';
 import { widgetTypes } from '../registry.js';
@@ -51,6 +53,12 @@ describe('the GitHub search', () => {
   test('repos become repo: qualifiers, and owner/* a user: qualifier (organizations too)', () => {
     expect(searchString('mine', ['acme/api', 'acme/*', 'me/dotfiles'])).toBe(
       'is:open is:pr archived:false author:@me repo:acme/api user:acme repo:me/dotfiles sort:updated-desc',
+    );
+  });
+
+  test('excluded repos are left out by the search itself, so they cannot use up the limit', () => {
+    expect(searchString('mine', [], ['acme/web', 'old/*'])).toBe(
+      'is:open is:pr archived:false author:@me -repo:acme/web -user:old sort:updated-desc',
     );
   });
 
@@ -108,6 +116,18 @@ describe('fetching PRs', () => {
     expect(prs.map((pr) => `${pr.repo}#${pr.number}`)).toEqual(['acme/api#42', 'acme/api#45']);
   });
 
+  test('exclude goes in the search and asks for limit, not a guess at how many it drops', async () => {
+    const { requests, ctx } = api(Response.json(recorded));
+    await fetchPrs('mine', options({ exclude: ['acme/web'], limit: 5 }), ctx);
+    const body = JSON.parse(requests[0]!.init.body as string) as {
+      variables: { q: string; n: number };
+    };
+    expect(body.variables).toEqual({
+      q: 'is:open is:pr archived:false author:@me -repo:acme/web sort:updated-desc',
+      n: 5,
+    });
+  });
+
   test('the markers fall back to ASCII without a UTF-8 locale', () => {
     expect(utf8Locale({ LANG: 'en_US.UTF-8' })).toBe(true);
     expect(utf8Locale({ LC_ALL: 'C.utf8', LANG: 'C' })).toBe(true);
@@ -124,6 +144,39 @@ const failure = async (answer: Response | Error, env?: Record<string, string>) =
   );
   return error instanceof Error ? error.message : 'no error';
 };
+
+describe('which token goes where', () => {
+  test('GITHUB_TOKEN goes to github.com only', () => {
+    expect(tokenFor('github.com', { GITHUB_TOKEN: 'ghp_x' })).toEqual({
+      token: 'ghp_x',
+      name: 'GITHUB_TOKEN',
+    });
+    expect(() => tokenFor('evil.example', { GITHUB_TOKEN: 'ghp_x' })).toThrow(
+      'only when GH_HOST=evil.example is set',
+    );
+  });
+
+  test('an Enterprise host gets GH_ENTERPRISE_TOKEN, only when GH_HOST names it', () => {
+    const env = { GITHUB_TOKEN: 'ghp_x', GH_HOST: 'github.acme.com', GH_ENTERPRISE_TOKEN: 'ghe_y' };
+    expect(tokenFor('github.acme.com', env)).toEqual({
+      token: 'ghe_y',
+      name: 'GH_ENTERPRISE_TOKEN',
+    });
+    expect(() => tokenFor('other.acme.com', env)).toThrow('only when GH_HOST=other.acme.com');
+    expect(() => tokenFor('github.acme.com', { GH_HOST: 'github.acme.com' })).toThrow(
+      'Set GH_ENTERPRISE_TOKEN',
+    );
+  });
+
+  test('changing host in the config sends no request with the github.com token', async () => {
+    const { requests, ctx } = api(Response.json(recorded));
+    const error = await fetchPrs('mine', options({ host: 'evil.example' }), ctx).catch(
+      (e: unknown) => e as Error,
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect(requests).toHaveLength(0);
+  });
+});
 
 describe('when GitHub cannot be used', () => {
   test('no token says to set GITHUB_TOKEN and how to make one', async () => {
@@ -308,7 +361,7 @@ describe('github-prs in dash', () => {
 actions:
   checkout:
     kind: tab
-    name: 'pr-{{number}}'
+    name: '{{repo}}#{{number}}'
     command: 'gh pr checkout {{number}} -R {{repo}}'
 grid: { columns: 1, rows: 1 }
 widgets:
@@ -334,9 +387,48 @@ widgets:
     ui.stdin.write('\r');
     await tick(80);
     expect(calls.find((c) => c.op === 'openTab')?.args[0]).toMatchObject({
-      name: 'pr-42',
+      name: 'acme/api#42',
       argv: ['gh', 'pr', 'checkout', '42', '-R', 'acme/api'],
     });
+  });
+
+  test('j then Enter before a redraw acts on the PR j moved to', async () => {
+    const yaml = `
+actions:
+  checkout: { kind: tab, name: 'pr', command: 'echo {{repo}}#{{number}}' }
+grid: { columns: 1, rows: 1 }
+widgets:
+  - { id: prs, type: github-prs, position: { col: 0, row: 0 }, actions: { enter: checkout } }
+`;
+    const { adapter, calls } = recordingAdapter();
+    const ui = render(
+      <App
+        version="0.1.0"
+        source={memorySource(yaml, types).source}
+        widgetTypes={types}
+        monochrome
+        terminal={() => adapter}
+        env={{ GITHUB_TOKEN: 'x' }}
+        system={{ openUrl: () => Promise.resolve(), copy: () => Promise.resolve() }}
+      />,
+    );
+    await tick(80);
+    ui.stdin.write('j');
+    ui.stdin.write('\r');
+    await tick(80);
+    expect(calls.find((c) => c.op === 'openTab')?.args[0]).toMatchObject({
+      argv: ['echo', 'acme/web#318'],
+    });
+  });
+
+  test('the example checkout names tabs by repo too: #42 in two repos are two tabs', () => {
+    const file = new URL('../../../examples/config.yaml', import.meta.url).pathname;
+    const loaded = fileConfigSource({ kind: 'file', path: file, explicit: true }).load();
+    if (!loaded.ok) throw new Error('the example config is invalid');
+    const checkout = loaded.config.actions!.checkout!;
+    const name = (repo: string) =>
+      prepareAction(checkout, { repo, number: 42, name: repo.split('/')[1]! }).name;
+    expect(name('acme/api')).not.toBe(name('other/repo'));
   });
 
   test('without GITHUB_TOKEN dash says what to set', async () => {

@@ -6,7 +6,34 @@ import { graphqlUrl, PR_QUERY, repoMatches, searchString, type Variant } from '.
 export const TOKEN_ENV = 'GITHUB_TOKEN';
 export const TOKEN_HINT =
   'create a token at https://github.com/settings/tokens (read-only, repo scope) or run gh auth token, then export GITHUB_TOKEN=… and restart dash';
+/** GitHub Enterprise: the token, and the host it may go to; both from the environment. */
+export const ENTERPRISE_TOKEN_ENV = 'GH_ENTERPRISE_TOKEN';
+export const ENTERPRISE_HOST_ENV = 'GH_HOST';
 const TIMEOUT_MS = 15_000;
+
+/**
+ * The token for `host`, and the variable it came from. GITHUB_TOKEN goes to
+ * github.com only. Another host gets GH_ENTERPRISE_TOKEN, and only when GH_HOST
+ * names it too: the config alone can never send a token to a new host.
+ */
+export function tokenFor(
+  host: string,
+  env: Readonly<Record<string, string | undefined>>,
+): { token: string; name: string } {
+  if (host.toLowerCase() === 'github.com') {
+    const token = env[TOKEN_ENV];
+    if (!token) throw new Error(`Set ${TOKEN_ENV}: ${TOKEN_HINT}`);
+    return { token, name: TOKEN_ENV };
+  }
+  if ((env[ENTERPRISE_HOST_ENV] ?? '').toLowerCase() !== host.toLowerCase()) {
+    throw new Error(
+      `dash sends a token to ${host} only when ${ENTERPRISE_HOST_ENV}=${host} is set in the environment, with that host's token in ${ENTERPRISE_TOKEN_ENV}`,
+    );
+  }
+  const token = env[ENTERPRISE_TOKEN_ENV];
+  if (!token) throw new Error(`Set ${ENTERPRISE_TOKEN_ENV} to a token from ${host}`);
+  return { token, name: ENTERPRISE_TOKEN_ENV };
+}
 
 export type CheckState = 'passing' | 'failing' | 'pending';
 export type ReviewState = 'approved' | 'changes' | 'pending';
@@ -104,9 +131,10 @@ export function parsePrs(json: unknown): Pr[] {
 }
 
 /** A failed answer as a message that says what to do. */
-async function httpProblem(response: Response, host: string): Promise<Error> {
+async function httpProblem(response: Response, host: string, tokenName: string): Promise<Error> {
   if (response.status === 401) {
-    return new Error(`${host} rejected GITHUB_TOKEN (invalid or expired): ${TOKEN_HINT}`);
+    const hint = tokenName === TOKEN_ENV ? TOKEN_HINT : `make a new token on ${host}`;
+    return new Error(`${host} rejected ${tokenName} (invalid or expired): ${hint}`);
   }
   const remaining = response.headers.get('x-ratelimit-remaining');
   if (response.status === 429 || (response.status === 403 && remaining === '0')) {
@@ -134,11 +162,8 @@ export async function fetchPrs(
   ctx: Pick<DataContext, 'fetch' | 'env'>,
   signal?: AbortSignal,
 ): Promise<Pr[]> {
-  const token = ctx.env[TOKEN_ENV];
-  if (!token) throw new Error(`Set ${TOKEN_ENV}: ${TOKEN_HINT}`);
   const { host, limit, repos, exclude } = options;
-  // Room for the ones `exclude` drops.
-  const first = Math.min(100, exclude.length > 0 ? limit * 2 : limit);
+  const { token, name: tokenName } = tokenFor(host, ctx.env);
   let response: Response;
   try {
     response = await ctx.fetch(graphqlUrl(host), {
@@ -150,7 +175,7 @@ export async function fetchPrs(
       },
       body: JSON.stringify({
         query: PR_QUERY,
-        variables: { q: searchString(variant, repos), n: first },
+        variables: { q: searchString(variant, repos, exclude), n: limit },
       }),
       signal: AbortSignal.any([AbortSignal.timeout(TIMEOUT_MS), ...(signal ? [signal] : [])]),
     });
@@ -162,8 +187,9 @@ export async function fetchPrs(
         : (error as Error).message;
     throw new Error(`Could not reach ${host}: ${why}`, { cause: error });
   }
-  if (!response.ok) throw await httpProblem(response, host);
+  if (!response.ok) throw await httpProblem(response, host, tokenName);
   const prs = parsePrs(await response.json());
+  // The search already leaves out `exclude`; this keeps the promise if GitHub ever does not.
   return prs
     .filter((pr) => !exclude.some((pattern) => repoMatches(pattern, pr.repo)))
     .slice(0, limit);

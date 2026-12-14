@@ -1,17 +1,32 @@
 /** Which PRs a widget lists: the user's own, or those waiting for their review. */
 export type Variant = 'mine' | 'reviews';
 
+/** `owner/name` → `repo:owner/name`; `owner/*` → `user:owner`. */
+const qualifier = (repo: string) =>
+  repo.endsWith('/*') ? `user:${repo.slice(0, -2)}` : `repo:${repo}`;
+
 /**
  * The GitHub search for a widget: open PRs, newest change first. Included
  * repositories become `repo:` qualifiers, `owner/*` becomes `user:owner`
- * (which matches organizations too); GitHub ORs them together.
+ * (which matches organizations too); GitHub ORs them together. Excluded ones
+ * become the same qualifiers negated, so GitHub leaves them out before counting
+ * `first`: excluded PRs can never crowd out the ones to show.
  */
-export function searchString(variant: Variant, repos: readonly string[] = []): string {
+export function searchString(
+  variant: Variant,
+  repos: readonly string[] = [],
+  exclude: readonly string[] = [],
+): string {
   const who = variant === 'mine' ? 'author:@me' : 'review-requested:@me';
-  const where = repos.map((repo) =>
-    repo.endsWith('/*') ? `user:${repo.slice(0, -2)}` : `repo:${repo}`,
-  );
-  return ['is:open', 'is:pr', 'archived:false', who, ...where, 'sort:updated-desc'].join(' ');
+  return [
+    'is:open',
+    'is:pr',
+    'archived:false',
+    who,
+    ...repos.map(qualifier),
+    ...exclude.map((repo) => `-${qualifier(repo)}`),
+    'sort:updated-desc',
+  ].join(' ');
 }
 
 /** Whether `repo` (owner/name) matches a pattern (owner/name or owner/*); case does not matter. */

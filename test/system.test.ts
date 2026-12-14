@@ -1,5 +1,18 @@
 import { describe, expect, test } from 'bun:test';
+import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { copyCommand, isWebUrl, openCommand } from '../src/system/commands.js';
+import { run } from '../src/system/run.js';
+
+/** A folder holding an executable `name` with `script` as its body, to put on PATH. */
+function stub(name: string, script: string): Record<string, string> {
+  const dir = mkdtempSync(join(tmpdir(), 'dash-system-'));
+  const path = join(dir, name);
+  writeFileSync(path, `#!/bin/sh\n${script}\n`);
+  chmodSync(path, 0o755);
+  return { PATH: `${dir}:/usr/bin:/bin` };
+}
 
 describe('opening links and copying', () => {
   test('macOS uses open and pbcopy', () => {
@@ -28,5 +41,22 @@ describe('opening links and copying', () => {
     expect(isWebUrl('http://localhost:3000')).toBe(true);
     expect(isWebUrl('file:///etc/passwd')).toBe(false);
     expect(isWebUrl('-a Calculator')).toBe(false);
+  });
+});
+
+describe('running a helper', () => {
+  test('succeeds when it exits, though a background child keeps stderr open (xclip)', async () => {
+    // Like xclip: fork a child that holds stderr for a while, then exit 0.
+    const env = stub('fake-xclip', 'cat >/dev/null\n(sleep 8) &\nexit 0');
+    const started = Date.now();
+    await run({ bin: 'fake-xclip', args: [] }, env, 'text');
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  test("a failure gives the helper's first line of stderr", async () => {
+    const env = stub('fake-open', 'echo "no browser found" >&2\nexit 3');
+    await expect(run({ bin: 'fake-open', args: [] }, env)).rejects.toThrow(
+      '`fake-open` failed: no browser found',
+    );
   });
 });

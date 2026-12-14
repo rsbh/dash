@@ -22,7 +22,7 @@ actions:
   # Checks out the selected PR in a new tab, in your clone under ~/code.
   checkout:
     kind: tab
-    name: 'pr-{{number}}'
+    name: '{{repo}}#{{number}}' # PR numbers repeat across repos
     cwd: '~/code/{{name}}'
     command: 'gh pr checkout {{number}} -R {{repo}}'
 
