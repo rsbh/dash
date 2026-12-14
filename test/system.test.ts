@@ -68,10 +68,15 @@ describe('running a helper', () => {
     // Like an opener that exits at once. A zero-length write could fail with EPIPE
     // (rarely: about 1 in 500); closing without one cannot.
     const env = stub('fake-open-ok', 'exit 0');
-    const runs = Array.from({ length: 200 }, () => run({ bin: 'fake-open-ok', args: [] }, env));
-    expect(await Promise.allSettled(runs)).toEqual(
-      runs.map(() => ({ status: 'fulfilled', value: undefined })),
-    );
+    // 200 runs, 10 at a time: all at once could run out of file descriptors.
+    const failures: unknown[] = [];
+    for (let batch = 0; batch < 20; batch++) {
+      const runs = Array.from({ length: 10 }, () => run({ bin: 'fake-open-ok', args: [] }, env));
+      for (const result of await Promise.allSettled(runs)) {
+        if (result.status === 'rejected') failures.push(result.reason);
+      }
+    }
+    expect(failures).toEqual([]);
   });
 
   test("a failure gives the helper's first line of stderr", async () => {

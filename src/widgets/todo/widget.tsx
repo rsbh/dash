@@ -5,6 +5,7 @@ import { useWidgetInput } from '../input.js';
 import type { KeyHint, WidgetProps } from '../types.js';
 import { ResourceView } from '../use-resource.js';
 import type { TodoOptions } from './options.js';
+import { PendingList, type Change } from './pending.js';
 import { changes, updateTodos, type TodoData, type TodoItem, type TodoStatus } from './store.js';
 
 const MARK: Record<TodoStatus, string> = { todo: '[ ]', doing: '[~]', done: '[x]' };
@@ -36,7 +37,6 @@ export function visibleItems(items: readonly TodoItem[], showDone: boolean): Tod
 }
 
 type Mode = { kind: 'list' } | { kind: 'add' } | { kind: 'edit'; id: string };
-type Change = (list: TodoItem[]) => TodoItem[];
 
 function statusColor(ui: UiTheme, status: TodoStatus) {
   if (status === 'doing') return ui.status.working;
@@ -87,15 +87,9 @@ function TodoList({
   useEffect(() => {
     Object.assign(pending.current, { id: selected?.id, index, mode, draft });
   });
-  // The list keys act on: the last one drawn or saved, with the changes still
-  // being written on top, so a key right behind a delete sees the item gone.
-  // The file is still changed under its lock, from what it holds then.
-  const onScreen = useRef(all);
-  const queued = useRef<Change[]>([]);
-  useEffect(() => {
-    onScreen.current = all;
-  }, [all]);
-  const projected = () => queued.current.reduce((list, change) => change(list), onScreen.current);
+  // The list keys act on, with writes still in flight applied (see PendingList).
+  const [pendingList] = useState(() => new PendingList(all));
+  useEffect(() => pendingList.loaded(all), [pendingList, all]);
   const setMode = (next: Mode) => {
     pending.current.mode = next;
     setModeState(next);
@@ -127,23 +121,20 @@ function TodoList({
     setProblem(undefined);
     let saved: Promise<TodoItem[]>;
     if (data.file) {
-      queued.current.push(change);
-      const settled = () => queued.current.splice(queued.current.indexOf(change), 1);
+      pendingList.sent(change);
       saved = updateTodos(data.file, change).then(
         (next) => {
-          onScreen.current = next;
-          settled();
+          pendingList.settled(change, next);
           return next;
         },
         (error: unknown) => {
-          settled();
+          pendingList.settled(change);
           throw error;
         },
       );
     } else {
       // In memory: each change builds on the one before, even before a redraw.
-      onScreen.current = change(projected());
-      saved = Promise.resolve(onScreen.current);
+      saved = Promise.resolve(pendingList.apply(change));
     }
     return saved.then(
       (next) => {
@@ -191,7 +182,7 @@ function TodoList({
       // A paste can bring several characters, and line breaks.
       return setDraft((d) => d + input.replaceAll(/[\r\n]+/g, ' '));
     }
-    const list = visibleItems(projected(), options.showDone);
+    const list = visibleItems(pendingList.current(), options.showDone);
     const byId = list.findIndex((i) => i.id === now.id);
     const at = byId === -1 ? Math.max(0, Math.min(now.index, list.length - 1)) : byId;
     const current = list[at];
