@@ -122,18 +122,21 @@ function List({
   const found = prs.findIndex((pr) => keyOf(pr) === selection.key);
   const index = found === -1 ? Math.max(0, Math.min(selection.index, prs.length - 1)) : found;
   const selected = prs[index];
+  // The selection and menu as the keys left them, ahead of the next redraw
+  // (keys can come faster). Only keys write it: copying render state back
+  // would let a late redraw undo a key handled after it. Keys find the
+  // selected PR by its key in the current list.
+  const pending = useRef<{ key?: string; index: number; menu?: Menu }>({
+    key: selected && keyOf(selected),
+    index,
+    menu,
+  });
   // Its PR went away and another took its place: that one is the selection now,
   // so the next refresh follows it (adjusted while rendering, as React advises).
   if (found === -1 && selected && selection.key !== keyOf(selected)) {
     setSelection({ key: keyOf(selected), index });
   }
   const select = (i: number) => setSelection({ key: prs[i] && keyOf(prs[i]), index: i });
-  // The selection as the keys left it, ahead of the next redraw (keys can come
-  // faster); caught up with what is on screen after each one.
-  const pending = useRef<{ index: number; menu?: Menu }>({ index, menu });
-  useEffect(() => {
-    pending.current = { index, menu };
-  });
   const setMenu = (next: Menu | undefined) => {
     pending.current.menu = next;
     setMenuState(next);
@@ -197,9 +200,14 @@ function List({
     setNotice(undefined);
     const open = pending.current.menu;
     if (open) return menuKey(open, input, key);
-    const at = Math.max(0, Math.min(pending.current.index, prs.length - 1));
+    const now = pending.current;
+    // Its PR gone (a refresh, never a key): what the screen selected in its place.
+    const find = (k: string | undefined) => prs.findIndex((pr) => keyOf(pr) === k);
+    const byKey = find(now.key) === -1 ? find(selection.key) : find(now.key);
+    const at = byKey === -1 ? Math.max(0, Math.min(now.index, prs.length - 1)) : byKey;
     const move = (to: number) => {
-      pending.current.index = to;
+      now.index = to;
+      now.key = prs[to] && keyOf(prs[to]);
       // Now, not after the redraw: an action key right behind this one acts on it.
       ctx.setSelection(placeholders(prs[to]));
       select(to);
