@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cleanup, render } from 'ink-testing-library';
-import { prepareAction } from '../../actions/run.js';
 import { App } from '../../app.js';
 import { parseConfig } from '../../config/load.js';
 import { fileConfigSource } from '../../config/source.js';
@@ -14,13 +13,15 @@ import { ThemeProvider, toUiTheme, type UiTheme } from '../../theme/context.js';
 import type { WidgetSystem } from '../../system/system.js';
 import { memorySource, recordingAdapter } from '../../../test/fixtures/widgets.js';
 import { fetchPrs, parsePrs, tokenFor, utf8Locale, type Pr, type PrData } from '../_github/api.js';
-import { githubOptionsSchema } from '../_github/options.js';
+import { DEFAULT_PROMPT, githubOptionsSchema } from '../_github/options.js';
 import { markers } from '../_github/pr-list.js';
 import { graphqlUrl, repoMatches, searchString } from '../_github/query.js';
 import { widgetTypes } from '../registry.js';
 import { defineWidget, type WidgetCtx } from '../types.js';
 import type { ResourceState } from '../use-resource.js';
 import { WidgetInputContext } from '../input.js';
+import { staticProjectsStore } from '../../projects/store.js';
+import { createAdapter } from '../../terminal/index.js';
 import githubPrs from './index.js';
 
 afterEach(() => cleanup());
@@ -96,6 +97,8 @@ describe('fetching PRs', () => {
       url: 'https://github.com/acme/api/pull/42',
     });
     expect(prs[3]!.author).toBe('ghost');
+    // Only the PR from a fork is checked out as pull/<n>/head.
+    expect(prs.map((pr) => pr.fork)).toEqual([false, false, false, true]);
   });
 
   test('asks GitHub once, with the token, the search and the limit', async () => {
@@ -473,6 +476,8 @@ widgets:
       name: 'acme/api#42',
       argv: ['gh', 'pr', 'checkout', '42', '-R', 'acme/api'],
     });
+    // The bound action ran in place of the menu.
+    expect(ui.lastFrame()).not.toContain('Open in browser');
   });
 
   test('j then Enter before a redraw acts on the PR j moved to', async () => {
@@ -504,14 +509,13 @@ widgets:
     });
   });
 
-  test('the example checkout names tabs by repo too: #42 in two repos are two tabs', () => {
+  test('the example leaves Enter to the menu on both PR widgets', () => {
     const file = new URL('../../../examples/config.yaml', import.meta.url).pathname;
     const loaded = fileConfigSource({ kind: 'file', path: file, explicit: true }).load();
     if (!loaded.ok) throw new Error('the example config is invalid');
-    const checkout = loaded.config.actions!.checkout!;
-    const name = (repo: string) =>
-      prepareAction(checkout, { repo, number: 42, name: repo.split('/')[1]! }).name;
-    expect(name('acme/api')).not.toBe(name('other/repo'));
+    const prWidgets = loaded.config.widgets.filter((w) => w.type.startsWith('github-'));
+    expect(prWidgets.map((w) => w.type).toSorted()).toEqual(['github-prs', 'github-reviews']);
+    expect(prWidgets.map((w) => w.actions?.enter)).toEqual([undefined, undefined]);
   });
 
   test('an Enterprise host needs GH_HOST and GH_ENTERPRISE_TOKEN, not GITHUB_TOKEN', async () => {
@@ -597,6 +601,306 @@ describe('github-prs config', () => {
       exclude: [],
       limit: 20,
       host: 'github.com',
+      claude: { command: 'claude', prompt: DEFAULT_PROMPT },
+    });
+  });
+
+  test('the Claude prompt may only use the PR placeholders', () => {
+    const custom = githubOptionsSchema.parse({
+      claude: { command: 'claude --model opus', prompt: 'Review {{ repo }}#{{number}}' },
+    });
+    expect(custom.claude).toEqual({
+      command: 'claude --model opus',
+      prompt: 'Review {{ repo }}#{{number}}',
+    });
+    const unknown = githubOptionsSchema.safeParse({ claude: { prompt: 'Read {{author}}' } });
+    expect(unknown.success ? [] : unknown.error.issues.map((i) => [i.path, i.message])).toEqual([
+      [
+        ['claude', 'prompt'],
+        'unknown placeholder {{author}}: use {{number}}, {{title}}, {{url}}, {{branch}}, {{repo}}',
+      ],
+    ]);
+    expect(githubOptionsSchema.safeParse({ claude: { command: '  ' } }).success).toBe(false);
+  });
+});
+
+/** A context recording what the menu opens; `projects` maps repo to folder. */
+function menuCtx(projects: Record<string, string>, unavailable?: string) {
+  const opened: { name: string; cwd: string; argv?: string[] }[] = [];
+  const urls: string[] = [];
+  const ctx: Partial<WidgetCtx> = {
+    openUrl: (url) => {
+      urls.push(url);
+      return Promise.resolve();
+    },
+    openTab: (tab) => {
+      opened.push(tab);
+      return Promise.resolve(`opened tab ${tab.name}`);
+    },
+    tabsUnavailable: () => unavailable,
+    findProject: ({ repo }) => {
+      const path = projects[repo.toLowerCase()];
+      return path === undefined
+        ? undefined
+        : { id: 'p', name: 'P', repo, path, tags: [], defaultBranch: 'main' };
+    },
+  };
+  return { ctx, opened, urls };
+}
+
+const keys = async (ui: { stdin: { write: (s: string) => void } }, ...pressed: string[]) => {
+  for (const key of pressed) ui.stdin.write(key);
+  await tick();
+};
+
+describe('the Enter menu', () => {
+  const projects = { 'acme/api': '/code/api', 'acme/web': '/code/web' };
+
+  test('Enter shows the PR and three choices, the first selected; Esc closes it', async () => {
+    const { ctx, opened, urls } = menuCtx(projects);
+    const ui = renderWidget(githubPrs, { fixture: fixture('default'), ctx, monochrome: true });
+    await keys(ui, '\r');
+    const frame = ui.lastFrame() ?? '';
+    expect(frame).toContain('acme/api#42 Retry webhook deliveries');
+    expect(frame).toMatch(
+      /1 Open in browser[\s\S]*2 Open in new tab[\s\S]*3 Open in new tab with Claude/,
+    );
+    await keys(ui, '\u001B');
+    expect(ui.lastFrame()).not.toContain('Open in browser');
+    expect(ui.lastFrame()).toContain('acme/web#318');
+    expect([opened, urls]).toEqual([[], []]);
+  });
+
+  test('1 (or Enter on the first choice) opens the PR in the browser', async () => {
+    const { ctx, urls } = menuCtx(projects);
+    const ui = renderWidget(githubPrs, { fixture: fixture('default'), ctx });
+    await keys(ui, '\r', '1');
+    expect(urls).toEqual(['https://github.com/acme/api/pull/42']);
+    expect(ui.lastFrame()).toContain('Opened acme/api#42');
+    await keys(ui, '\r', '\r');
+    expect(urls).toHaveLength(2);
+  });
+
+  test("new tab: named owner/name#number, in the project's folder, running the checkout", async () => {
+    const { ctx, opened } = menuCtx(projects);
+    const ui = renderWidget(githubPrs, { fixture: fixture('default'), ctx });
+    await keys(ui, '\r', 'j', '\r');
+    expect(opened).toHaveLength(1);
+    const [tab] = opened;
+    expect(tab).toMatchObject({ name: 'acme/api#42', cwd: '/code/api' });
+    expect(tab!.argv!.slice(0, 2)).toEqual(['/bin/sh', '-c']);
+    expect(tab!.argv!.slice(3, 9)).toEqual([
+      'dash-pr',
+      'tab',
+      '42',
+      'retry-webhooks',
+      '0',
+      'claude',
+    ]);
+    expect(ui.lastFrame()).toContain('opened tab acme/api#42');
+  });
+
+  test('with Claude: the claude mode, the command and the filled prompt', async () => {
+    const { ctx, opened } = menuCtx(projects);
+    const ui = renderWidget(githubPrs, {
+      fixture: {
+        ...fixture('default'),
+        options: {
+          claude: {
+            command: 'claude --model opus',
+            prompt: 'Review {{repo}}#{{number}} on {{branch}}',
+          },
+        },
+      },
+      ctx,
+    });
+    await keys(ui, '\r', '3');
+    expect(opened[0]!.argv!.slice(4)).toEqual([
+      'claude',
+      '42',
+      'retry-webhooks',
+      '0',
+      'claude --model opus',
+      'Review acme/api#42 on retry-webhooks',
+    ]);
+  });
+
+  test('no project for the repository: tab choices disabled with how to add it; browser still works', async () => {
+    const { ctx, opened, urls } = menuCtx({});
+    const ui = renderWidget(githubPrs, {
+      fixture: fixture('default'),
+      ctx,
+      size: { w: 120, h: 12 },
+    });
+    await keys(ui, '\r');
+    expect(ui.lastFrame()).toContain('No project for acme/api: add it with `dash projects add`');
+    await keys(ui, '2', '3', 'j', 'j', '\r');
+    expect(opened).toEqual([]);
+    // j skipped the disabled choices, so Enter picked the browser.
+    expect(urls).toEqual(['https://github.com/acme/api/pull/42']);
+  });
+
+  test('outside Rex and Herdr the tab choices say what they need', async () => {
+    const { ctx } = menuCtx(projects, 'Needs Rex or Herdr');
+    const ui = renderWidget(githubPrs, { fixture: fixture('default'), ctx });
+    await keys(ui, '\r');
+    expect(ui.lastFrame()).toContain('2 Open in new tab · Needs Rex or Herdr');
+  });
+
+  test('keys faster than redraws: Enter and a number, or j, Enter and a number', async () => {
+    const { ctx, opened } = menuCtx(projects);
+    const ui = renderWidget(githubPrs, { fixture: fixture('default'), ctx });
+    await tick();
+    ui.stdin.write('\r');
+    ui.stdin.write('3');
+    await tick();
+    expect(opened.map((t) => [t.name, t.argv![4]])).toEqual([['acme/api#42', 'claude']]);
+    ui.stdin.write('j');
+    ui.stdin.write('\r');
+    ui.stdin.write('2');
+    await tick();
+    expect(opened.map((t) => [t.name, t.argv![4]])).toEqual([
+      ['acme/api#42', 'claude'],
+      ['acme/web#318', 'tab'],
+    ]);
+    expect(opened[1]!.cwd).toBe('/code/web');
+  });
+
+  test('one row: only the selected choice, and j/k move it', async () => {
+    const { ctx } = menuCtx(projects);
+    const ui = renderWidget(githubPrs, { fixture: fixture('default'), ctx, size: { w: 60, h: 4 } });
+    await keys(ui, '\r');
+    expect(ui.lastFrame()).toContain('1 Open in browser');
+    expect(ui.lastFrame()).not.toContain('2 Open in new tab');
+    await keys(ui, 'j');
+    expect(ui.lastFrame()).toContain('2 Open in new tab');
+    expect(ui.lastFrame()).not.toContain('1 Open in browser');
+  });
+});
+
+describe('the Enter menu in dash', () => {
+  test('a refresh that empties the list with the menu open gives the keys back to dash', async () => {
+    const yaml = `
+grid: { columns: 2, rows: 1 }
+widgets:
+  - { id: prs, type: github-prs, position: { col: 0, row: 0 } }
+  - { id: note, type: text, title: Note, position: { col: 1, row: 0 }, options: { text: hi } }
+`;
+    let answer: PrData = fixture('default').data as PrData;
+    let changed: (() => void) | undefined;
+    const live = defineWidget({
+      ...githubPrs,
+      data: () => ({
+        load: () => Promise.resolve(answer),
+        subscribe: (onChange) => {
+          changed = onChange;
+          return () => {};
+        },
+      }),
+    });
+    const types = [...widgetTypes.filter((w) => w.type !== 'github-prs'), live];
+    const ui = render(
+      <App
+        version="0.1.0"
+        source={memorySource(yaml, types).source}
+        widgetTypes={types}
+        monochrome
+        env={{ GITHUB_TOKEN: 'x' }}
+      />,
+    );
+    await tick(150);
+    await keys(ui, '\r');
+    expect(ui.lastFrame()).toContain('Open in browser');
+    answer = { ...answer, prs: [] };
+    changed?.();
+    await tick(150);
+    expect(ui.lastFrame()).toContain('No open PRs');
+    // Tab reaches dash again: focus moves to the note, whose frame turns bold.
+    expect(ui.lastFrame()).toMatch(/┃My PRs/);
+    await keys(ui, '\t');
+    expect(ui.lastFrame()).toMatch(/┃Note/);
+    expect(ui.lastFrame()).not.toMatch(/┃My PRs/);
+  });
+
+  test('without Rex or Herdr the tab choices are disabled with why', async () => {
+    const yaml = `
+grid: { columns: 1, rows: 1 }
+widgets:
+  - { id: prs, type: github-prs, position: { col: 0, row: 0 } }
+`;
+    const offline = defineWidget({
+      ...githubPrs,
+      data: () => ({ load: () => Promise.resolve(fixture('default').data as PrData) }),
+    });
+    const types = [...widgetTypes.filter((w) => w.type !== 'github-prs'), offline];
+    const ui = render(
+      <App
+        version="0.1.0"
+        source={memorySource(yaml, types).source}
+        widgetTypes={types}
+        monochrome
+        terminal={() => createAdapter('none')}
+        env={{ GITHUB_TOKEN: 'x' }}
+        projects={staticProjectsStore([
+          {
+            id: 'api',
+            name: 'API',
+            repo: 'acme/api',
+            path: '/code/api',
+            tags: [],
+            defaultBranch: 'main',
+          },
+        ])}
+      />,
+    );
+    await tick(150);
+    await keys(ui, '\r');
+    expect(ui.lastFrame()).toContain('2 Open in new tab · Needs Rex or Herdr');
+  });
+
+  test('Esc closes the menu without quitting dash; it opens a real tab through the adapter', async () => {
+    const yaml = `
+grid: { columns: 1, rows: 1 }
+widgets:
+  - { id: prs, type: github-prs, position: { col: 0, row: 0 } }
+`;
+    const { adapter, calls } = recordingAdapter();
+    const offline = defineWidget({
+      ...githubPrs,
+      data: () => ({ load: () => Promise.resolve(fixture('default').data as PrData) }),
+    });
+    const types = [...widgetTypes.filter((w) => w.type !== 'github-prs'), offline];
+    const ui = render(
+      <App
+        version="0.1.0"
+        source={memorySource(yaml, types).source}
+        widgetTypes={types}
+        monochrome
+        terminal={() => adapter}
+        env={{ GITHUB_TOKEN: 'x' }}
+        projects={staticProjectsStore([
+          {
+            id: 'api',
+            name: 'API',
+            repo: 'Acme/API',
+            path: '/code/api',
+            tags: [],
+            defaultBranch: 'main',
+          },
+        ])}
+      />,
+    );
+    await tick(150);
+    await keys(ui, '\r');
+    expect(ui.lastFrame()).toContain('Open in browser');
+    await keys(ui, '\u001B');
+    expect(ui.lastFrame()).not.toContain('Open in browser');
+    expect(ui.lastFrame()).toContain('acme/api#42');
+    await keys(ui, '\r', '2');
+    await tick(80);
+    expect(calls.find((c) => c.op === 'openTab')?.args[0]).toMatchObject({
+      name: 'acme/api#42',
+      cwd: '/code/api',
     });
   });
 });

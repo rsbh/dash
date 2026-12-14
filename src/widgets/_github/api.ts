@@ -63,6 +63,8 @@ export type Pr = {
   owner: string;
   name: string;
   branch: string;
+  /** The head branch is in a fork, not in `repo`: check it out as pull/<n>/head. */
+  fork?: boolean;
   author: string;
   draft: boolean;
   updatedAt: string;
@@ -79,6 +81,7 @@ const nodeSchema = z.object({
   url: z.string(),
   isDraft: z.boolean(),
   headRefName: z.string(),
+  isCrossRepository: z.boolean(),
   updatedAt: z.string(),
   reviewDecision: z.string().nullable(),
   author: z.object({ login: z.string() }).nullable(),
@@ -136,6 +139,7 @@ export function parsePrs(json: unknown): Pr[] {
         owner,
         name,
         branch: node.headRefName,
+        fork: node.isCrossRepository,
         author: node.author?.login ?? 'ghost',
         draft: node.isDraft,
         updatedAt: node.updatedAt,

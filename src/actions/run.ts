@@ -112,6 +112,13 @@ export async function openOrFocusTab(
   });
 }
 
+/** Why widgets cannot open tabs with this adapter ("Needs Rex or Herdr"), or undefined. */
+export function tabsUnavailable(adapter: TerminalAdapter): string | undefined {
+  const reason = unsupportedReason({ kind: 'tab', focus: true }, adapter);
+  if (!reason) return undefined;
+  return adapter.id === 'none' ? 'Needs Rex or Herdr' : reason;
+}
+
 /** For widgets (`ctx.openTab`): shows the named tab or opens it, focused. */
 export async function openTab(
   adapter: TerminalAdapter,

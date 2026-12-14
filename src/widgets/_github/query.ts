@@ -46,6 +46,7 @@ export const PR_QUERY = `query DashPrs($q: String!, $n: Int!) {
         url
         isDraft
         headRefName
+        isCrossRepository
         updatedAt
         reviewDecision
         author { login }

@@ -1,17 +1,52 @@
 import { Box, Text } from 'ink';
 import { useEffect, useRef, useState } from 'react';
+import type { Key } from 'ink';
 import { useTheme, type UiTheme } from '../../theme/context.js';
 import { useWidgetInput } from '../input.js';
-import type { KeyHint, WidgetProps } from '../types.js';
+import type { KeyHint, Size, WidgetCtx, WidgetProps } from '../types.js';
 import { ResourceView } from '../use-resource.js';
 import type { CheckState, Pr, PrData, ReviewState } from './api.js';
+import { prTabArgv, prTabName, type OpenMode } from './checkout.js';
 import type { GithubOptions } from './options.js';
 import type { Variant } from './query.js';
 
 export const PR_HINTS: readonly KeyHint[] = [
-  { key: 'o', label: 'open' },
+  { key: 'enter', label: 'open…' },
+  { key: 'o', label: 'browser' },
   { key: 'y', label: 'copy link' },
 ];
+const MENU_HINTS: readonly KeyHint[] = [
+  { key: '1-3', label: 'pick' },
+  { key: 'enter', label: 'pick' },
+  { key: 'esc', label: 'close' },
+];
+
+type Choice = { label: string; mode?: OpenMode; disabled?: string };
+
+/** The Enter menu's choices for `pr`; the tab ones disabled, with why, when they cannot work. */
+export function menuChoices(
+  pr: Pr,
+  ctx: Pick<WidgetCtx, 'tabsUnavailable' | 'findProject'>,
+): Choice[] {
+  const disabled =
+    ctx.tabsUnavailable() ??
+    (ctx.findProject({ repo: pr.repo })
+      ? undefined
+      : `No project for ${pr.repo}: add it with \`dash projects add\``);
+  return [
+    { label: 'Open in browser' },
+    { label: 'Open in new tab', mode: 'tab', disabled },
+    { label: 'Open in new tab with Claude', mode: 'claude', disabled },
+  ];
+}
+
+/** The next enabled choice from `at` in `step` direction, or `at` when there is none. */
+function nextChoice(choices: readonly Choice[], at: number, step: 1 | -1): number {
+  for (let i = at + step; i >= 0 && i < choices.length; i += step) {
+    if (!choices[i]!.disabled) return i;
+  }
+  return at;
+}
 
 const EMPTY: Record<Variant, string> = {
   mine: 'No open PRs',
@@ -60,13 +95,16 @@ function placeholders(pr: Pr | undefined) {
     : undefined;
 }
 
+type Menu = { pr: Pr; choice: number };
+
 function List({
   variant,
   data,
   focused,
   size,
   ctx,
-}: Omit<WidgetProps<GithubOptions, PrData>, 'data' | 'reload' | 'options'> & {
+  options,
+}: Omit<WidgetProps<GithubOptions, PrData>, 'data' | 'reload'> & {
   variant: Variant;
   data: PrData;
 }) {
@@ -78,42 +116,106 @@ function List({
     index: 0,
   }));
   const [notice, setNotice] = useState<{ text: string; error: boolean }>();
+  const [menu, setMenuState] = useState<Menu>();
 
   // The selection follows its PR across refreshes; if it went away, what took its place.
   const found = prs.findIndex((pr) => keyOf(pr) === selection.key);
   const index = found === -1 ? Math.max(0, Math.min(selection.index, prs.length - 1)) : found;
   const selected = prs[index];
+  // The selection and menu as the keys left them, ahead of the next redraw
+  // (keys can come faster). Only keys write it: copying render state back
+  // would let a late redraw undo a key handled after it. Keys find the
+  // selected PR by its key in the current list.
+  const pending = useRef<{ key?: string; index: number; menu?: Menu }>({
+    key: selected && keyOf(selected),
+    index,
+    menu,
+  });
   // Its PR went away and another took its place: that one is the selection now,
   // so the next refresh follows it (adjusted while rendering, as React advises).
   if (found === -1 && selected && selection.key !== keyOf(selected)) {
     setSelection({ key: keyOf(selected), index });
   }
   const select = (i: number) => setSelection({ key: prs[i] && keyOf(prs[i]), index: i });
-  // The selection as the keys left it, ahead of the next redraw (keys can come
-  // faster); caught up with what is on screen after each one.
-  const pending = useRef(index);
+  const setMenu = (next: Menu | undefined) => {
+    pending.current.menu = next;
+    setMenuState(next);
+    // The menu takes every key (Esc closes it rather than quitting dash): on
+    // at once, so the next key is the menu's; off after the redraw (below).
+    if (next) ctx.setTextEntry(true);
+  };
+  const menuOpen = menu !== undefined;
   useEffect(() => {
-    pending.current = index;
-  });
+    if (!menuOpen) ctx.setTextEntry(false);
+  }, [ctx, menuOpen]);
+  useEffect(() => ctx.setKeyHints(menuOpen ? MENU_HINTS : PR_HINTS), [ctx, menuOpen]);
 
   useEffect(() => {
     ctx.setSelection(placeholders(selected));
   }, [ctx, selected]);
   // Gone (an error or empty view took its place): actions have no PR to act on.
-  useEffect(() => () => ctx.setSelection(undefined), [ctx]);
+  // Gone with the menu open (a refresh came back empty or failed): give the
+  // keys back, or the dashboard ignores Tab, r, q and Esc until it returns.
+  useEffect(
+    () => () => {
+      ctx.setSelection(undefined);
+      ctx.setTextEntry(false);
+    },
+    [ctx],
+  );
 
-  const report = (work: Promise<void>, done: string) =>
+  const report = (work: Promise<unknown>, done?: string) =>
     work.then(
-      () => setNotice({ text: done, error: false }),
+      (result) =>
+        setNotice({ text: done ?? (typeof result === 'string' ? result : ''), error: false }),
       (error: unknown) =>
         setNotice({ text: error instanceof Error ? error.message : String(error), error: true }),
     );
 
+  const pick = (pr: Pr, choice: Choice) => {
+    if (choice.disabled) return;
+    setMenu(undefined);
+    if (!choice.mode) return void report(ctx.openUrl(pr.url), `Opened ${keyOf(pr)}`);
+    const project = ctx.findProject({ repo: pr.repo });
+    if (!project) return;
+    void report(
+      ctx.openTab({
+        name: prTabName(pr),
+        cwd: project.path,
+        argv: prTabArgv(pr, choice.mode, options.claude),
+      }),
+    );
+  };
+
+  /** Keys while the menu is open: move, pick by number or Enter, Esc closes. */
+  const menuKey = (open: Menu, input: string, key: Key) => {
+    const choices = menuChoices(open.pr, ctx);
+    if (key.escape || input === 'q') return setMenu(undefined);
+    if (input === 'j' || key.downArrow) {
+      return setMenu({ ...open, choice: nextChoice(choices, open.choice, 1) });
+    }
+    if (input === 'k' || key.upArrow) {
+      return setMenu({ ...open, choice: nextChoice(choices, open.choice, -1) });
+    }
+    if (key.return) return pick(open.pr, choices[open.choice]!);
+    const number = Number(input);
+    if (Number.isInteger(number) && number >= 1 && number <= choices.length) {
+      return pick(open.pr, choices[number - 1]!);
+    }
+  };
+
   useWidgetInput((input, key) => {
     setNotice(undefined);
-    const at = Math.max(0, Math.min(pending.current, prs.length - 1));
+    const open = pending.current.menu;
+    if (open) return menuKey(open, input, key);
+    const now = pending.current;
+    // Its PR gone (a refresh, never a key): what the screen selected in its place.
+    const find = (k: string | undefined) => prs.findIndex((pr) => keyOf(pr) === k);
+    const byKey = find(now.key) === -1 ? find(selection.key) : find(now.key);
+    const at = byKey === -1 ? Math.max(0, Math.min(now.index, prs.length - 1)) : byKey;
     const move = (to: number) => {
-      pending.current = to;
+      now.index = to;
+      now.key = prs[to] && keyOf(prs[to]);
       // Now, not after the redraw: an action key right behind this one acts on it.
       ctx.setSelection(placeholders(prs[to]));
       select(to);
@@ -122,9 +224,12 @@ function List({
     if (input === 'k' || key.upArrow) return move(Math.max(0, at - 1));
     const current = prs[at];
     if (!current) return;
+    if (key.return) return setMenu({ pr: current, choice: 0 });
     if (input === 'o') return void report(ctx.openUrl(current.url), `Opened ${keyOf(current)}`);
     if (input === 'y') return void report(ctx.copy(current.url), 'Copied the link');
   });
+
+  if (menu) return <PrMenu menu={menu} choices={menuChoices(menu.pr, ctx)} size={size} />;
 
   const rows = Math.max(0, size.h - (notice ? 1 : 0));
   // Scroll so the selection stays in view.
@@ -171,6 +276,45 @@ function List({
           {notice.text}
         </Text>
       ) : null}
+    </Box>
+  );
+}
+
+/**
+ * The menu in place of the list: the PR, then its numbered choices. Short on
+ * room, it drops the PR line, then shows only the selected choice.
+ */
+function PrMenu({ menu, choices, size }: { menu: Menu; choices: Choice[]; size: Size }) {
+  const ui = useTheme();
+  const muted = { color: ui.color.muted, dimColor: ui.monochrome };
+  const header = size.h > choices.length;
+  const shown =
+    size.h >= choices.length
+      ? choices.map((c, i) => [c, i] as const)
+      : [[choices[menu.choice]!, menu.choice] as const];
+  return (
+    <Box flexDirection="column" width={size.w}>
+      {header ? (
+        <Text wrap="truncate-end">
+          <Text color={ui.color.accent}>{keyOf(menu.pr)}</Text> {menu.pr.title}
+        </Text>
+      ) : null}
+      {shown.map(([choice, i]) => {
+        const active = i === menu.choice;
+        return (
+          <Text
+            key={choice.label}
+            wrap="truncate-end"
+            color={active ? ui.color.selectionFg : choice.disabled ? ui.color.muted : ui.color.text}
+            backgroundColor={active ? ui.color.selectionBg : undefined}
+            inverse={active && ui.monochrome}
+            dimColor={!active && Boolean(choice.disabled) && ui.monochrome}
+          >
+            {i + 1} {choice.label}
+            {choice.disabled ? <Text {...(active ? {} : muted)}> · {choice.disabled}</Text> : null}
+          </Text>
+        );
+      })}
     </Box>
   );
 }

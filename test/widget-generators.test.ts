@@ -3,6 +3,7 @@ import {
   cpSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -261,5 +262,20 @@ describe('widget docs pages', () => {
       'See [the file](../projects.md#fields), [a sibling](../../src/widgets/projects/fixtures/a.json), ' +
         '[the site](https://example.com/x), [here](#keys) and [root](/README.md).',
     );
+  });
+});
+
+describe('widget READMEs', () => {
+  test("every example in a widget's README is of that widget's type", () => {
+    const widgets = fileURLToPath(new URL('../src/widgets/', import.meta.url));
+    for (const folder of readdirSync(widgets, { withFileTypes: true })) {
+      if (!folder.isDirectory() || folder.name.startsWith('_')) continue;
+      const readme = readFileSync(join(widgets, folder.name, 'README.md'), 'utf8');
+      const types = [...readme.matchAll(/^\s+type: (\S+)/gm)].map((m) => m[1]);
+      expect({ widget: folder.name, types: [...new Set(types)] }).toEqual({
+        widget: folder.name,
+        types: [folder.name],
+      });
+    }
   });
 });

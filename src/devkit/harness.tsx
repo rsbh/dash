@@ -45,6 +45,8 @@ export function previewCtx(id = 'preview'): WidgetCtx {
     openUrl: () => Promise.resolve(),
     copy: () => Promise.resolve(),
     openTab: (tab) => Promise.resolve(`opened tab ${tab.name}`),
+    tabsUnavailable: () => undefined,
+    findProject: () => undefined,
   };
 }
 
@@ -146,6 +148,8 @@ export type RenderWidgetOptions = {
   /** A built-in theme name. Defaults to `default`. */
   theme?: string;
   monochrome?: boolean;
+  /** Context methods to use instead of the do-nothing ones, such as a recording openTab. */
+  ctx?: Partial<Omit<WidgetCtx, 'setTextEntry'>>;
 };
 
 /** Renders a widget for a test: in its frame, with fixture options and data. */
@@ -164,9 +168,13 @@ function RenderedWidget({ def, options }: { def: AnyWidgetDef; options: RenderWi
     size = { w: 60, h: 12 },
     theme = 'default',
     monochrome,
+    ctx: overrides,
   } = options;
   const [typing, setTyping] = useState(false);
-  const ctx = useMemo(() => ({ ...previewCtx(def.type), setTextEntry: setTyping }), [def.type]);
+  const ctx = useMemo(
+    () => ({ ...previewCtx(def.type), ...overrides, setTextEntry: setTyping }),
+    [def.type, overrides],
+  );
   const input = useMemo(
     () => ({ focused: true, capturesArrows: def.capturesArrows ?? false, capturesText: typing }),
     [def.capturesArrows, typing],

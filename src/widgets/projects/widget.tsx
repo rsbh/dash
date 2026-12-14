@@ -59,17 +59,16 @@ function List({
   const found = rows.findIndex((r) => r.id === selection.id);
   const index = found === -1 ? Math.max(0, Math.min(selection.index, rows.length - 1)) : found;
   const selected = rows[index];
+  // What keys build on, ahead of the next redraw (keys can come faster). Only
+  // keys write it: copying render state back would let a late redraw undo a
+  // key handled after it. Keys find the selection by id in the current list.
+  const pending = useRef({ id: selected?.id, index, filter, typing });
   // Its project went away: keep the one that took its place, so the next
   // reload follows that project rather than whatever lands at this index.
   if (found === -1 && selected && selection.id !== selected.id) {
     setSelection({ id: selected.id, index });
   }
 
-  // What keys build on, ahead of the next redraw (keys can come faster).
-  const pending = useRef({ id: selected?.id, index, filter, typing });
-  useEffect(() => {
-    Object.assign(pending.current, { id: selected?.id, index, filter, typing });
-  });
   // Published as the key arrives, not after the next render: the dashboard
   // may handle the very next key (a bound action) before that.
   const publish = (row: ProjectRow | undefined) => ctx.setSelection(row && itemOf(row));
@@ -119,7 +118,9 @@ function List({
     }
     setNotice(undefined);
     const list = filterRows(all, now.filter);
-    const byId = list.findIndex((r) => r.id === now.id);
+    // Its project gone (a reload, never a key): what the screen selected in its place.
+    const find = (id: string | undefined) => list.findIndex((r) => r.id === id);
+    const byId = find(now.id) === -1 ? find(selection.id) : find(now.id);
     const at = byId === -1 ? Math.max(0, Math.min(now.index, list.length - 1)) : byId;
     const move = (to: number) => {
       const row = list[to];
