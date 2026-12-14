@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -34,6 +35,7 @@ function commit(dir: string, file: string, text: string, message: string) {
 let origin: string;
 let fixLogin: string;
 let forkHead: string;
+let otherForkHead: string;
 let count = 0;
 
 beforeAll(() => {
@@ -47,9 +49,13 @@ beforeAll(() => {
   git(seed, 'switch', '-q', '-c', 'fork-work');
   forkHead = commit(seed, 'fork.txt', 'from a fork\n', 'fork change');
   git(seed, 'switch', '-q', 'main');
+  git(seed, 'switch', '-q', '-c', 'other-fork');
+  otherForkHead = commit(seed, 'other.txt', 'another fork\n', 'other fork change');
+  git(seed, 'switch', '-q', 'main');
   origin = join(temp, 'origin.git');
   git(temp, 'clone', '-q', '--bare', seed, origin);
   git(seed, 'push', '-q', origin, `${forkHead}:refs/pull/43/head`);
+  git(seed, 'push', '-q', origin, `${otherForkHead}:refs/pull/44/head`);
 });
 
 /** A fresh clone of origin, on main. */
@@ -87,12 +93,12 @@ const pr = (overrides: Partial<Pr> = {}): Pr => ({
 });
 
 /** Runs the tab's argv in `dir`, with a shell that exits at once in place of the user's. */
-function run(dir: string, argv: string[]) {
+function run(dir: string, argv: string[], path = process.env.PATH) {
   const [bin, ...args] = argv;
   return spawnSync(bin!, args, {
     cwd: dir,
     encoding: 'utf8',
-    env: { PATH: process.env.PATH, HOME: temp, SHELL: '/usr/bin/true', GIT_CONFIG_NOSYSTEM: '1' },
+    env: { PATH: path, HOME: temp, SHELL: '/usr/bin/true', GIT_CONFIG_NOSYSTEM: '1' },
   });
 }
 
@@ -169,6 +175,40 @@ describe('the PR checkout in a new tab', () => {
     const dir = clone();
     const agent = recorder();
     run(dir, prTabArgv(pr(), 'tab', claude(agent.command)));
+    expect(agent.seen()).toBeUndefined();
+  });
+
+  test("another fork PR fetched meanwhile in the same folder does not change this one's commit", () => {
+    // A git that, right after fetching PR 43, fetches PR 44 too, as a second
+    // tab opened at the same moment would: that replaces FETCH_HEAD.
+    const realGit = spawnSync('/bin/sh', ['-c', 'command -v git'], {
+      encoding: 'utf8',
+    }).stdout.trim();
+    const bin = join(temp, `bin-${++count}`);
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, 'git'),
+      `#!/bin/sh\n'${realGit}' "$@"; code=$?\ncase "$*" in *refs/pull/43/head*) '${realGit}' fetch -q origin refs/pull/44/head ;; esac\nexit $code\n`,
+    );
+    chmodSync(join(bin, 'git'), 0o755);
+    const dir = clone();
+    const fork = pr({ number: 43, branch: 'main', fork: true });
+    run(dir, prTabArgv(fork, 'tab', claude('false')), `${bin}:${process.env.PATH}`);
+    expect(branchOf(dir)).toBe('pr-43');
+    expect(headOf(dir)).toBe(forkHead);
+  });
+
+  test('a diverged local branch: stops after switching, says so, keeps the local commit', () => {
+    const dir = clone();
+    git(dir, 'switch', '-q', '-c', 'fix-login', 'main');
+    const local = commit(dir, 'mine.txt', 'local work\n', 'local work');
+    git(dir, 'switch', '-q', 'main');
+    const agent = recorder();
+    const result = run(dir, prTabArgv(pr(), 'claude', claude(agent.command)));
+    expect(branchOf(dir)).toBe('fix-login');
+    expect(headOf(dir)).toBe(local);
+    expect(result.stdout).toContain('nothing was discarded, but the branch may have changed');
+    expect(result.stdout).not.toContain('as it was');
     expect(agent.seen()).toBeUndefined();
   });
 

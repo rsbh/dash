@@ -6,7 +6,8 @@ import type { Pr } from './api.js';
  * user's shell is. Fixed text: the PR's data (from other people) arrives only
  * as $1…$6 and is never part of the code. It never discards work: switching
  * and fast-forwarding stop with git's message when local changes or commits
- * are in the way. The tab ends in the user's shell whatever happened.
+ * are in the way (it may have switched branch by then). The tab ends in the
+ * user's shell whatever happened.
  *
  * $1 mode (tab | claude)  $2 number  $3 head branch  $4 fork (1 | 0)
  * $5 agent command (split on spaces)  $6 prompt
@@ -32,8 +33,9 @@ checkout() {
   case $number in '' | *[!0-9]*) say "not a PR number: $number"; return 1 ;; esac
   if [ "$fork" = 1 ]; then
     say "fetching PR #$number from a fork into pr-$number"
-    git fetch origin "refs/pull/$number/head" || return 1
-    land "pr-$number" FETCH_HEAD
+    # Its own ref, not FETCH_HEAD: another PR's fetch in this folder replaces that.
+    git fetch origin "+refs/pull/$number/head:refs/remotes/origin/pr/$number" || return 1
+    land "pr-$number" "refs/remotes/origin/pr/$number"
   else
     if ! git check-ref-format --branch "$branch" >/dev/null 2>&1; then
       say "not a branch name git accepts: $branch"
@@ -53,7 +55,7 @@ if checkout; then
     set +f
   fi
 else
-  say "checkout stopped: the folder is as it was"
+  say "checkout stopped (see git above): nothing was discarded, but the branch may have changed"
   [ "$mode" = claude ] && say "not starting $agent"
 fi
 exec "${'$'}{SHELL:-/bin/sh}" -i

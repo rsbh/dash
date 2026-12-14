@@ -779,6 +779,49 @@ describe('the Enter menu', () => {
 });
 
 describe('the Enter menu in dash', () => {
+  test('a refresh that empties the list with the menu open gives the keys back to dash', async () => {
+    const yaml = `
+grid: { columns: 2, rows: 1 }
+widgets:
+  - { id: prs, type: github-prs, position: { col: 0, row: 0 } }
+  - { id: note, type: text, title: Note, position: { col: 1, row: 0 }, options: { text: hi } }
+`;
+    let answer: PrData = fixture('default').data as PrData;
+    let changed: (() => void) | undefined;
+    const live = defineWidget({
+      ...githubPrs,
+      data: () => ({
+        load: () => Promise.resolve(answer),
+        subscribe: (onChange) => {
+          changed = onChange;
+          return () => {};
+        },
+      }),
+    });
+    const types = [...widgetTypes.filter((w) => w.type !== 'github-prs'), live];
+    const ui = render(
+      <App
+        version="0.1.0"
+        source={memorySource(yaml, types).source}
+        widgetTypes={types}
+        monochrome
+        env={{ GITHUB_TOKEN: 'x' }}
+      />,
+    );
+    await tick(150);
+    await keys(ui, '\r');
+    expect(ui.lastFrame()).toContain('Open in browser');
+    answer = { ...answer, prs: [] };
+    changed?.();
+    await tick(150);
+    expect(ui.lastFrame()).toContain('No open PRs');
+    // Tab reaches dash again: focus moves to the note, whose frame turns bold.
+    expect(ui.lastFrame()).toMatch(/┃My PRs/);
+    await keys(ui, '\t');
+    expect(ui.lastFrame()).toMatch(/┃Note/);
+    expect(ui.lastFrame()).not.toMatch(/┃My PRs/);
+  });
+
   test('without Rex or Herdr the tab choices are disabled with why', async () => {
     const yaml = `
 grid: { columns: 1, rows: 1 }

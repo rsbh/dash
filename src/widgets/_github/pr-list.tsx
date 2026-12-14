@@ -154,7 +154,15 @@ function List({
     ctx.setSelection(placeholders(selected));
   }, [ctx, selected]);
   // Gone (an error or empty view took its place): actions have no PR to act on.
-  useEffect(() => () => ctx.setSelection(undefined), [ctx]);
+  // Gone with the menu open (a refresh came back empty or failed): give the
+  // keys back, or the dashboard ignores Tab, r, q and Esc until it returns.
+  useEffect(
+    () => () => {
+      ctx.setSelection(undefined);
+      ctx.setTextEntry(false);
+    },
+    [ctx],
+  );
 
   const report = (work: Promise<unknown>, done?: string) =>
     work.then(

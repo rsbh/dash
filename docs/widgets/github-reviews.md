@@ -93,7 +93,8 @@ The tab choices need dash running in Rex or Herdr, and a project for the PR's
 repository in your [projects file](../projects.md): run
 `dash projects add` in your clone. Without one, the menu says so and only the
 browser choice works. The checkout never discards work: when local changes or
-commits are in the way, git's message stays in the tab and nothing changes.
+commits are in the way, it stops with git's message in the tab. It may have
+switched to the PR's branch by then, but nothing is discarded.
 
 `claude.command` and `claude.prompt` change what the third choice runs. The
 prompt may use `{{number}}`, `{{title}}`, `{{url}}`, `{{branch}}` and `{{repo}}`;
@@ -124,8 +125,8 @@ actions:
     command: 'gh pr checkout {{number}} -R {{repo}}'
 
 widgets:
-  - id: prs
-    type: github-prs
+  - id: reviews
+    type: github-reviews
     position: { col: 0, row: 0 }
     actions: { enter: checkout }
 ```
