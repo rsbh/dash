@@ -1,0 +1,17 @@
+# Your projects for dash: ~/.config/dash/projects.yaml, next to config.yaml.
+# See docs/projects.md. `dash projects add` in a repository adds one for you.
+projects:
+  - id: api # tabs and `dash open api` use the id
+    name: Acme API
+    repo: acme/api # owner/name on GitHub
+    path: ~/code/api
+    tags: [backend, payments]
+    description: Payments and auth service (Go)
+    defaultBranch: main
+    linear: { teams: [ENG], labels: [backend] }
+
+  - id: web
+    name: Acme Web
+    repo: acme/web
+    path: ~/code/web
+    tags: [frontend]

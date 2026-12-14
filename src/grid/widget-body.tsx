@@ -45,6 +45,8 @@ function DataBody({ def, dataContext, ...props }: BodyProps & { dataContext: Dat
     ctx: props.ctx,
     isEmpty: def.isEmpty,
   });
+  const { reload } = resource;
+  useEffect(() => source.subscribe?.(reload), [source, reload]);
   const { Component } = def;
   return <Component {...props} data={resource} reload={resource.reload} />;
 }

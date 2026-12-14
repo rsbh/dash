@@ -61,7 +61,7 @@ const widgetSchema = z.strictObject({
 });
 
 /** Which terminal to drive, and where its CLIs are when they are not on PATH. */
-const terminalSchema = z.strictObject({
+export const terminalSchema = z.strictObject({
   adapter: z
     .enum(ADAPTER_SETTINGS, { error: `use one of: ${ADAPTER_SETTINGS.join(', ')}` })
     .default('auto'),

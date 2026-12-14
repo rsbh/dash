@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useMemo } from 'react';
 import type { DashConfig, WidgetConfig } from '../config/schema.js';
 import { ThemeOverride } from '../theme/context.js';
 import { WidgetInputContext } from '../widgets/input.js';
+import { openTab } from '../actions/run.js';
 import type { ActionItem } from '../actions/template.js';
 import { missingRequirements, type Host } from '../widgets/requirements.js';
 import type { WidgetSystem } from '../system/system.js';
@@ -29,6 +30,8 @@ export type GridProps = {
   setSelection: (id: string, item: ActionItem | undefined) => void;
   /** The widget taking text, which gets every key; undefined when none is. */
   textEntryId: string | undefined;
+  /** The widget taking text now, ahead of the next render (keys can come faster). */
+  textEntryNow?: () => string | undefined;
   setTextEntry: (id: string, active: boolean) => void;
 };
 
@@ -44,6 +47,7 @@ type CellProps = {
   setKeyHints: GridProps['setKeyHints'];
   setSelection: GridProps['setSelection'];
   capturesText: boolean;
+  textEntryNow?: GridProps['textEntryNow'];
   setTextEntry: GridProps['setTextEntry'];
 };
 
@@ -60,6 +64,7 @@ const Cell = memo(function Cell({
   setKeyHints,
   setSelection,
   capturesText,
+  textEntryNow,
   setTextEntry,
 }: CellProps) {
   const missing = useMemo(
@@ -92,8 +97,18 @@ const Cell = memo(function Cell({
       setTextEntry: textEntry,
       openUrl: system.openUrl,
       copy: system.copy,
+      openTab: (tab) => openTab(dataContext.adapter, tab),
     }),
-    [widget.id, widget.refreshMs, registerRefresh, setKeyHints, setSelection, textEntry, system],
+    [
+      widget.id,
+      widget.refreshMs,
+      registerRefresh,
+      setKeyHints,
+      setSelection,
+      textEntry,
+      system,
+      dataContext.adapter,
+    ],
   );
   // A widget that goes away (config reload) stops taking text.
   useEffect(() => () => setTextEntry(widget.id, false), [widget.id, setTextEntry]);
@@ -103,8 +118,9 @@ const Cell = memo(function Cell({
       capturesArrows: def.capturesArrows ?? false,
       actionKeys: new Set(Object.keys(widget.actions ?? {})),
       capturesText: focused && capturesText,
+      takingText: () => focused && textEntryNow?.() === widget.id,
     }),
-    [focused, def.capturesArrows, widget.actions, capturesText],
+    [focused, def.capturesArrows, widget.actions, capturesText, textEntryNow, widget.id],
   );
   return (
     <ThemeOverride overrides={widget.theme}>
@@ -148,6 +164,7 @@ export function Grid({
   setKeyHints,
   setSelection,
   textEntryId,
+  textEntryNow,
   setTextEntry,
 }: GridProps) {
   const layout = useMemo(
@@ -174,6 +191,7 @@ export function Grid({
             setKeyHints={setKeyHints}
             setSelection={setSelection}
             capturesText={widget.id === textEntryId}
+            textEntryNow={textEntryNow}
             setTextEntry={setTextEntry}
           />
         );

@@ -53,6 +53,11 @@ custom themes.
 `dash widgets` lists the widgets and whether this machine has what each one needs;
 [docs/widgets](docs/widgets/README.md) has a page per widget.
 
+Your projects (name, GitHub repository and folder) live in
+`~/.config/dash/projects.yaml`. `dash projects add` in a repository adds it,
+`dash projects` lists them, and `dash open <project>` jumps to its tab. See
+[docs/projects.md](docs/projects.md).
+
 ### dash and the system `dash` shell
 
 Many systems already have a shell called `dash` (`/bin/dash`), and scripts call it by name. To keep

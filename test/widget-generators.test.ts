@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, test } from 'bun:test';
 import { z } from 'zod';
 import { generate as generateRegistry } from '../scripts/gen-registry.js';
-import { fillReadme, optionsTable } from '../scripts/gen-widget-docs.js';
+import { fillReadme, optionsTable, rebaseLinks } from '../scripts/gen-widget-docs.js';
 import { createWidget } from '../scripts/new-widget.js';
 import clock from '../src/widgets/clock/index.js';
 
@@ -249,5 +249,17 @@ describe('playground', () => {
     await press('t');
     expect(frame()).toContain('theme dark');
     cleanup();
+  });
+});
+
+describe('widget docs pages', () => {
+  test('relative links in a README still work from docs/widgets', () => {
+    const readme =
+      'See [the file](../../../docs/projects.md#fields), [a sibling](./fixtures/a.json), ' +
+      '[the site](https://example.com/x), [here](#keys) and [root](/README.md).';
+    expect(rebaseLinks(readme, 'projects')).toBe(
+      'See [the file](../projects.md#fields), [a sibling](../../src/widgets/projects/fixtures/a.json), ' +
+        '[the site](https://example.com/x), [here](#keys) and [root](/README.md).',
+    );
   });
 });

@@ -7,6 +7,7 @@
  */
 import { mock } from 'bun:test';
 import { FIXTURE_HELP, fixtureContext } from '../src/devkit/fixtures.js';
+import type { ProjectsStore } from '../src/projects/store.js';
 import type { TerminalAdapter } from '../src/terminal/types.js';
 
 const noFetch = (input: unknown) =>
@@ -23,6 +24,9 @@ await mock.module('../src/system/system.ts', () => ({
 }));
 
 await mock.module('../src/widgets/context.ts', () => ({
-  createDataContext: (adapter: TerminalAdapter, env: Record<string, string | undefined>) =>
-    fixtureContext({ adapter, env }),
+  createDataContext: (
+    adapter: TerminalAdapter,
+    env: Record<string, string | undefined>,
+    projects?: ProjectsStore,
+  ) => fixtureContext({ adapter, env, projects }),
 }));

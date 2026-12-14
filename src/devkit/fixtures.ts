@@ -4,6 +4,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { staticProjectsStore, type ProjectsStore } from '../projects/store.js';
 import { createNoneAdapter } from '../terminal/none.js';
 import type { TerminalAdapter } from '../terminal/types.js';
 import type { DataContext } from '../widgets/types.js';
@@ -19,6 +20,7 @@ export type FixtureAnswers = {
   fetch?: Readonly<Record<string, unknown>>;
   env?: Readonly<Record<string, string | undefined>>;
   adapter?: TerminalAdapter;
+  projects?: ProjectsStore;
 };
 
 /** A data context that answers from `answers` and throws on anything else. */
@@ -48,6 +50,7 @@ export function fixtureContext(answers: FixtureAnswers = {}): DataContext & { ca
     },
     env: answers.env ?? {},
     adapter: answers.adapter ?? createNoneAdapter(),
+    projects: answers.projects ?? staticProjectsStore(),
   };
 }
 

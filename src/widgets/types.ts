@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { ProjectsStore } from '../projects/store.js';
 import type { ZodType } from 'zod';
 import type { ActionItem } from '../actions/template.js';
 import type { AdapterId, TerminalAdapter } from '../terminal/types.js';
@@ -39,6 +40,12 @@ export type WidgetCtx = {
   openUrl: (url: string) => Promise<void>;
   /** Puts text on the clipboard. */
   copy: (text: string) => Promise<void>;
+  /**
+   * Shows the terminal tab named `name`, or opens one in `cwd` (running `argv`,
+   * else a shell). Resolves with what happened, for the widget to show; rejects
+   * when the terminal cannot open tabs.
+   */
+  openTab: (tab: { name: string; cwd: string; argv?: string[] }) => Promise<string>;
 };
 
 export type WidgetProps<O, D = undefined> = {
@@ -85,10 +92,19 @@ export type DataContext = {
   env: Readonly<Record<string, string | undefined>>;
   /** The terminal dash runs in, for widgets that list or open tabs. */
   adapter: TerminalAdapter;
+  /** The user's projects (projects.yaml), kept up to date while dash runs. */
+  projects: ProjectsStore;
 };
 
 /** Loads a widget's data. `signal` aborts when the widget reloads or goes away. */
-export type DataSource<D> = { load: (signal: AbortSignal) => Promise<D> };
+export type DataSource<D> = {
+  load: (signal: AbortSignal) => Promise<D>;
+  /**
+   * Tells dash when the data changed without a refresh (a file was saved):
+   * calls `onChange`, and dash loads again. Returns a function that stops.
+   */
+  subscribe?: (onChange: () => void) => () => void;
+};
 
 /** A sample config entry for the widget, shown in docs and validated in CI. */
 export type WidgetExample = {

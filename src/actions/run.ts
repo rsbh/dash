@@ -68,6 +68,67 @@ async function oneAtATime<T>(adapter: TerminalAdapter, name: string, work: () =>
   }
 }
 
+/** A tab to open, or to show when one with its name is open. */
+export type TabRequest = {
+  name?: string;
+  cwd?: string;
+  argv?: string[];
+  /** Typed into the new tab's shell, followed by Enter. */
+  send?: string;
+  /** Bring it on screen (default). */
+  focus?: boolean;
+};
+
+/**
+ * Shows the open tab named `tab.name`, or opens it. Lookups and opens for one
+ * name run one at a time, so a second press finds the tab the first opened.
+ * Resolves with a message for the status line, starting with `label:` when given.
+ */
+export async function openOrFocusTab(
+  adapter: TerminalAdapter,
+  label: string,
+  tab: TabRequest,
+): Promise<string> {
+  const focus = tab.focus ?? true;
+  const say = (text: string) => (label ? `${label}: ${text}` : text);
+  const open = async () => {
+    const pane = await adapter.openTab({ name: tab.name, cwd: tab.cwd, argv: tab.argv, focus });
+    if (tab.send !== undefined) await adapter.send(pane, tab.send);
+    return say(`opened ${tab.name === undefined ? 'a tab' : `tab ${tab.name}`}`);
+  };
+  const name = tab.name;
+  if (name === undefined || !adapter.supports.list) return open();
+  // A tab with this name is already open: reuse it rather than opening a second
+  // one (and running its command twice).
+  return oneAtATime(adapter, name, async () => {
+    const existing = await adapter.findTab(name);
+    if (!existing) return open();
+    // focus: false (or a terminal that cannot focus) leaves the screen as it is.
+    if (!focus || !adapter.supports.focus) return say(`tab ${name} is already open`);
+    if (await adapter.focus(existing.ref)) return say(`showed the open tab ${name}`);
+    return say(
+      `tab ${name} is open in ${existing.group || 'another session'}, which ${adapter.id} could not bring on screen`,
+    );
+  });
+}
+
+/** For widgets (`ctx.openTab`): shows the named tab or opens it, focused. */
+export async function openTab(
+  adapter: TerminalAdapter,
+  tab: { name: string; cwd: string; argv?: string[] },
+): Promise<string> {
+  const reason = unsupportedReason({ kind: 'tab', focus: true }, adapter);
+  if (reason) throw new ActionError(`Can't open ${tab.name}: ${reason}`);
+  try {
+    return await openOrFocusTab(adapter, '', { ...tab, focus: true });
+  } catch (error) {
+    if (error instanceof TerminalError) {
+      throw new ActionError(`Could not open ${tab.name}: ${error.message}`);
+    }
+    throw error;
+  }
+}
+
 /** The action with every placeholder filled; each command word stays one argument. */
 export function prepareAction(action: Action, item: ActionItem) {
   // Split first, then fill: a value with spaces, quotes or `;` stays inside its word.
@@ -107,29 +168,12 @@ export async function runAction(
 
   try {
     if (action.kind === 'tab') {
-      const open = async () => {
-        const pane = await adapter.openTab({
-          name: prepared.name,
-          cwd: prepared.cwd,
-          argv: prepared.argv,
-          focus: action.focus,
-        });
-        if (prepared.send !== undefined) await adapter.send(pane, prepared.send);
-        return `${actionName}: opened ${prepared.name === undefined ? 'a tab' : `tab ${prepared.name}`}`;
-      };
-      const name = prepared.name;
-      if (name === undefined || !adapter.supports.list) return await open();
-      // A tab with this name is already open: reuse it rather than opening a second
-      // one (and running its command twice). Lookup and opening happen one at a time.
-      return await oneAtATime(adapter, name, async () => {
-        const existing = await adapter.findTab(name);
-        if (!existing) return open();
-        // focus: false (or a terminal that cannot focus) leaves the screen as it is.
-        if (!action.focus || !adapter.supports.focus) {
-          return `${actionName}: tab ${name} is already open`;
-        }
-        if (await adapter.focus(existing.ref)) return `${actionName}: showed the open tab ${name}`;
-        return `${actionName}: tab ${name} is open in ${existing.group || 'another session'}, which ${adapter.id} could not bring on screen`;
+      return await openOrFocusTab(adapter, actionName, {
+        name: prepared.name,
+        cwd: prepared.cwd,
+        argv: prepared.argv,
+        send: prepared.send,
+        focus: action.focus,
       });
     }
     const pane = await adapter.split({
