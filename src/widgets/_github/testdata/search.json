@@ -8,6 +8,7 @@
           "url": "https://github.com/acme/api/pull/42",
           "isDraft": false,
           "headRefName": "retry-webhooks",
+          "isCrossRepository": false,
           "updatedAt": "2026-12-13T09:10:00Z",
           "reviewDecision": "CHANGES_REQUESTED",
           "author": {
@@ -34,6 +35,7 @@
           "url": "https://github.com/acme/web/pull/318",
           "isDraft": false,
           "headRefName": "settings-dark-mode",
+          "isCrossRepository": false,
           "updatedAt": "2026-12-13T08:00:00Z",
           "reviewDecision": "APPROVED",
           "author": {
@@ -60,6 +62,7 @@
           "url": "https://github.com/acme/api/pull/45",
           "isDraft": true,
           "headRefName": "search-rate-limit",
+          "isCrossRepository": false,
           "updatedAt": "2026-12-12T17:30:00Z",
           "reviewDecision": "REVIEW_REQUIRED",
           "author": {
@@ -86,6 +89,7 @@
           "url": "https://github.com/other/tool/pull/7",
           "isDraft": false,
           "headRefName": "no-ci",
+          "isCrossRepository": true,
           "updatedAt": "2026-12-11T12:00:00Z",
           "reviewDecision": null,
           "author": null,

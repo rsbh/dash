@@ -19,12 +19,6 @@ actions:
     direction: right
     command: top
     focus: false
-  # Checks out the selected PR in a new tab, in your clone under ~/code.
-  checkout:
-    kind: tab
-    name: '{{repo}}#{{number}}' # PR numbers repeat across repos
-    cwd: '~/code/{{name}}'
-    command: 'gh pr checkout {{number}} -R {{repo}}'
 
 # The grid has 3 columns (the middle one twice as wide) and 3 equal rows.
 grid:
@@ -42,11 +36,17 @@ widgets:
   - id: today
     type: text
     title: Today
-    position: { col: 1, row: 0, colSpan: 2 }
+    position: { col: 1, row: 0 }
     options:
       text: |
         - Review open pull requests
         - Ship the widget grid
+
+  # Your projects from projects.yaml next to this file (see examples/projects.yaml):
+  # Enter shows the project's tab or opens one in its folder, / filters.
+  - id: projects
+    type: projects
+    position: { col: 2, row: 0 }
 
   - id: notes
     type: text
@@ -64,15 +64,15 @@ widgets:
 
   # Your open PRs and the ones waiting for your review, from GitHub. They need
   # a token in GITHUB_TOKEN (export GITHUB_TOKEN=$(gh auth token) works).
-  # o opens a PR, y copies its link, and Enter checks it out in a new tab.
+  # Enter opens a menu: the PR in the browser, checked out in a new tab in its
+  # project's folder, or checked out with Claude reviewing it. o opens it in
+  # the browser and y copies its link.
   - id: prs
     type: github-prs
     position: { col: 0, row: 2, colSpan: 2 }
     options:
       limit: 10
-    actions: { enter: checkout }
 
   - id: reviews
     type: github-reviews
     position: { col: 2, row: 2 }
-    actions: { enter: checkout }

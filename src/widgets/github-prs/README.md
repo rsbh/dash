@@ -28,6 +28,7 @@ widgets:
 | `exclude` | list of string | `[]`           | Leave out PRs in these repositories (owner/name or owner/*)                                    |
 | `limit`   | whole number   | `20`           | How many PRs to show at most                                                                   |
 | `host`    | string         | `"github.com"` | GitHub host; for GitHub Enterprise, also set GH_HOST and GH_ENTERPRISE_TOKEN                   |
+| `claude`  | object         | `{}`           | The Claude review choice of the Enter menu                                                     |
 
 <!-- options:end -->
 
@@ -71,19 +72,52 @@ The ASCII markers are used when the terminal's locale is not UTF-8.
 ## Keys
 
 - `j` / `k` or the arrows: move through the list.
+- Enter: a menu for the selected PR. Pick with `j`/`k` and Enter, or with
+  its number; Esc closes it.
+  1. **Open in browser**: the PR's page.
+  2. **Open in new tab**: a tab named `owner/name#number` (PR numbers repeat
+     across repositories) in the project's folder. It fetches the PR from
+     `origin`, switches to its branch (a fork's PR goes to a local `pr-<number>`
+     branch), fast-forwards it, and leaves your shell open. When a tab with
+     that name is open already, it is shown instead.
+  3. **Open in new tab with Claude**: the same, then runs `claude` with a
+     prompt asking it to review the PR. Claude does not start if the checkout
+     failed.
 - `o`: open the PR in the browser. `y`: copy its link.
 - `r`: load the list again. It also reloads every 2 minutes; `refresh` can
   change that, down to 30 s (GitHub's search allows 30 requests a minute).
-- Keys bound under the widget's `actions:` run an action on the selected PR,
-  with the placeholders `{{number}}`, `{{repo}}`, `{{owner}}`, `{{name}}`,
-  `{{branch}}`, `{{url}}`, `{{title}}` and `{{author}}`. For example, Enter
-  checks the PR out in a new tab:
+
+The tab choices need dash running in Rex or Herdr, and a project for the PR's
+repository in your [projects file](../../../docs/projects.md): run
+`dash projects add` in your clone. Without one, the menu says so and only the
+browser choice works. The checkout never discards work: when local changes or
+commits are in the way, git's message stays in the tab and nothing changes.
+
+`claude.command` and `claude.prompt` change what the third choice runs. The
+prompt may use `{{number}}`, `{{title}}`, `{{url}}`, `{{branch}}` and `{{repo}}`;
+the command is split on spaces.
+
+```yaml
+widgets:
+  - id: reviews
+    type: github-reviews
+    position: { col: 0, row: 0 }
+    options:
+      claude:
+        command: claude --model opus
+        prompt: 'Review {{repo}}#{{number}} ({{url}}) for security problems only'
+```
+
+Keys bound under the widget's `actions:` run an action on the selected PR in
+place of the widget's own, with the placeholders `{{number}}`, `{{repo}}`,
+`{{owner}}`, `{{name}}`, `{{branch}}`, `{{url}}`, `{{title}}` and `{{author}}`.
+Binding `enter` replaces the menu:
 
 ```yaml
 actions:
   checkout:
     kind: tab
-    name: '{{repo}}#{{number}}' # PR numbers repeat across repos
+    name: '{{repo}}#{{number}}'
     cwd: '~/code/{{name}}'
     command: 'gh pr checkout {{number}} -R {{repo}}'
 

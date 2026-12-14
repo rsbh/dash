@@ -3,7 +3,8 @@ import { memo, useCallback, useEffect, useMemo } from 'react';
 import type { DashConfig, WidgetConfig } from '../config/schema.js';
 import { ThemeOverride } from '../theme/context.js';
 import { WidgetInputContext } from '../widgets/input.js';
-import { openTab } from '../actions/run.js';
+import { openTab, tabsUnavailable } from '../actions/run.js';
+import { projectForRepo } from '../projects/load.js';
 import type { ActionItem } from '../actions/template.js';
 import { missingRequirements, type Host } from '../widgets/requirements.js';
 import type { WidgetSystem } from '../system/system.js';
@@ -98,6 +99,8 @@ const Cell = memo(function Cell({
       openUrl: system.openUrl,
       copy: system.copy,
       openTab: (tab) => openTab(dataContext.adapter, tab),
+      tabsUnavailable: () => tabsUnavailable(dataContext.adapter),
+      findProject: ({ repo }) => projectForRepo(dataContext.projects.projects(), repo),
     }),
     [
       widget.id,
@@ -108,6 +111,7 @@ const Cell = memo(function Cell({
       textEntry,
       system,
       dataContext.adapter,
+      dataContext.projects,
     ],
   );
   // A widget that goes away (config reload) stops taking text.

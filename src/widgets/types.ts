@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { Project } from '../projects/load.js';
 import type { ProjectsStore } from '../projects/store.js';
 import type { ZodType } from 'zod';
 import type { ActionItem } from '../actions/template.js';
@@ -46,6 +47,13 @@ export type WidgetCtx = {
    * when the terminal cannot open tabs.
    */
   openTab: (tab: { name: string; cwd: string; argv?: string[] }) => Promise<string>;
+  /**
+   * Why `openTab` cannot work here ("Needs Rex or Herdr"), or undefined when
+   * it can, so a widget can show the choice disabled before it is picked.
+   */
+  tabsUnavailable: () => string | undefined;
+  /** The project from the projects list whose `repo` is `repo` (owner/name), ignoring case. */
+  findProject: (query: { repo: string }) => Project | undefined;
 };
 
 export type WidgetProps<O, D = undefined> = {
