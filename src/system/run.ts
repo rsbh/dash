@@ -42,6 +42,12 @@ export function run({ bin, args }: Command, env: Env, input?: string): Promise<v
         reject(new Error(`\`${bin}\` failed: ${stderr.trim().split('\n')[0] || `exit ${code}`}`));
       });
     });
+    // A helper that exits without reading its input makes this write fail (EPIPE):
+    // that is its failure to report, not an error to crash dash with.
+    child.stdin.on('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
     child.stdin.end(input ?? '');
     child.unref();
   });

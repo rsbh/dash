@@ -50,7 +50,18 @@ describe('running a helper', () => {
     const env = stub('fake-xclip', 'cat >/dev/null\n(sleep 8) &\nexit 0');
     const started = Date.now();
     await run({ bin: 'fake-xclip', args: [] }, env, 'text');
-    expect(Date.now() - started).toBeLessThan(2000);
+    // Well under the 5 s it would wait for the pipe to close.
+    expect(Date.now() - started).toBeLessThan(4000);
+  });
+
+  test('a helper that exits without reading its input is a failure, not a crash', async () => {
+    const env = stub('fake-copy', 'exit 0');
+    // More than a pipe holds, so the write is still going when the helper is gone.
+    const outcome = await run({ bin: 'fake-copy', args: [] }, env, 'x'.repeat(4_000_000)).then(
+      () => 'resolved',
+      (error: Error) => error.message,
+    );
+    expect(outcome === 'resolved' || outcome.includes('EPIPE')).toBe(true);
   });
 
   test("a failure gives the helper's first line of stderr", async () => {

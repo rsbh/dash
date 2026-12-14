@@ -24,6 +24,7 @@ import { builtinThemes } from '../../theme/builtins.js';
 import { ThemeProvider } from '../../theme/context.js';
 import type { ResourceState } from '../use-resource.js';
 import { memorySource } from '../../../test/fixtures/widgets.js';
+import { WidgetInputContext } from '../input.js';
 import { widgetTypes } from '../registry.js';
 import todo from './index.js';
 import { advance, nextStatus, readTodos, todoPath, updateTodos, withLock } from './store.js';
@@ -335,6 +336,56 @@ describe('todo widget', () => {
     expect(frame).not.toContain('Reply to the CodeRabbit comments');
     expect(frame).toContain('Review the widget contract PR');
     expect(frame).toContain('Write the weather widget');
+  });
+
+  test('e then d d before a redraw types into the editor, not a delete', async () => {
+    const ui = renderWidget(todo, { fixture: fixture('default') });
+    await tick();
+    for (const key of ['e', 'd', 'd']) ui.stdin.write(key);
+    await tick(80);
+    const frame = ui.lastFrame() ?? '';
+    expect(frame).toContain('edit: Review the widget contract PRdd');
+  });
+
+  test('two quick deletes in memory both stick', async () => {
+    const ui = renderWidget(todo, { fixture: fixture('default') });
+    await tick();
+    // Delete the first; the second takes its place; move down; delete the third.
+    for (const key of ['d', 'd', 'j', 'd', 'd']) ui.stdin.write(key);
+    await tick(80);
+    const frame = ui.lastFrame() ?? '';
+    expect(frame).not.toContain('Review the widget contract PR');
+    expect(frame).toContain('Write the weather widget');
+    expect(frame).not.toContain('Reply to the CodeRabbit comments');
+  });
+
+  test('a reload that reorders the list does not move what a key acts on', async () => {
+    const loaded = (fixture('default')!.data as { items: { id: string; status: string }[] }).items;
+    const view = (list: typeof loaded) => (
+      <ThemeProvider name="default" theme={builtinThemes.get('default')!}>
+        <WidgetInputContext.Provider value={{ focused: true, capturesArrows: true }}>
+          <WidgetPreview
+            def={todo}
+            options={{ showDone: true }}
+            data={{ status: 'ready', data: { items: list }, refreshing: false }}
+            size={{ w: 60, h: 8 }}
+            ctx={previewCtx('todo')}
+          />
+        </WidgetInputContext.Provider>
+      </ThemeProvider>
+    );
+    const [a, b, c] = loaded as [(typeof loaded)[0], (typeof loaded)[0], (typeof loaded)[0]];
+    const ui = render(view([a, b, c]));
+    await tick();
+    ui.stdin.write('j'); // the weather widget
+    await tick();
+    // The same items, the last one reopened so it comes first; then space at once.
+    ui.rerender(view([{ ...c, status: 'todo' }, a, b]));
+    ui.stdin.write(' ');
+    await tick(80);
+    const frame = ui.lastFrame() ?? '';
+    expect(frame).toContain('[~] Write the weather widget');
+    expect(frame).toContain('[~] Review the widget contract PR');
   });
 
   test('an empty list says how to add an item', () => {

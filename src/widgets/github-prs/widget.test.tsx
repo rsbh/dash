@@ -10,11 +10,12 @@ import { readFixtures } from '../../devkit/fixtures.js';
 import { previewCtx, renderWidget, WidgetPreview } from '../../devkit/harness.js';
 import { builtinCatalog, themeNames } from '../../theme/load.js';
 import { builtinThemes } from '../../theme/builtins.js';
-import { ThemeProvider } from '../../theme/context.js';
+import { ThemeProvider, toUiTheme, type UiTheme } from '../../theme/context.js';
 import type { WidgetSystem } from '../../system/system.js';
 import { memorySource, recordingAdapter } from '../../../test/fixtures/widgets.js';
 import { fetchPrs, parsePrs, tokenFor, utf8Locale, type PrData } from '../_github/api.js';
 import { githubOptionsSchema } from '../_github/options.js';
+import { markers } from '../_github/pr-list.js';
 import { graphqlUrl, repoMatches, searchString } from '../_github/query.js';
 import { widgetTypes } from '../registry.js';
 import { defineWidget, type WidgetCtx } from '../types.js';
@@ -323,6 +324,41 @@ function withCtx() {
   );
   return { ui, selections, opened, copied, failNext: () => (fail = true) };
 }
+
+describe('github-prs markers and selection', () => {
+  test('without colors, checks are words: the dots differ only by color', () => {
+    const plain = toUiTheme('default', builtinThemes.get('default')!, true);
+    const colored = toUiTheme('default', builtinThemes.get('default')!, false);
+    const prs = (fixture('default').data as PrData).prs;
+    const checks = (ui: UiTheme) =>
+      prs.map((pr) => markers({ ...pr, draft: false, review: undefined }, ui, false)[0]?.text);
+    expect(checks(plain)).toEqual(['x', 'ok', '..', undefined]);
+    expect(checks(colored)).toEqual(['●', '●', '●', undefined]);
+    // Review markers differ by shape: they stay.
+    expect(markers({ ...prs[0]!, review: 'approved' }, plain, false).at(-1)?.text).toBe('✓');
+  });
+
+  test('a refresh that adds a PR above keeps the first one selected', () => {
+    const selections: unknown[] = [];
+    const ctx: WidgetCtx = { ...previewCtx(), setSelection: (item) => void selections.push(item) };
+    const all = (fixture('default').data as PrData).prs;
+    const view = (prs: PrData['prs']) => (
+      <ThemeProvider name="default" theme={builtinThemes.get('default')!}>
+        <WidgetPreview
+          def={githubPrs}
+          options={options()}
+          data={{ status: 'ready', data: { prs, ascii: false }, refreshing: false }}
+          size={{ w: 80, h: 8 }}
+          ctx={ctx}
+        />
+      </ThemeProvider>
+    );
+    const ui = render(view(all.slice(1)));
+    expect(selections.at(-1)).toMatchObject({ number: 318 });
+    ui.rerender(view(all));
+    expect(selections.at(-1)).toMatchObject({ number: 318 });
+  });
+});
 
 describe('github-prs keys', () => {
   test('j/k and the arrows move the selection, which actions get as placeholders', async () => {

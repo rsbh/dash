@@ -43,9 +43,12 @@ widgets:
 ## Token
 
 The widget reads a GitHub token from `GITHUB_TOKEN`, never from the config.
-Make a read-only token at <https://github.com/settings/tokens> with the
-`repo` scope (or use the one the GitHub CLI has: `export GITHUB_TOKEN=$(gh auth token)`),
-set it in your shell profile and restart dash. `GITHUB_TOKEN` is only ever sent
+Make a token at <https://github.com/settings/tokens>, or use the one the GitHub
+CLI has: `export GITHUB_TOKEN=$(gh auth token)`. A classic token needs the
+`repo` scope to list PRs in private repositories, and that scope can also
+write to them; dash only reads. A fine-grained token can be read-only, but it
+covers one owner (you or one organization), so PRs elsewhere are not listed.
+Set the token in your shell profile and restart dash. `GITHUB_TOKEN` is only ever sent
 to github.com. For GitHub Enterprise, set `host` in the config, and in your
 environment set `GH_HOST` to the same host and `GH_ENTERPRISE_TOKEN` to a token
 from it: dash sends a token to another host only when your environment names it,

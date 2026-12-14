@@ -23,12 +23,14 @@ type Marker = { text: string; color: string | undefined };
 /** Single-width glyphs, or plain ASCII when the terminal has no colors or no UTF-8. */
 export function markers(pr: Pr, ui: UiTheme, ascii: boolean): Marker[] {
   const pick = (glyph: string, plain: string) => (ascii ? plain : glyph);
+  // The check glyphs differ only by color: without colors, use the words.
+  const pickCheck = (glyph: string, plain: string) => (ascii || ui.monochrome ? plain : glyph);
   const out: Marker[] = [];
   if (pr.draft) out.push({ text: pick('◌', 'D'), color: ui.color.muted });
   const checks: Record<CheckState, Marker> = {
-    passing: { text: pick('●', 'ok'), color: ui.color.success },
-    failing: { text: pick('●', 'x'), color: ui.color.error },
-    pending: { text: pick('●', '..'), color: ui.color.warning },
+    passing: { text: pickCheck('●', 'ok'), color: ui.color.success },
+    failing: { text: pickCheck('●', 'x'), color: ui.color.error },
+    pending: { text: pickCheck('●', '..'), color: ui.color.warning },
   };
   if (pr.checks) out.push(checks[pr.checks]);
   const reviews: Record<ReviewState, Marker> = {
@@ -70,7 +72,11 @@ function List({
 }) {
   const ui = useTheme();
   const { prs, ascii } = data;
-  const [selection, setSelection] = useState<{ key?: string; index: number }>({ index: 0 });
+  // Anchored to the first PR from the start, so a refresh that adds one above keeps it.
+  const [selection, setSelection] = useState<{ key?: string; index: number }>(() => ({
+    key: prs[0] && keyOf(prs[0]),
+    index: 0,
+  }));
   const [notice, setNotice] = useState<{ text: string; error: boolean }>();
 
   // The selection follows its PR across refreshes; if it went away, what took its place.

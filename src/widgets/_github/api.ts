@@ -5,7 +5,7 @@ import { graphqlUrl, PR_QUERY, repoMatches, searchString, type Variant } from '.
 
 export const TOKEN_ENV = 'GITHUB_TOKEN';
 export const TOKEN_HINT =
-  'create a token at https://github.com/settings/tokens (read-only, repo scope) or run gh auth token, then export GITHUB_TOKEN=… and restart dash';
+  'create a token at https://github.com/settings/tokens (classic, repo scope for private repos) or run gh auth token, then export GITHUB_TOKEN=… and restart dash';
 /** GitHub Enterprise: the token, and the host it may go to; both from the environment. */
 export const ENTERPRISE_TOKEN_ENV = 'GH_ENTERPRISE_TOKEN';
 export const ENTERPRISE_HOST_ENV = 'GH_HOST';
