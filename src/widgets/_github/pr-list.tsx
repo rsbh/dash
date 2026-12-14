@@ -83,6 +83,11 @@ function List({
   const found = prs.findIndex((pr) => keyOf(pr) === selection.key);
   const index = found === -1 ? Math.max(0, Math.min(selection.index, prs.length - 1)) : found;
   const selected = prs[index];
+  // Its PR went away and another took its place: that one is the selection now,
+  // so the next refresh follows it (adjusted while rendering, as React advises).
+  if (found === -1 && selected && selection.key !== keyOf(selected)) {
+    setSelection({ key: keyOf(selected), index });
+  }
   const select = (i: number) => setSelection({ key: prs[i] && keyOf(prs[i]), index: i });
   // The selection as the keys left it, ahead of the next redraw (keys can come
   // faster); caught up with what is on screen after each one.

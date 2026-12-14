@@ -476,6 +476,30 @@ describe('todo in dash', () => {
     await eventually(() => expect(items(file).map((i) => i.text)).toEqual(['Buy milk']));
   });
 
+  test('quick deletes in the file act on the list as the keys left it', async () => {
+    const file = freshFile();
+    await updateTodos(file, () =>
+      ['A', 'B', 'C'].map((text) => ({ id: text, text, status: 'todo' as const })),
+    );
+    const { ui, frame } = start(file);
+    await eventually(() => expect(frame()).toContain('[ ] C'));
+    // Delete A; B takes its place; j moves to C; delete C. All before any write ends.
+    for (const key of ['d', 'd', 'j', 'd', 'd']) ui.stdin.write(key);
+    await eventually(() => expect(items(file).map((i) => i.text)).toEqual(['B']));
+  });
+
+  test('Enter twice before the redraw adds the item once', async () => {
+    const file = freshFile();
+    const { ui, type, frame } = start(file);
+    await eventually(() => expect(frame()).toContain('Press a to add an item'));
+    await type('a', 'X');
+    ui.stdin.write('\r');
+    ui.stdin.write('\r');
+    await eventually(() => expect(frame()).toContain('[ ] X'));
+    await tick(200);
+    expect(items(file).map((i) => i.text)).toEqual(['X']);
+  });
+
   test('deleting an item selects the one that took its place', async () => {
     const file = freshFile();
     await updateTodos(file, () =>

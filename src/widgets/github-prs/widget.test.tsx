@@ -13,7 +13,7 @@ import { builtinThemes } from '../../theme/builtins.js';
 import { ThemeProvider, toUiTheme, type UiTheme } from '../../theme/context.js';
 import type { WidgetSystem } from '../../system/system.js';
 import { memorySource, recordingAdapter } from '../../../test/fixtures/widgets.js';
-import { fetchPrs, parsePrs, tokenFor, utf8Locale, type PrData } from '../_github/api.js';
+import { fetchPrs, parsePrs, tokenFor, utf8Locale, type Pr, type PrData } from '../_github/api.js';
 import { githubOptionsSchema } from '../_github/options.js';
 import { markers } from '../_github/pr-list.js';
 import { graphqlUrl, repoMatches, searchString } from '../_github/query.js';
@@ -357,6 +357,28 @@ describe('github-prs markers and selection', () => {
     expect(selections.at(-1)).toMatchObject({ number: 318 });
     ui.rerender(view(all));
     expect(selections.at(-1)).toMatchObject({ number: 318 });
+  });
+
+  test('the PR that took the place of a removed one stays selected through the next refresh', () => {
+    const selections: unknown[] = [];
+    const ctx: WidgetCtx = { ...previewCtx(), setSelection: (item) => void selections.push(item) };
+    const [a, b, c] = (fixture('default').data as PrData).prs as [Pr, Pr, Pr];
+    const view = (prs: Pr[]) => (
+      <ThemeProvider name="default" theme={builtinThemes.get('default')!}>
+        <WidgetPreview
+          def={githubPrs}
+          options={options()}
+          data={{ status: 'ready', data: { prs, ascii: false }, refreshing: false }}
+          size={{ w: 80, h: 8 }}
+          ctx={ctx}
+        />
+      </ThemeProvider>
+    );
+    const ui = render(view([a, b, c]));
+    ui.rerender(view([b, c])); // a is gone: b takes its place
+    expect(selections.at(-1)).toMatchObject({ number: b.number });
+    ui.rerender(view([c, b]));
+    expect(selections.at(-1)).toMatchObject({ number: b.number });
   });
 });
 

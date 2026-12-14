@@ -36,6 +36,7 @@ export function visibleItems(items: readonly TodoItem[], showDone: boolean): Tod
 }
 
 type Mode = { kind: 'list' } | { kind: 'add' } | { kind: 'edit'; id: string };
+type Change = (list: TodoItem[]) => TodoItem[];
 
 function statusColor(ui: UiTheme, status: TodoStatus) {
   if (status === 'doing') return ui.status.working;
@@ -72,24 +73,29 @@ function TodoList({
   const index = found === -1 ? Math.max(0, Math.min(selection.index, items.length - 1)) : found;
   const selected = items[index];
   // Everything a key builds on, as the keys left it, ahead of the next redraw
-  // (keys can come faster): the list, the selection (by id, so a reload that
-  // reorders the list does not move it), a pending delete, and the editor.
-  // Caught up with what is on screen after each redraw.
+  // (keys can come faster): the selection (by id, so a reload that reorders the
+  // list does not move it), a pending delete, the editor, and whether an add or
+  // edit is being saved. Caught up with what is on screen after each redraw.
   const pending = useRef<{
-    all: TodoItem[];
     id?: string;
     index: number;
     confirm?: string;
     mode: Mode;
     draft: string;
-  }>({ all, id: selected?.id, index, mode, draft });
+    submitting: boolean;
+  }>({ id: selected?.id, index, mode, draft, submitting: false });
   useEffect(() => {
     Object.assign(pending.current, { id: selected?.id, index, mode, draft });
   });
-  // Only when the list on screen changes: an in-memory change not yet drawn stays.
+  // The list keys act on: the last one drawn or saved, with the changes still
+  // being written on top, so a key right behind a delete sees the item gone.
+  // The file is still changed under its lock, from what it holds then.
+  const onScreen = useRef(all);
+  const queued = useRef<Change[]>([]);
   useEffect(() => {
-    pending.current.all = all;
+    onScreen.current = all;
   }, [all]);
+  const projected = () => queued.current.reduce((list, change) => change(list), onScreen.current);
   const setMode = (next: Mode) => {
     pending.current.mode = next;
     setModeState(next);
@@ -117,14 +123,27 @@ function TodoList({
   }, [ctx, selected]);
 
   /** Applies `change`; resolves with whether it was saved (else `problem` says why). */
-  const save = (change: (list: TodoItem[]) => TodoItem[], selectNew = false) => {
+  const save = (change: Change, selectNew = false) => {
     setProblem(undefined);
     let saved: Promise<TodoItem[]>;
-    if (data.file) saved = updateTodos(data.file, change);
-    else {
+    if (data.file) {
+      queued.current.push(change);
+      const settled = () => queued.current.splice(queued.current.indexOf(change), 1);
+      saved = updateTodos(data.file, change).then(
+        (next) => {
+          onScreen.current = next;
+          settled();
+          return next;
+        },
+        (error: unknown) => {
+          settled();
+          throw error;
+        },
+      );
+    } else {
       // In memory: each change builds on the one before, even before a redraw.
-      pending.current.all = change(pending.current.all);
-      saved = Promise.resolve(pending.current.all);
+      onScreen.current = change(projected());
+      saved = Promise.resolve(onScreen.current);
     }
     return saved.then(
       (next) => {
@@ -141,11 +160,12 @@ function TodoList({
     );
   };
   // An add or edit being saved: the editor stays open, with its text, until it is.
-  const [submitting, setSubmitting] = useState(false);
-  const submit = (change: (list: TodoItem[]) => TodoItem[], selectNew = false) => {
-    setSubmitting(true);
+  const submit = (change: Change, selectNew = false) => {
+    // Once: a second Enter before the redraw must not add the item twice.
+    if (pending.current.submitting) return;
+    pending.current.submitting = true;
     void save(change, selectNew).then((ok) => {
-      setSubmitting(false);
+      pending.current.submitting = false;
       if (ok) setMode({ kind: 'list' });
     });
   };
@@ -154,7 +174,7 @@ function TodoList({
     // From `pending`, not this render: keys can come faster than redraws.
     const now = pending.current;
     if (now.mode.kind !== 'list') {
-      if (submitting) return;
+      if (now.submitting) return;
       if (key.escape) {
         setProblem(undefined);
         return setMode({ kind: 'list' });
@@ -171,7 +191,7 @@ function TodoList({
       // A paste can bring several characters, and line breaks.
       return setDraft((d) => d + input.replaceAll(/[\r\n]+/g, ' '));
     }
-    const list = visibleItems(now.all, options.showDone);
+    const list = visibleItems(projected(), options.showDone);
     const byId = list.findIndex((i) => i.id === now.id);
     const at = byId === -1 ? Math.max(0, Math.min(now.index, list.length - 1)) : byId;
     const current = list[at];

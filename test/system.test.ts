@@ -64,6 +64,16 @@ describe('running a helper', () => {
     expect(outcome === 'resolved' || outcome.includes('EPIPE')).toBe(true);
   });
 
+  test('without input, stdin is closed without a write that could fail', async () => {
+    // Like an opener that exits at once. A zero-length write could fail with EPIPE
+    // (rarely: about 1 in 500); closing without one cannot.
+    const env = stub('fake-open-ok', 'exit 0');
+    const runs = Array.from({ length: 200 }, () => run({ bin: 'fake-open-ok', args: [] }, env));
+    expect(await Promise.allSettled(runs)).toEqual(
+      runs.map(() => ({ status: 'fulfilled', value: undefined })),
+    );
+  });
+
   test("a failure gives the helper's first line of stderr", async () => {
     const env = stub('fake-open', 'echo "no browser found" >&2\nexit 3');
     await expect(run({ bin: 'fake-open', args: [] }, env)).rejects.toThrow(

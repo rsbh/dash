@@ -48,7 +48,9 @@ export function run({ bin, args }: Command, env: Env, input?: string): Promise<v
       clearTimeout(timer);
       reject(error);
     });
-    child.stdin.end(input ?? '');
+    // No input: close stdin without writing, so there is no write to fail.
+    if (input === undefined) child.stdin.end();
+    else child.stdin.end(input);
     child.unref();
   });
 }
