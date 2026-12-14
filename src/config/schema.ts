@@ -19,6 +19,9 @@ export function parseDuration(value: string | number): number | undefined {
   return ms > 0 ? ms : undefined;
 }
 
+const refreshMs = (refresh: string | number | undefined) =>
+  refresh === undefined ? undefined : parseDuration(refresh);
+
 const tracks = z.union([
   z.number().int().min(1).max(48),
   z.array(z.number().positive()).min(1).max(48),
@@ -165,6 +168,16 @@ export function buildConfigSchema(
             message: `unknown widget type "${widget.type}". Known types: ${known}`,
           });
         } else {
+          const min = def.refresh?.min === undefined ? undefined : parseDuration(def.refresh.min);
+          const configured =
+            widget.refresh === undefined ? undefined : parseDuration(widget.refresh);
+          if (min !== undefined && configured !== undefined && configured < min) {
+            ctx.addIssue({
+              code: 'custom',
+              path: at('refresh'),
+              message: `${def.type} refreshes at most every ${def.refresh!.min}: use ${def.refresh!.min} or more`,
+            });
+          }
           const parsed = def.options.safeParse(widget.options ?? {});
           if (!parsed.success) {
             for (const issue of parsed.error.issues) {
@@ -235,7 +248,7 @@ export function buildConfigSchema(
         type: w.type,
         title: w.title,
         position: w.position,
-        refreshMs: w.refresh === undefined ? undefined : parseDuration(w.refresh),
+        refreshMs: refreshMs(w.refresh ?? byType.get(w.type)?.refresh?.default),
         options: byType.get(w.type)?.options.safeParse(w.options ?? {}).data,
         theme: w.theme as TokenOverrides | undefined,
         actions: w.actions,

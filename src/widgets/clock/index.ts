@@ -6,7 +6,6 @@ export default defineWidget({
   type: 'clock',
   title: 'Clock',
   description: 'The time and date, in any time zone',
-  author: 'rsbh',
   platforms: ['darwin', 'linux'],
   requires: {},
   options: optionsSchema,

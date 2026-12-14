@@ -16,7 +16,7 @@
 ### For a new or changed widget
 
 - [ ] Everything is inside `src/widgets/<type>/` (plus the generated registry and docs)
-- [ ] `index.ts` has a one-line description, my GitHub handle as `author`, `requires` and `platforms`
+- [ ] `index.ts` has a one-line description, `requires` and `platforms`
 - [ ] Every option has a description; credentials come from env vars in `requires.env`, not options
 - [ ] Programs and the network are reached only through `ctx` (`ctx.exec`, `ctx.fetch`)
 - [ ] Fixtures cover the interesting cases, and tests use them (no real accounts)

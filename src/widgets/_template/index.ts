@@ -7,7 +7,6 @@ export default defineWidget({
   type: 'my-widget',
   title: 'My widget',
   description: 'A list of items from a JSON address',
-  author: 'your-github-handle',
   platforms: ['darwin', 'linux'],
   // Programs (bins), environment variables (env) and terminals (adapters) it needs.
   requires: {},

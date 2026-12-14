@@ -24,6 +24,7 @@ import { builtinThemes } from '../../theme/builtins.js';
 import { ThemeProvider } from '../../theme/context.js';
 import type { ResourceState } from '../use-resource.js';
 import { memorySource } from '../../../test/fixtures/widgets.js';
+import { WidgetInputContext } from '../input.js';
 import { widgetTypes } from '../registry.js';
 import todo from './index.js';
 import { advance, nextStatus, readTodos, todoPath, updateTodos, withLock } from './store.js';
@@ -325,6 +326,68 @@ describe('todo widget', () => {
     expect(ui.lastFrame()).not.toContain('[ ] z');
   });
 
+  test('keys faster than redraws still move and delete the right item', async () => {
+    const ui = renderWidget(todo, { fixture: fixture('default') });
+    await tick();
+    // No redraw between these: each key must build on the one before.
+    for (const key of ['j', 'j', 'd', 'd']) ui.stdin.write(key);
+    await tick(80);
+    const frame = ui.lastFrame() ?? '';
+    expect(frame).not.toContain('Reply to the CodeRabbit comments');
+    expect(frame).toContain('Review the widget contract PR');
+    expect(frame).toContain('Write the weather widget');
+  });
+
+  test('e then d d before a redraw types into the editor, not a delete', async () => {
+    const ui = renderWidget(todo, { fixture: fixture('default') });
+    await tick();
+    for (const key of ['e', 'd', 'd']) ui.stdin.write(key);
+    await tick(80);
+    const frame = ui.lastFrame() ?? '';
+    expect(frame).toContain('edit: Review the widget contract PRdd');
+  });
+
+  test('two quick deletes in memory both stick', async () => {
+    const ui = renderWidget(todo, { fixture: fixture('default') });
+    await tick();
+    // Delete the first; the second takes its place; move down; delete the third.
+    for (const key of ['d', 'd', 'j', 'd', 'd']) ui.stdin.write(key);
+    await tick(80);
+    const frame = ui.lastFrame() ?? '';
+    expect(frame).not.toContain('Review the widget contract PR');
+    expect(frame).toContain('Write the weather widget');
+    expect(frame).not.toContain('Reply to the CodeRabbit comments');
+  });
+
+  test('a reload that reorders the list does not move what a key acts on', async () => {
+    const loaded = (fixture('default')!.data as { items: { id: string; status: string }[] }).items;
+    const view = (list: typeof loaded) => (
+      <ThemeProvider name="default" theme={builtinThemes.get('default')!}>
+        <WidgetInputContext.Provider value={{ focused: true, capturesArrows: true }}>
+          <WidgetPreview
+            def={todo}
+            options={{ showDone: true }}
+            data={{ status: 'ready', data: { items: list }, refreshing: false }}
+            size={{ w: 60, h: 8 }}
+            ctx={previewCtx('todo')}
+          />
+        </WidgetInputContext.Provider>
+      </ThemeProvider>
+    );
+    const [a, b, c] = loaded as [(typeof loaded)[0], (typeof loaded)[0], (typeof loaded)[0]];
+    const ui = render(view([a, b, c]));
+    await tick();
+    ui.stdin.write('j'); // the weather widget
+    await tick();
+    // The same items, the last one reopened so it comes first; then space at once.
+    ui.rerender(view([{ ...c, status: 'todo' }, a, b]));
+    ui.stdin.write(' ');
+    await tick(80);
+    const frame = ui.lastFrame() ?? '';
+    expect(frame).toContain('[~] Write the weather widget');
+    expect(frame).toContain('[~] Review the widget contract PR');
+  });
+
   test('an empty list says how to add an item', () => {
     expect(renderWidget(todo, { fixture: fixture('empty') }).lastFrame()).toContain(
       'Press a to add an item',
@@ -411,6 +474,30 @@ describe('todo in dash', () => {
     expect(items(file)).toHaveLength(2);
     await type('d');
     await eventually(() => expect(items(file).map((i) => i.text)).toEqual(['Buy milk']));
+  });
+
+  test('quick deletes in the file act on the list as the keys left it', async () => {
+    const file = freshFile();
+    await updateTodos(file, () =>
+      ['A', 'B', 'C'].map((text) => ({ id: text, text, status: 'todo' as const })),
+    );
+    const { ui, frame } = start(file);
+    await eventually(() => expect(frame()).toContain('[ ] C'));
+    // Delete A; B takes its place; j moves to C; delete C. All before any write ends.
+    for (const key of ['d', 'd', 'j', 'd', 'd']) ui.stdin.write(key);
+    await eventually(() => expect(items(file).map((i) => i.text)).toEqual(['B']));
+  });
+
+  test('Enter twice before the redraw adds the item once', async () => {
+    const file = freshFile();
+    const { ui, type, frame } = start(file);
+    await eventually(() => expect(frame()).toContain('Press a to add an item'));
+    await type('a', 'X');
+    ui.stdin.write('\r');
+    ui.stdin.write('\r');
+    await eventually(() => expect(frame()).toContain('[ ] X'));
+    await tick(200);
+    expect(items(file).map((i) => i.text)).toEqual(['X']);
   });
 
   test('deleting an item selects the one that took its place', async () => {

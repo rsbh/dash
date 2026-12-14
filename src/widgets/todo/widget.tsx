@@ -1,10 +1,11 @@
 import { Box, Text } from 'ink';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme, type UiTheme } from '../../theme/context.js';
 import { useWidgetInput } from '../input.js';
 import type { KeyHint, WidgetProps } from '../types.js';
 import { ResourceView } from '../use-resource.js';
 import type { TodoOptions } from './options.js';
+import { PendingList, type Change } from './pending.js';
 import { changes, updateTodos, type TodoData, type TodoItem, type TodoStatus } from './store.js';
 
 const MARK: Record<TodoStatus, string> = { todo: '[ ]', doing: '[~]', done: '[x]' };
@@ -62,9 +63,8 @@ function TodoList({
     id: items[0]?.id,
     index: 0,
   });
-  const select = (i: number) => setSelection({ id: items[i]?.id, index: i });
-  const [mode, setMode] = useState<Mode>({ kind: 'list' });
-  const [draft, setDraft] = useState('');
+  const [mode, setModeState] = useState<Mode>({ kind: 'list' });
+  const [draft, setDraftState] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<string | undefined>();
   const [problem, setProblem] = useState<string | undefined>();
 
@@ -72,6 +72,37 @@ function TodoList({
   const found = items.findIndex((i) => i.id === selection.id);
   const index = found === -1 ? Math.max(0, Math.min(selection.index, items.length - 1)) : found;
   const selected = items[index];
+  // Everything a key builds on, as the keys left it, ahead of the next redraw
+  // (keys can come faster): the selection (by id, so a reload that reorders the
+  // list does not move it), a pending delete, the editor, and whether an add or
+  // edit is being saved. Caught up with what is on screen after each redraw.
+  const pending = useRef<{
+    id?: string;
+    index: number;
+    confirm?: string;
+    mode: Mode;
+    draft: string;
+    submitting: boolean;
+  }>({ id: selected?.id, index, mode, draft, submitting: false });
+  useEffect(() => {
+    Object.assign(pending.current, { id: selected?.id, index, mode, draft });
+  });
+  // The list keys act on, with writes still in flight applied (see PendingList).
+  const [pendingList] = useState(() => new PendingList(all));
+  useEffect(() => pendingList.loaded(all), [pendingList, all]);
+  const setMode = (next: Mode) => {
+    pending.current.mode = next;
+    setModeState(next);
+  };
+  const setDraft = (next: string | ((text: string) => string)) => {
+    pending.current.draft = typeof next === 'string' ? next : next(pending.current.draft);
+    setDraftState(pending.current.draft);
+  };
+  const setSelected = (list: readonly TodoItem[], i: number, id = list[i]?.id) => {
+    pending.current.id = id;
+    pending.current.index = i;
+    setSelection({ id, index: i });
+  };
 
   const typing = mode.kind !== 'list';
   useEffect(() => ctx.setTextEntry(typing), [ctx, typing]);
@@ -86,14 +117,30 @@ function TodoList({
   }, [ctx, selected]);
 
   /** Applies `change`; resolves with whether it was saved (else `problem` says why). */
-  const save = (change: (list: TodoItem[]) => TodoItem[], selectNew = false) => {
+  const save = (change: Change, selectNew = false) => {
     setProblem(undefined);
-    const saved = data.file ? updateTodos(data.file, change) : Promise.resolve(change(all));
+    let saved: Promise<TodoItem[]>;
+    if (data.file) {
+      pendingList.sent(change);
+      saved = updateTodos(data.file, change).then(
+        (next) => {
+          pendingList.settled(change, next);
+          return next;
+        },
+        (error: unknown) => {
+          pendingList.settled(change);
+          throw error;
+        },
+      );
+    } else {
+      // In memory: each change builds on the one before, even before a redraw.
+      saved = Promise.resolve(pendingList.apply(change));
+    }
     return saved.then(
       (next) => {
         setLocal({ base: data.items, items: next });
         const added = next.at(-1);
-        if (selectNew && added) setSelection({ id: added.id, index });
+        if (selectNew && added) setSelected(items, index, added.id);
         if (data.file) reload();
         return true;
       },
@@ -104,26 +151,29 @@ function TodoList({
     );
   };
   // An add or edit being saved: the editor stays open, with its text, until it is.
-  const [submitting, setSubmitting] = useState(false);
-  const submit = (change: (list: TodoItem[]) => TodoItem[], selectNew = false) => {
-    setSubmitting(true);
+  const submit = (change: Change, selectNew = false) => {
+    // Once: a second Enter before the redraw must not add the item twice.
+    if (pending.current.submitting) return;
+    pending.current.submitting = true;
     void save(change, selectNew).then((ok) => {
-      setSubmitting(false);
+      pending.current.submitting = false;
       if (ok) setMode({ kind: 'list' });
     });
   };
 
   useWidgetInput((input, key) => {
-    if (typing) {
-      if (submitting) return;
+    // From `pending`, not this render: keys can come faster than redraws.
+    const now = pending.current;
+    if (now.mode.kind !== 'list') {
+      if (now.submitting) return;
       if (key.escape) {
         setProblem(undefined);
         return setMode({ kind: 'list' });
       }
       if (key.return) {
-        const text = draft.trim();
-        if (text && mode.kind === 'add') return submit(changes.add(text), true);
-        if (text && mode.kind === 'edit') return submit(changes.setText(mode.id, text));
+        const text = now.draft.trim();
+        if (text && now.mode.kind === 'add') return submit(changes.add(text), true);
+        if (text && now.mode.kind === 'edit') return submit(changes.setText(now.mode.id, text));
         return setMode({ kind: 'list' });
       }
       if (key.backspace || key.delete) return setDraft(dropLastCharacter);
@@ -132,26 +182,33 @@ function TodoList({
       // A paste can bring several characters, and line breaks.
       return setDraft((d) => d + input.replaceAll(/[\r\n]+/g, ' '));
     }
-    const deleting = confirmDelete;
+    const list = visibleItems(pendingList.current(), options.showDone);
+    const byId = list.findIndex((i) => i.id === now.id);
+    const at = byId === -1 ? Math.max(0, Math.min(now.index, list.length - 1)) : byId;
+    const current = list[at];
+    const deleting = now.confirm;
+    now.confirm = undefined;
     setConfirmDelete(undefined);
-    if (input === 'j' || key.downArrow) return select(Math.min(items.length - 1, index + 1));
-    if (input === 'k' || key.upArrow) return select(Math.max(0, index - 1));
+    if (input === 'j' || key.downArrow) return setSelected(list, Math.min(list.length - 1, at + 1));
+    if (input === 'k' || key.upArrow) return setSelected(list, Math.max(0, at - 1));
     if (input === 'a') {
       setDraft('');
       return setMode({ kind: 'add' });
     }
-    if (!selected) return;
-    if (input === ' ') return save(changes.advance(selected.id));
+    if (!current) return;
+    if (input === ' ') return save(changes.advance(current.id));
     if (input === 'e') {
-      setDraft(selected.text);
-      return setMode({ kind: 'edit', id: selected.id });
+      setDraft(current.text);
+      return setMode({ kind: 'edit', id: current.id });
     }
     if (input === 'd') {
-      if (deleting === selected.id) {
-        setSelection({ id: undefined, index });
-        return save(changes.remove(selected.id));
+      if (deleting === current.id) {
+        // Whatever takes its place is selected next.
+        setSelected(list, at, undefined);
+        return save(changes.remove(current.id));
       }
-      return setConfirmDelete(selected.id);
+      now.confirm = current.id;
+      return setConfirmDelete(current.id);
     }
   });
 

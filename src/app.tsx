@@ -16,6 +16,7 @@ import { ThemeProvider, useTheme } from './theme/context.js';
 import { builtinCatalog, themeNames, type ThemeCatalog } from './theme/load.js';
 import { Grid } from './grid/grid.js';
 import { computeLayout } from './grid/layout.js';
+import { createSystem, type WidgetSystem } from './system/system.js';
 import { createDataContext } from './widgets/context.js';
 import { widgetTypes as builtInTypes } from './widgets/registry.js';
 import { createHost } from './widgets/requirements.js';
@@ -118,6 +119,8 @@ export type AppProps = {
   env?: Readonly<Record<string, string | undefined>>;
   /** Operating system for widget requirements. Defaults to process.platform. */
   platform?: string;
+  /** Opens links and copies for widgets. Tests pass a fake. */
+  system?: WidgetSystem;
 };
 
 const DEFAULT_TERMINAL: TerminalConfig = { adapter: 'auto' };
@@ -130,6 +133,7 @@ export function App({
   terminal = terminalAdapter,
   env = process.env,
   platform = process.platform,
+  system: systemOverride,
 }: AppProps) {
   const { exit } = useApp();
   const size = useWindowSize();
@@ -161,6 +165,10 @@ export function App({
   // Programs are looked up once per adapter, not on every render.
   const host = useMemo(() => createHost(env, adapter.id, platform), [env, adapter.id, platform]);
   const dataContext = useMemo(() => createDataContext(adapter, env), [adapter, env]);
+  const system = useMemo(
+    () => systemOverride ?? createSystem(env, platform),
+    [systemOverride, env, platform],
+  );
   const [status, setStatus] = useState<Status | undefined>();
 
   const banner = config !== undefined && issues.length > 0;
@@ -269,6 +277,7 @@ export function App({
             widgetTypes={widgetTypes}
             host={host}
             dataContext={dataContext}
+            system={system}
             registerRefresh={registerRefresh}
             setKeyHints={setKeyHints}
             setSelection={setSelection}

@@ -35,6 +35,10 @@ export type WidgetCtx = {
    * same function for as long as the widget's cell lives.
    */
   setTextEntry: (active: boolean) => void;
+  /** Opens an http(s) link in the default browser. Widgets never start programs themselves. */
+  openUrl: (url: string) => Promise<void>;
+  /** Puts text on the clipboard. */
+  copy: (text: string) => Promise<void>;
 };
 
 export type WidgetProps<O, D = undefined> = {
@@ -102,15 +106,25 @@ export type WidgetDef<O = unknown, D = undefined> = {
   title: string;
   /** One line: what the widget shows. */
   description: string;
-  /** GitHub handle of the author. */
-  author: string;
   platforms: readonly Platform[];
   requires: Requirements;
+  /**
+   * The requirements for one configured widget, when they depend on its
+   * options (say, a token per host). `requires` stays what `dash widgets` and
+   * the docs list.
+   */
+  requiresFor?: (options: O) => Requirements;
   /** Fix hints for requirements, by name, where the built-in ones don't fit. */
   fixHints?: Readonly<Record<string, string>>;
   /** The options schema. Describe every field: the docs table comes from it. */
   options: ZodType<O>;
   example: WidgetExample;
+  /**
+   * Reload timing: `default` applies when the config sets no `refresh`; a
+   * configured `refresh` below `min` is a config error (say, an API's rate limit).
+   * Durations such as `30s` or `2m`.
+   */
+  refresh?: { default?: string; min?: string };
   /** Makes the data source; omit for a widget that needs no data. */
   data?: (options: O, ctx: DataContext) => DataSource<D>;
   /** Whether loaded data counts as empty. Defaults to null, undefined or an empty array. */
