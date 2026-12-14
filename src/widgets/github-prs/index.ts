@@ -8,7 +8,6 @@ export default defineWidget({
   type: 'github-prs',
   title: 'My PRs',
   description: 'Your open pull requests, with their checks and review state',
-  author: 'rsbh',
   platforms: ['darwin', 'linux'],
   requires: { env: [TOKEN_ENV] },
   fixHints: { [TOKEN_ENV]: TOKEN_HINT },

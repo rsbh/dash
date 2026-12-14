@@ -37,7 +37,7 @@ will be green.
 ### 1. Generate it
 
 ```sh
-bun run new-widget weather --author your-github-handle
+bun run new-widget weather
 ```
 
 This creates `src/widgets/weather/`, a working list widget, and regenerates the
@@ -46,15 +46,15 @@ kebab-case and is also the folder name. The command refuses a type that exists.
 
 ### 2. Know the folder
 
-| File              | What goes in it                                                                                                             |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `index.ts`        | `defineWidget({ … })`: the type, title, description, author, what it needs (`requires`), platforms, an example config entry |
-| `options.ts`      | the options schema (zod); every option needs `.describe('…')`                                                               |
-| `data.ts`         | the data source: `load(signal)` returns the widget's data (optional)                                                        |
-| `widget.tsx`      | the Ink component that draws it                                                                                             |
-| `fixtures/*.json` | sample `options` and `data`, for tests and the playground                                                                   |
-| `widget.test.tsx` | its tests                                                                                                                   |
-| `README.md`       | what it shows and why; the options, example and requirements sections are generated                                         |
+| File              | What goes in it                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `index.ts`        | `defineWidget({ … })`: the type, title, description, what it needs (`requires`), platforms, an example config entry |
+| `options.ts`      | the options schema (zod); every option needs `.describe('…')`                                                       |
+| `data.ts`         | the data source: `load(signal)` returns the widget's data (optional)                                                |
+| `widget.tsx`      | the Ink component that draws it                                                                                     |
+| `fixtures/*.json` | sample `options` and `data`, for tests and the playground                                                           |
+| `widget.test.tsx` | its tests                                                                                                           |
+| `README.md`       | what it shows and why; the options, example and requirements sections are generated                                 |
 
 How it fits together: dash checks `requires`, calls your data source (through
 `ctx`, see below), and passes the result to your component as `data`: loading,

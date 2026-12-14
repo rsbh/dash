@@ -19,7 +19,6 @@ import { useResource, ResourceView } from '../../src/widgets/use-resource.js';
 /** The metadata every widget declares, for test widgets that don't care about it. */
 export const testMeta = {
   description: 'A widget for tests',
-  author: 'dash',
   platforms: ['darwin', 'linux'],
   requires: {},
   example: { position: { col: 0, row: 0 } },

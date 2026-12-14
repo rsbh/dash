@@ -8,7 +8,6 @@ export default defineWidget({
   type: 'github-reviews',
   title: 'Reviews',
   description: 'Open pull requests waiting for your review',
-  author: 'rsbh',
   platforms: ['darwin', 'linux'],
   requires: { env: [TOKEN_ENV] },
   fixHints: { [TOKEN_ENV]: TOKEN_HINT },

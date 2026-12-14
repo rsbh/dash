@@ -6,7 +6,6 @@ export default defineWidget({
   type: 'text',
   title: 'Note',
   description: 'A note: any text you write in the config',
-  author: 'rsbh',
   platforms: ['darwin', 'linux'],
   requires: {},
   options: optionsSchema,

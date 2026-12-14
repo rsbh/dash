@@ -106,8 +106,6 @@ export type WidgetDef<O = unknown, D = undefined> = {
   title: string;
   /** One line: what the widget shows. */
   description: string;
-  /** GitHub handle of the author. */
-  author: string;
   platforms: readonly Platform[];
   requires: Requirements;
   /** Fix hints for requirements, by name, where the built-in ones don't fit. */

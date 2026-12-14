@@ -41,7 +41,6 @@ export function fileProblems(folder: string): string[] {
   return problems;
 }
 
-const HANDLE = /^[A-Za-z0-9](?:-?[A-Za-z0-9])*$/;
 const ENV_NAME = /^[A-Z_][A-Z0-9_]*$/;
 
 export function metadataProblems(folder: string, def: AnyWidgetDef): string[] {
@@ -55,7 +54,6 @@ export function metadataProblems(folder: string, def: AnyWidgetDef): string[] {
   if (!def.title?.trim()) problems.push('title is empty');
   if (!def.description?.trim()) problems.push('description is empty');
   else if (def.description.includes('\n')) problems.push('description must be one line');
-  if (!HANDLE.test(def.author ?? '')) problems.push('author must be a GitHub handle');
   if (!Array.isArray(def.platforms) || def.platforms.length === 0) {
     problems.push(`platforms must list where it runs: ${PLATFORMS.join(', ')}`);
   } else {

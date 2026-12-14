@@ -13,7 +13,6 @@ export type WidgetListing = {
   type: string;
   title: string;
   description: string;
-  author: string;
   platforms: readonly string[];
   requires: RequirementStatus[];
   /** Every requirement is met: the widget works on this machine. */
@@ -28,7 +27,6 @@ export function listWidgets(types: readonly AnyWidgetDef[], host: Host): WidgetL
       type: def.type,
       title: def.title,
       description: def.description,
-      author: def.author,
       platforms: def.platforms,
       requires,
       ready: requires.every((r) => r.met),

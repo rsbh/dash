@@ -151,7 +151,7 @@ describe('widget docs generator', () => {
 describe('the generated files check', () => {
   test('a new widget folder without the regenerated registry and docs fails, with the command', () => {
     const root = copyRepo('stale-registry');
-    createWidget(root, 'zz-stale-check', 'someone');
+    createWidget(root, 'zz-stale-check');
     const check = spawnSync(process.execPath, [join(repo, 'scripts/generate.ts'), '--check'], {
       env: { ...process.env, DASH_GEN_ROOT: root },
       encoding: 'utf8',
@@ -174,22 +174,22 @@ describe('new-widget', () => {
 
   test('refuses a type that exists or is not kebab-case', () => {
     const root = copyRepo('refuse');
-    expect(() => createWidget(root, 'clock', 'me')).toThrow('clock already exists');
-    const bad = run(root, 'Weather_Now', '--author', 'me');
+    expect(() => createWidget(root, 'clock')).toThrow('clock already exists');
+    const bad = run(root, 'Weather_Now');
     expect(bad.status).toBe(1);
     expect(bad.stderr).toContain('use kebab-case');
   });
 
   test('creates a widget that is registered, documented and passes its tests and the contract', () => {
     const root = copyRepo('generate');
-    const created = run(root, 'demo-list', '--author', '@someone');
+    const created = run(root, 'demo-list');
     expect(created.stderr).toBe('');
     expect(created.stdout).toContain('Created src/widgets/demo-list.');
 
     const index = readFileSync(join(root, 'src/widgets/demo-list/index.ts'), 'utf8');
     expect(index).toContain("type: 'demo-list'");
     expect(index).toContain("title: 'Demo list'");
-    expect(index).toContain("author: 'someone'");
+    expect(index).not.toContain('author');
     expect(readFileSync(join(root, 'src/widgets/registry.gen.ts'), 'utf8')).toContain(
       "import demo_listWidget from './demo-list/index.js';",
     );

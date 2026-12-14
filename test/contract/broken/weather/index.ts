@@ -7,7 +7,6 @@ export default defineWidget({
   type: 'forecast',
   title: 'Weather',
   description: 'Weather',
-  author: 'someone',
   platforms: ['darwin', 'linux'],
   requires: {},
   options: optionsSchema,

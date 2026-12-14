@@ -7,7 +7,6 @@ export default defineWidget({
   type: 'todo',
   title: 'Todo',
   description: 'A to-do list with todo, doing and done, kept in a local JSON file',
-  author: 'rsbh',
   platforms: ['darwin', 'linux'],
   requires: {},
   options: optionsSchema,
