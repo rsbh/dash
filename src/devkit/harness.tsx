@@ -44,6 +44,7 @@ export function previewCtx(id = 'preview'): WidgetCtx {
     // A preview opens and copies nothing.
     openUrl: () => Promise.resolve(),
     copy: () => Promise.resolve(),
+    openTab: (tab) => Promise.resolve(`opened tab ${tab.name}`),
   };
 }
 

@@ -16,6 +16,7 @@ import { ThemeProvider, useTheme } from './theme/context.js';
 import { builtinCatalog, themeNames, type ThemeCatalog } from './theme/load.js';
 import { Grid } from './grid/grid.js';
 import { computeLayout } from './grid/layout.js';
+import { staticProjectsStore, type ProjectsStore } from './projects/store.js';
 import { createSystem, type WidgetSystem } from './system/system.js';
 import { createDataContext } from './widgets/context.js';
 import { widgetTypes as builtInTypes } from './widgets/registry.js';
@@ -97,11 +98,11 @@ function ConfigErrors({ issues }: { issues: ConfigIssue[] }) {
   );
 }
 
-function Banner({ issues }: { issues: ConfigIssue[] }) {
+function Banner({ issues, what = 'Config' }: { issues: readonly ConfigIssue[]; what?: string }) {
   const ui = useTheme();
   return (
     <Text color={ui.color.error} bold={ui.monochrome} wrap="truncate">
-      Config not applied: {formatIssue(issues[0]!)}
+      {what} not applied: {formatIssue(issues[0]!)}
       {issues.length > 1 ? ` (+${issues.length - 1} more)` : ''}
     </Text>
   );
@@ -121,6 +122,8 @@ export type AppProps = {
   platform?: string;
   /** Opens links and copies for widgets. Tests pass a fake. */
   system?: WidgetSystem;
+  /** The projects list (projects.yaml). Defaults to none. */
+  projects?: ProjectsStore;
 };
 
 const DEFAULT_TERMINAL: TerminalConfig = { adapter: 'auto' };
@@ -134,6 +137,7 @@ export function App({
   env = process.env,
   platform = process.platform,
   system: systemOverride,
+  projects: projectsProp,
 }: AppProps) {
   const { exit } = useApp();
   const size = useWindowSize();
@@ -141,8 +145,25 @@ export function App({
   const rows = size.rows || DEFAULT_ROWS;
 
   const [state, setState] = useState<ConfigState>(() => loadState(source));
-  const reload = useCallback(() => setState((s) => loadState(source, s)), [source]);
-  useEffect(() => source.watch?.(reload), [source, reload]);
+  const reloadConfig = useCallback(() => setState((s) => loadState(source, s)), [source]);
+  useEffect(() => source.watch?.(reloadConfig), [source, reloadConfig]);
+
+  // The projects file reloads on its own; an invalid save keeps the last list
+  // and shows a banner, as the config does.
+  const [projects] = useState(() => projectsProp ?? staticProjectsStore());
+  const [projectIssues, setProjectIssues] = useState(() => projects.issues());
+  useEffect(() => {
+    const stopListening = projects.subscribe(() => setProjectIssues(projects.issues()));
+    const stopWatching = projects.watch();
+    return () => {
+      stopListening();
+      stopWatching();
+    };
+  }, [projects]);
+  const reload = useCallback(() => {
+    reloadConfig();
+    projects.reload();
+  }, [reloadConfig, projects]);
 
   const { config, issues, themes, sessionTheme } = state;
 
@@ -164,14 +185,18 @@ export function App({
   );
   // Programs are looked up once per adapter, not on every render.
   const host = useMemo(() => createHost(env, adapter.id, platform), [env, adapter.id, platform]);
-  const dataContext = useMemo(() => createDataContext(adapter, env), [adapter, env]);
+  const dataContext = useMemo(
+    () => createDataContext(adapter, env, projects),
+    [adapter, env, projects],
+  );
   const system = useMemo(
     () => systemOverride ?? createSystem(env, platform),
     [systemOverride, env, platform],
   );
   const [status, setStatus] = useState<Status | undefined>();
 
-  const banner = config !== undefined && issues.length > 0;
+  const configBanner = config !== undefined && issues.length > 0;
+  const banner = configBanner || (config !== undefined && projectIssues.length > 0);
   const bodyHeight = Math.max(0, rows - CHROME_ROWS - (banner ? 1 : 0));
 
   const [focusedId, setFocusedId] = useState<string | undefined>(config?.widgets[0]?.id);
@@ -267,7 +292,11 @@ export function App({
     <ThemeProvider name={themeName} theme={theme} monochrome={monochrome}>
       <Box flexDirection="column" width={columns} height={rows}>
         <Header version={version} width={columns} terminal={adapter.id} />
-        {banner ? <Banner issues={issues} /> : null}
+        {configBanner ? (
+          <Banner issues={issues} />
+        ) : banner ? (
+          <Banner issues={projectIssues} what="Projects" />
+        ) : null}
         {config ? (
           <Grid
             config={config}

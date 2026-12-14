@@ -5,6 +5,8 @@ import { terminalFactory } from './terminal/index.js';
 import { runCli } from './cli/router.js';
 import { findConfig } from './config/paths.js';
 import { fileConfigSource } from './config/source.js';
+import { findProjects } from './projects/load.js';
+import { fileProjectsStore } from './projects/store.js';
 import { existsSync } from 'node:fs';
 import { commands } from './commands/index.gen.js';
 import { version } from './version.js';
@@ -29,6 +31,12 @@ async function main(): Promise<number> {
     return 1;
   }
 
+  const projectsFile = outcome.shared.projects;
+  if (projectsFile !== undefined && !existsSync(projectsFile)) {
+    process.stderr.write(`dash: projects file not found: ${projectsFile}\n`);
+    return 1;
+  }
+
   if (!process.stdout.isTTY || !process.stdin.isTTY) {
     process.stderr.write(
       'dash: the dashboard needs an interactive terminal (stdin and stdout must be a TTY).\n',
@@ -42,6 +50,9 @@ async function main(): Promise<number> {
       source={fileConfigSource(location)}
       monochrome={!outcome.shared.color}
       terminal={terminalFactory(outcome.shared.terminal)}
+      projects={fileProjectsStore(() =>
+        findProjects(location, { explicit: outcome.shared.projects }),
+      )}
     />,
     {
       exitOnCtrlC: true,

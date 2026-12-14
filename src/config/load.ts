@@ -139,11 +139,26 @@ export function parseConfig(
   return result.ok ? { ok: true, config: result.data } : result;
 }
 
+/**
+ * Reads, parses and validates a data file (YAML, or JSON for `.json`) against
+ * `schema`: the pipeline every dash file goes through (the config, the
+ * projects list). Problems come back with field paths and line numbers.
+ */
+export function loadDataFile<T>(
+  file: string,
+  schema: ZodType<T>,
+): { ok: true; data: T } | { ok: false; issues: ConfigIssue[] } {
+  const read = readTextFile(file);
+  if (!read.ok) return read;
+  const parsed = parseDataFile(read.text, file);
+  return parsed.ok ? validateData(schema, parsed, file) : parsed;
+}
+
 export function loadConfigFile(
   file: string,
   widgetTypes: readonly AnyWidgetDef[],
   themeNames?: readonly string[],
 ): LoadResult {
-  const read = readTextFile(file);
-  return read.ok ? parseConfig(read.text, file, widgetTypes, themeNames) : read;
+  const result = loadDataFile(file, buildConfigSchema(widgetTypes, themeNames));
+  return result.ok ? { ok: true, config: result.data } : result;
 }

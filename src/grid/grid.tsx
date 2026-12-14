@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useMemo } from 'react';
 import type { DashConfig, WidgetConfig } from '../config/schema.js';
 import { ThemeOverride } from '../theme/context.js';
 import { WidgetInputContext } from '../widgets/input.js';
+import { openTab } from '../actions/run.js';
 import type { ActionItem } from '../actions/template.js';
 import { missingRequirements, type Host } from '../widgets/requirements.js';
 import type { WidgetSystem } from '../system/system.js';
@@ -92,8 +93,18 @@ const Cell = memo(function Cell({
       setTextEntry: textEntry,
       openUrl: system.openUrl,
       copy: system.copy,
+      openTab: (tab) => openTab(dataContext.adapter, tab),
     }),
-    [widget.id, widget.refreshMs, registerRefresh, setKeyHints, setSelection, textEntry, system],
+    [
+      widget.id,
+      widget.refreshMs,
+      registerRefresh,
+      setKeyHints,
+      setSelection,
+      textEntry,
+      system,
+      dataContext.adapter,
+    ],
   );
   // A widget that goes away (config reload) stops taking text.
   useEffect(() => () => setTextEntry(widget.id, false), [widget.id, setTextEntry]);
