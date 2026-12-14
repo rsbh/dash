@@ -11,6 +11,22 @@ export const ENTERPRISE_TOKEN_ENV = 'GH_ENTERPRISE_TOKEN';
 export const ENTERPRISE_HOST_ENV = 'GH_HOST';
 const TIMEOUT_MS = 15_000;
 
+/** What a widget for `host` needs from the environment. */
+export function requirementsFor(host: string): { env: string[] } {
+  return host.toLowerCase() === 'github.com'
+    ? { env: [TOKEN_ENV] }
+    : { env: [ENTERPRISE_HOST_ENV, ENTERPRISE_TOKEN_ENV] };
+}
+
+/** Fix hints for every variable a GitHub widget may need. */
+export const TOKEN_FIXES: Readonly<Record<string, string>> = {
+  [TOKEN_ENV]: TOKEN_HINT,
+  [ENTERPRISE_HOST_ENV]:
+    "set it to your GitHub Enterprise host, the same as the widget's host option (export GH_HOST=github.acme.com), then restart dash",
+  [ENTERPRISE_TOKEN_ENV]:
+    'make a token on your GitHub Enterprise host, export GH_ENTERPRISE_TOKEN=…, then restart dash',
+};
+
 /**
  * The token for `host`, and the variable it came from. GITHUB_TOKEN goes to
  * github.com only. Another host gets GH_ENTERPRISE_TOKEN, and only when GH_HOST
@@ -163,6 +179,10 @@ export async function fetchPrs(
   signal?: AbortSignal,
 ): Promise<Pr[]> {
   const { host, limit, repos, exclude } = options;
+  // Includes that an exclude covers entirely are gone. If none is left, nothing
+  // can match: GitHub would read `repo:a/b -repo:a/b` as no repo filter at all.
+  const included = repos.filter((repo) => !exclude.some((pattern) => repoMatches(pattern, repo)));
+  if (repos.length > 0 && included.length === 0) return [];
   const { token, name: tokenName } = tokenFor(host, ctx.env);
   let response: Response;
   try {
@@ -175,7 +195,7 @@ export async function fetchPrs(
       },
       body: JSON.stringify({
         query: PR_QUERY,
-        variables: { q: searchString(variant, repos, exclude), n: limit },
+        variables: { q: searchString(variant, included, exclude), n: limit },
       }),
       signal: AbortSignal.any([AbortSignal.timeout(TIMEOUT_MS), ...(signal ? [signal] : [])]),
     });
@@ -189,9 +209,13 @@ export async function fetchPrs(
   }
   if (!response.ok) throw await httpProblem(response, host, tokenName);
   const prs = parsePrs(await response.json());
-  // The search already leaves out `exclude`; this keeps the promise if GitHub ever does not.
+  // The search already does both; this keeps the promise if GitHub ever does not.
   return prs
-    .filter((pr) => !exclude.some((pattern) => repoMatches(pattern, pr.repo)))
+    .filter(
+      (pr) =>
+        (included.length === 0 || included.some((pattern) => repoMatches(pattern, pr.repo))) &&
+        !exclude.some((pattern) => repoMatches(pattern, pr.repo)),
+    )
     .slice(0, limit);
 }
 

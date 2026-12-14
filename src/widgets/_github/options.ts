@@ -15,6 +15,8 @@ export const githubOptionsSchema = z.strictObject({
   host: z
     .string()
     .regex(/^[a-z0-9.-]+(:\d+)?$/i, 'use a host name such as github.com or github.acme.com')
+    // Host names ignore case: one spelling for the token and the API address.
+    .toLowerCase()
     .default('github.com')
     .describe('GitHub host; for GitHub Enterprise, also set GH_HOST and GH_ENTERPRISE_TOKEN'),
 });

@@ -62,7 +62,14 @@ const Cell = memo(function Cell({
   capturesText,
   setTextEntry,
 }: CellProps) {
-  const missing = useMemo(() => missingRequirements(def, host), [def, host]);
+  const missing = useMemo(
+    () =>
+      missingRequirements(
+        def.requiresFor ? { ...def, requires: def.requiresFor(widget.options) } : def,
+        host,
+      ),
+    [def, host, widget.options],
+  );
   // A crashed widget gets another try with a new type or options (a config
   // save). By identity, not JSON: options may hold a bigint.
   const resetKey = useMemo(

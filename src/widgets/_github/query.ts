@@ -58,5 +58,6 @@ export const PR_QUERY = `query DashPrs($q: String!, $n: Int!) {
 
 /** The API address for a host: api.github.com, or /api/graphql on GitHub Enterprise. */
 export function graphqlUrl(host: string): string {
-  return host === 'github.com' ? 'https://api.github.com/graphql' : `https://${host}/api/graphql`;
+  const name = host.toLowerCase();
+  return name === 'github.com' ? 'https://api.github.com/graphql' : `https://${name}/api/graphql`;
 }

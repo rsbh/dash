@@ -71,6 +71,8 @@ describe('the GitHub search', () => {
 
   test('the API address: api.github.com, or /api/graphql on Enterprise', () => {
     expect(graphqlUrl('github.com')).toBe('https://api.github.com/graphql');
+    expect(graphqlUrl('GitHub.com')).toBe('https://api.github.com/graphql');
+    expect(options({ host: 'GitHub.com' }).host).toBe('github.com');
     expect(graphqlUrl('github.acme.com')).toBe('https://github.acme.com/api/graphql');
   });
 });
@@ -114,6 +116,29 @@ describe('fetching PRs', () => {
     const { ctx } = api(Response.json(recorded));
     const prs = await fetchPrs('mine', options({ exclude: ['acme/web'], limit: 2 }), ctx);
     expect(prs.map((pr) => `${pr.repo}#${pr.number}`)).toEqual(['acme/api#42', 'acme/api#45']);
+  });
+
+  test('excluding every included repo shows nothing, without asking GitHub', async () => {
+    const { requests, ctx } = api(Response.json(recorded));
+    expect(
+      await fetchPrs('mine', options({ repos: ['acme/api'], exclude: ['acme/*'] }), ctx),
+    ).toEqual([]);
+    expect(requests).toHaveLength(0);
+  });
+
+  test('rows outside the included repos never reach the list', async () => {
+    // GitHub answered with PRs from anywhere (as it does for repo:x -repo:x).
+    const { requests, ctx } = api(Response.json(recorded));
+    const prs = await fetchPrs(
+      'mine',
+      options({ repos: ['acme/api', 'acme/web'], exclude: ['acme/web'] }),
+      ctx,
+    );
+    expect(prs.map((pr) => `${pr.repo}#${pr.number}`)).toEqual(['acme/api#42', 'acme/api#45']);
+    const body = JSON.parse(requests[0]!.init.body as string) as { variables: { q: string } };
+    expect(body.variables.q).toBe(
+      'is:open is:pr archived:false author:@me repo:acme/api -repo:acme/web sort:updated-desc',
+    );
   });
 
   test('exclude goes in the search and asks for limit, not a guess at how many it drops', async () => {
@@ -429,6 +454,36 @@ widgets:
     const name = (repo: string) =>
       prepareAction(checkout, { repo, number: 42, name: repo.split('/')[1]! }).name;
     expect(name('acme/api')).not.toBe(name('other/repo'));
+  });
+
+  test('an Enterprise host needs GH_HOST and GH_ENTERPRISE_TOKEN, not GITHUB_TOKEN', async () => {
+    const yaml = `
+grid: { columns: 1, rows: 1 }
+widgets:
+  - id: prs
+    type: github-prs
+    position: { col: 0, row: 0 }
+    options: { host: github.acme.com }
+`;
+    const show = async (env: Record<string, string>) => {
+      const ui = render(
+        <App
+          version="0.1.0"
+          source={memorySource(yaml, types).source}
+          widgetTypes={types}
+          monochrome
+          env={env}
+        />,
+      );
+      await tick(80);
+      const frame = ui.lastFrame() ?? '';
+      ui.unmount();
+      return frame;
+    };
+    const ready = await show({ GH_HOST: 'github.acme.com', GH_ENTERPRISE_TOKEN: 'ghe_x' });
+    expect(ready).not.toContain('GITHUB_TOKEN');
+    expect(ready).toContain('acme/api#42');
+    expect(await show({})).toContain('GH_ENTERPRISE_TOKEN');
   });
 
   test('without GITHUB_TOKEN dash says what to set', async () => {

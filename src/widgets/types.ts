@@ -108,6 +108,12 @@ export type WidgetDef<O = unknown, D = undefined> = {
   description: string;
   platforms: readonly Platform[];
   requires: Requirements;
+  /**
+   * The requirements for one configured widget, when they depend on its
+   * options (say, a token per host). `requires` stays what `dash widgets` and
+   * the docs list.
+   */
+  requiresFor?: (options: O) => Requirements;
   /** Fix hints for requirements, by name, where the built-in ones don't fit. */
   fixHints?: Readonly<Record<string, string>>;
   /** The options schema. Describe every field: the docs table comes from it. */
