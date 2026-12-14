@@ -47,8 +47,8 @@ export async function probeProject(
   try {
     const branch = await git(path, ['branch', '--show-current'], signal);
     return { branch: branch || 'detached', warnings: [] };
-  } catch {
-    return { warnings: [] };
+  } catch (error) {
+    return { warnings: [`no branch: ${(error as Error).message}`] };
   }
 }
 
@@ -98,8 +98,14 @@ export type RepoFacts = {
   folderName: string;
   /** `owner/name` from the `origin` remote, when it has one. */
   repo?: string;
-  defaultBranch: string;
+  /** origin's default branch, when origin says (or its cached HEAD does). */
+  defaultBranch?: string;
 };
+
+/** The branch `git ls-remote --symref origin HEAD` names, or undefined. */
+export function branchFromLsRemote(output: string): string | undefined {
+  return /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(output)?.[1];
+}
 
 /** Reads the repository at `dir`; throws when it is not a git work tree. */
 export async function readRepo(dir: string, git: Git): Promise<RepoFacts> {
@@ -110,14 +116,22 @@ export async function readRepo(dir: string, git: Git): Promise<RepoFacts> {
     throw new Error(`${dir} is not in a git repository`);
   }
   const origin = await git(root, ['remote', 'get-url', 'origin']).catch(() => '');
-  const head = await git(root, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).catch(
-    () => '',
-  );
-  const current = await git(root, ['branch', '--show-current']).catch(() => '');
+  // What origin advertises now; the cached origin/HEAD can be missing or stale.
+  // Never the checked-out branch: that says nothing about origin's default.
+  const advertised = origin
+    ? branchFromLsRemote(
+        await git(root, ['ls-remote', '--symref', 'origin', 'HEAD']).catch(() => ''),
+      )
+    : undefined;
+  const cached = origin
+    ? (
+        await git(root, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).catch(() => '')
+      ).replace(/^origin\//, '')
+    : '';
   return {
     root,
     folderName: basename(root),
     repo: origin ? repoFromRemote(origin) : undefined,
-    defaultBranch: head.replace(/^origin\//, '') || current || 'main',
+    defaultBranch: advertised ?? (cached || undefined),
   };
 }

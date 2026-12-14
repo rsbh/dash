@@ -9,6 +9,8 @@ export const WidgetInputContext = createContext<{
   actionKeys?: ReadonlySet<string>;
   /** The widget is taking text (ctx.setTextEntry): it gets every key. */
   capturesText?: boolean;
+  /** Whether it is taking text now, ahead of the next render. */
+  takingText?: () => boolean;
 }>({ focused: false, capturesArrows: false });
 
 /** The name an action binding uses for a key press: `enter`, `space` or the character. */
@@ -36,10 +38,11 @@ export function isGlobalKey(input: string, key: Key, capturesArrows: boolean): b
  * global keys. Widgets use this instead of useInput.
  */
 export function useWidgetInput(handler: (input: string, key: Key) => void): void {
-  const { focused, capturesArrows, actionKeys, capturesText } = useContext(WidgetInputContext);
+  const { focused, capturesArrows, actionKeys, capturesText, takingText } =
+    useContext(WidgetInputContext);
   useInput(
     (input, key) => {
-      if (capturesText) return handler(input, key);
+      if (capturesText || takingText?.()) return handler(input, key);
       if (isGlobalKey(input, key, capturesArrows)) return;
       const name = keyName(input, key);
       if (name !== undefined && actionKeys?.has(name)) return;

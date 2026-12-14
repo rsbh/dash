@@ -1,4 +1,10 @@
-import { defineCommand } from '../cli/command.js';
+import { z } from 'zod';
+import { defineCommand, type SharedOptions } from '../cli/command.js';
+import { loadDataFile } from '../config/load.js';
+import { findConfig } from '../config/paths.js';
+import { terminalSchema } from '../config/schema.js';
+import type { AdapterSetting } from '../terminal/types.js';
+import type { BinaryPaths } from '../terminal/exec.js';
 import { CliError } from '../cli/errors.js';
 import { suggest } from '../cli/suggest.js';
 import { displayPath } from '../config/paths.js';
@@ -7,6 +13,23 @@ import { findProject, type Project } from '../projects/load.js';
 import { terminalAdapter } from '../terminal/index.js';
 import type { TerminalAdapter } from '../terminal/types.js';
 import { loadOrFail, projectsLocation } from './projects.js';
+
+const terminalOnly = z.object({ terminal: terminalSchema.optional() });
+
+/**
+ * The config's `terminal` settings (adapter and binary paths), as the
+ * dashboard uses them; `--terminal` wins over the adapter. Only that section
+ * is read, so a problem elsewhere in the config does not stop `dash open`.
+ */
+export function terminalSettings(
+  shared: SharedOptions,
+  env: Record<string, string | undefined>,
+): { adapter?: AdapterSetting; bin?: BinaryPaths } {
+  const location = findConfig({ explicit: shared.config, env });
+  const loaded = location.kind === 'file' ? loadDataFile(location.path, terminalOnly) : undefined;
+  const terminal = loaded?.ok ? loaded.data.terminal : undefined;
+  return { adapter: shared.terminal ?? terminal?.adapter, bin: terminal?.bin };
+}
 
 /** Shows or opens the tab of the project `query` names (id or name, ignoring case). */
 export async function openProject(
@@ -44,7 +67,7 @@ export default defineCommand({
   args: [{ name: 'project', required: true, description: 'The project id or name' }],
   run: async ({ args, shared, env }) => {
     const projects = loadOrFail(projectsLocation(shared, env));
-    const adapter = terminalAdapter({ adapter: shared.terminal }, env);
+    const adapter = terminalAdapter(terminalSettings(shared, env), env);
     const { project, text } = await openProject(projects, args[0]!, adapter);
     return { text, data: { project: project.id, path: project.path, result: text } };
   },

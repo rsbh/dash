@@ -154,6 +154,75 @@ widgets:
     );
   });
 
+  test('after its project goes away, the selection follows the one that took its place', async () => {
+    const dir = mkdtempSync(join(temp, 'select-'));
+    const file = join(dir, 'projects.yaml');
+    const save = (...ids: string[]) => writeFileSync(file, `projects:\n${ids.map(entry).join('')}`);
+    save('api', 'web', 'docs');
+    const { adapter, calls } = recordingAdapter();
+    const ui = render(
+      <App
+        version="0.1.0"
+        source={memorySource(yaml, widgetTypes).source}
+        widgetTypes={widgetTypes}
+        monochrome
+        terminal={() => adapter}
+        env={{ PATH: '/usr/bin:/bin' }}
+        projects={fileProjectsStore(() =>
+          findProjects({ kind: 'file', path: join(dir, 'config.yaml'), explicit: false }),
+        )}
+      />,
+    );
+    await eventually(() => expect(ui.lastFrame()).toContain('api-name'));
+    save('web', 'docs');
+    await eventually(() => expect(ui.lastFrame()).not.toContain('api-name'));
+    await tick(100);
+    save('docs', 'web');
+    await eventually(() => expect(ui.lastFrame()).toMatch(/docs-name[\s\S]*web-name/));
+    await tick(100);
+    ui.stdin.write('\r');
+    await eventually(() =>
+      expect(calls.find((c) => c.op === 'openTab')?.args[0]).toMatchObject({ name: 'web' }),
+    );
+  });
+
+  test('with an action bound to Enter, keys faster than redraws act on the right project', async () => {
+    const bound = `actions:
+  show: { kind: tab, name: '{{id}}' }
+grid: { columns: 1, rows: 1 }
+widgets:
+  - { id: projects, type: projects, position: { col: 0, row: 0 }, actions: { enter: show } }
+`;
+    const { adapter, calls } = recordingAdapter();
+    const ui = render(
+      <App
+        version="0.1.0"
+        source={memorySource(bound, widgetTypes).source}
+        widgetTypes={widgetTypes}
+        monochrome
+        terminal={() => adapter}
+        env={{ PATH: '/usr/bin:/bin' }}
+        projects={staticProjectsStore([project('api', temp), project('web', temp)])}
+      />,
+    );
+    await eventually(() => expect(ui.lastFrame()).toContain('WEB'));
+    const opened = () =>
+      calls.filter((c) => c.op === 'openTab').map((c) => (c.args[0] as { name: string }).name);
+
+    ui.stdin.write('j');
+    ui.stdin.write('\r');
+    await eventually(() => expect(opened()).toEqual(['web']));
+
+    ui.stdin.write('k');
+    for (const key of ['/', 'a', 'p', 'i', '\r']) ui.stdin.write(key);
+    await tick(150);
+    expect(opened()).toEqual(['web']);
+    expect(ui.lastFrame()).toContain('/api');
+    expect(ui.lastFrame()).not.toContain('▏');
+    ui.stdin.write('\r');
+    await eventually(() => expect(opened()).toEqual(['web', 'api']));
+  });
+
   test('saving the projects file updates the list; a bad save keeps it and says why', async () => {
     const dir = mkdtempSync(join(temp, 'config-'));
     const file = join(dir, 'projects.yaml');

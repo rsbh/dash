@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import type { ConfigIssue } from '../config/load.js';
 import { watchDirectory } from '../config/watch.js';
@@ -19,6 +20,8 @@ export type ProjectsStore = {
   watch: () => () => void;
 };
 
+const noop = () => {};
+
 /** A fixed list, for tests and for running without a projects file. */
 export function staticProjectsStore(
   projects: readonly Project[] = [],
@@ -35,12 +38,13 @@ export function staticProjectsStore(
 }
 
 /**
- * The projects file next to the config (or from --projects). `find` looks for
- * it again on every reload while there is none, so creating one is noticed.
+ * The projects file next to the config (or from --projects). Unless it came
+ * from --projects, `find` looks for it again on every reload, so creating a
+ * file (or a preferred one, projects.yaml over projects.json) is noticed.
  */
 export function fileProjectsStore(
   find: () => ProjectsLocation,
-  options: { home?: string } = {},
+  options: { home?: string; pollMs?: number } = {},
 ): ProjectsStore {
   let location = find();
   let projects: readonly Project[] = [];
@@ -48,7 +52,8 @@ export function fileProjectsStore(
   const listeners = new Set<() => void>();
 
   const load = () => {
-    if (location.kind === 'none') location = find();
+    const pinned = location.kind === 'file' && location.explicit;
+    if (!pinned) location = find();
     const result = loadProjects(location, options);
     if (result.ok) {
       projects = result.projects;
@@ -77,7 +82,21 @@ export function fileProjectsStore(
       const names = new Set<string>(
         location.kind === 'file' && location.explicit ? [basename(location.path)] : PROJECTS_NAMES,
       );
-      return watchDirectory(dir, reload, undefined, (name) => names.has(name));
+      const accept = (name: string) => names.has(name);
+      if (existsSync(dir)) return watchDirectory(dir, reload, undefined, accept);
+      // No config folder yet: wait for it, then watch it (and load what it has).
+      let stop: () => void = noop;
+      const poll = setInterval(() => {
+        if (!existsSync(dir)) return;
+        clearInterval(poll);
+        stop = watchDirectory(dir, reload, undefined, accept);
+        reload();
+      }, options.pollMs ?? 2000);
+      poll.unref?.();
+      return () => {
+        clearInterval(poll);
+        stop();
+      };
     },
   };
 }

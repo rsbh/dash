@@ -225,10 +225,16 @@ export function App({
   }, []);
 
   // The widget taking text gets every key; see WidgetCtx.setTextEntry.
+  // Also in a ref, read by the key handler: a key right after the one that
+  // started text entry can arrive before the next render.
   const [textEntryId, setTextEntryId] = useState<string | undefined>();
+  const textEntryNow = useRef<string | undefined>(undefined);
   const setTextEntry = useCallback((id: string, active: boolean) => {
-    setTextEntryId((current) => (active ? id : current === id ? undefined : current));
+    const current = textEntryNow.current;
+    textEntryNow.current = active ? id : current === id ? undefined : current;
+    setTextEntryId(textEntryNow.current);
   }, []);
+  const readTextEntry = useCallback(() => textEntryNow.current, []);
 
   const focusedWidget = config?.widgets.find((w) => w.id === focused);
   const bindings = Object.entries(focusedWidget?.actions ?? {});
@@ -245,7 +251,7 @@ export function App({
   };
 
   useInput((input, key) => {
-    if (textEntryId !== undefined && textEntryId === focused) return;
+    if (textEntryNow.current !== undefined && textEntryNow.current === focused) return;
     if (input === 'q' || key.escape) return exit();
     if (input === 'R') return reload();
     if (input === 'T') return cycleTheme();
@@ -311,6 +317,7 @@ export function App({
             setKeyHints={setKeyHints}
             setSelection={setSelection}
             textEntryId={textEntryId}
+            textEntryNow={readTextEntry}
             setTextEntry={setTextEntry}
           />
         ) : (

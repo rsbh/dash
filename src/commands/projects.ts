@@ -1,10 +1,11 @@
+import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineCommand, type SharedOptions } from '../cli/command.js';
 import { CliError, UsageError } from '../cli/errors.js';
 import { suggest } from '../cli/suggest.js';
 import { formatIssue } from '../config/load.js';
 import { displayPath, findConfig } from '../config/paths.js';
-import { idFromName, probeProjects, readRepo, systemGit } from '../projects/git.js';
+import { idFromName, probeProjects, readRepo, systemGit, type RepoFacts } from '../projects/git.js';
 import {
   findProjects,
   loadProjects,
@@ -12,7 +13,7 @@ import {
   type ProjectsLocation,
 } from '../projects/load.js';
 import { PROJECT_ID, REPO } from '../projects/schema.js';
-import { addProject, removeProject } from '../projects/write.js';
+import { addProject, projectsDir, removeProject, withProjectsLock } from '../projects/write.js';
 
 type Env = Record<string, string | undefined>;
 
@@ -68,12 +69,33 @@ async function list(location: ProjectsLocation, env: Env) {
 
 type AddFlags = { id?: string; name?: string; repo?: string; tags?: string; agent?: string };
 
-async function add(location: ProjectsLocation, dir: string, flags: AddFlags, env: Env) {
-  const projects = loadOrFail(location);
-  const facts = await readRepo(dir, systemGit(env, 5000)).catch((error: unknown) => {
+/** The folder itself, symlinks followed, when it exists; else the path as written. */
+function canonical(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+}
+
+async function add(find: () => ProjectsLocation, dir: string, flags: AddFlags, env: Env) {
+  // Asking origin for its default branch must fail fast, never prompt.
+  const quiet = {
+    ...env,
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_SSH_COMMAND: env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes',
+  };
+  const facts = await readRepo(dir, systemGit(quiet, 5000)).catch((error: unknown) => {
     throw new CliError('not_a_repo', (error as Error).message);
   });
-  const existing = projects.find((p) => p.path === facts.root);
+  // Read, check and write under the lock, so a concurrent add cannot slip between.
+  return withProjectsLock(projectsDir(find()), () => addLocked(find(), facts, flags));
+}
+
+function addLocked(location: ProjectsLocation, facts: RepoFacts, flags: AddFlags) {
+  const projects = loadOrFail(location);
+  const root = canonical(facts.root);
+  const existing = projects.find((p) => canonical(p.path) === root);
   if (existing) {
     throw new CliError(
       'already_added',
@@ -109,26 +131,33 @@ async function add(location: ProjectsLocation, dir: string, flags: AddFlags, env
     repo,
     path: displayPath(facts.root),
     ...(tags.length > 0 ? { tags } : {}),
-    ...(facts.defaultBranch !== 'main' ? { defaultBranch: facts.defaultBranch } : {}),
+    ...(facts.defaultBranch && facts.defaultBranch !== 'main'
+      ? { defaultBranch: facts.defaultBranch }
+      : {}),
     ...(flags.agent ? { agent: flags.agent } : {}),
   };
-  const file = addProject(location, entry);
-  // What was written must load: if not, say so rather than leave it unnoticed.
-  const after = loadProjects({ kind: 'file', path: file, explicit: true });
-  if (!after.ok) {
-    throw new CliError('invalid_projects', after.issues.map(formatIssue).join('\n'));
-  }
+  const file = written(() => addProject(location, entry));
   return {
     data: { added: entry, file },
     text: `Added ${id} (${repo}) to ${displayPath(file)}`,
   };
 }
 
+/** Runs a write; a result that would not load is a CliError, and the file is unchanged. */
+function written<T>(write: () => T): T {
+  try {
+    return write();
+  } catch (error) {
+    throw new CliError('invalid_projects', (error as Error).message);
+  }
+}
+
 async function remove(
-  location: ProjectsLocation,
+  find: () => ProjectsLocation,
   id: string,
   confirm: (question: string) => Promise<boolean>,
 ) {
+  const location = find();
   const projects = loadOrFail(location);
   const project = projects.find((p) => p.id === id);
   if (!project || location.kind !== 'file') {
@@ -143,7 +172,16 @@ async function remove(
   }
   const question = `Remove ${id} (${displayPath(project.path)}) from ${displayPath(location.path)}?`;
   if (!(await confirm(question))) throw new CliError('cancelled', 'Nothing removed');
-  removeProject(location.path, id);
+  const file = location.path;
+  const removed = await withProjectsLock(projectsDir(location), () =>
+    written(() => removeProject(file, id)),
+  );
+  if (!removed) {
+    throw new CliError(
+      'unknown_project',
+      `No project ${id} in ${displayPath(file)}: nothing removed`,
+    );
+  }
   return { data: { removed: id, file: location.path }, text: `Removed ${id}` };
 }
 
@@ -183,17 +221,17 @@ export default defineCommand({
   },
   confirms: true,
   run: ({ args, flags, shared, env, confirm }) => {
-    const location = projectsLocation(shared, env);
+    const find = () => projectsLocation(shared, env);
     const [action = 'list', target] = args;
     switch (action) {
       case 'list':
         if (target !== undefined) throw new UsageError(`Unexpected argument: ${target}`);
-        return list(location, env);
+        return list(find(), env);
       case 'add':
-        return add(location, resolve(target ?? '.'), flags, env);
+        return add(find, resolve(target ?? '.'), flags, env);
       case 'rm':
         if (target === undefined) throw new UsageError('Missing argument: <id>');
-        return remove(location, target, confirm);
+        return remove(find, target, confirm);
       default: {
         const close = suggest(action, ['list', 'add', 'rm']);
         throw new UsageError(

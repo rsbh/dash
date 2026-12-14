@@ -1,11 +1,21 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runCli, type RouterIO } from '../src/cli/router.js';
 import { commands } from '../src/commands/index.gen.js';
-import { openProject } from '../src/commands/open.js';
+import { openProject, terminalSettings } from '../src/commands/open.js';
 import {
   expandProjectPath,
   findProject,
@@ -14,12 +24,17 @@ import {
   projectForRepo,
 } from '../src/projects/load.js';
 import {
+  branchFromLsRemote,
   idFromName,
   probeProject,
   probeProjects,
+  readRepo,
   repoFromRemote,
   systemGit,
+  type Git,
 } from '../src/projects/git.js';
+import { fileProjectsStore } from '../src/projects/store.js';
+import { withProjectsLock } from '../src/projects/write.js';
 import { projectsFileSchema } from '../src/projects/schema.js';
 import { recordingAdapter } from './fixtures/widgets.js';
 
@@ -235,7 +250,13 @@ async function dash(
   options: { config?: string; answer?: boolean; cwd?: string } = {},
 ) {
   const config = options.config ?? folder('config');
-  const env = { XDG_CONFIG_HOME: config, PATH: process.env.PATH ?? '', HOME: temp };
+  // GIT_ALLOW_PROTOCOL: no network; asking origin for its default branch fails at once.
+  const env = {
+    XDG_CONFIG_HOME: config,
+    PATH: process.env.PATH ?? '',
+    HOME: temp,
+    GIT_ALLOW_PROTOCOL: 'file',
+  };
   const { value, out, err } = io(env, options.answer);
   const previous = process.cwd();
   if (options.cwd) process.chdir(options.cwd);
@@ -401,5 +422,227 @@ describe('dash open', () => {
     const result = await dash(['open', 'api'], { config });
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('Rex or Herdr');
+  });
+});
+
+/** Waits until `check` passes (or throws its last failure after `ms`). */
+async function eventually(check: () => void, ms = 3000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    try {
+      return check();
+    } catch (error) {
+      if (Date.now() > end) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  }
+}
+
+/** A fake git answering by its first argument; a thrown Error answer fails the call. */
+const fakeGit =
+  (answers: Record<string, string | Error>): Git =>
+  (_dir, args) => {
+    const answer = answers[args[0]!];
+    if (answer === undefined) return Promise.reject(new Error(`unexpected git ${args.join(' ')}`));
+    return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+  };
+
+const line = (id: string, path = '/p') =>
+  `  - { id: ${id}, name: ${id}-name, repo: acme/${id}, path: ${path} }\n`;
+
+describe('review fixes', () => {
+  test('a branch probe that fails is a warning, not a blank', async () => {
+    const status = await probeProject(
+      folder('slow'),
+      fakeGit({ 'rev-parse': 'true', branch: new Error('git timed out after 2000 ms') }),
+    );
+    expect(status).toEqual({ warnings: ['no branch: git timed out after 2000 ms'] });
+  });
+
+  test("the default branch is origin's, never the checked-out one", async () => {
+    const common = {
+      'rev-parse': '/r/api',
+      remote: 'git@github.com:acme/api.git',
+      branch: 'feature',
+    };
+    const advertised = await readRepo(
+      '/r/api',
+      fakeGit({
+        ...common,
+        'ls-remote': 'ref: refs/heads/trunk\tHEAD\nabc123\tHEAD\n',
+        'symbolic-ref': 'origin/stale',
+      }),
+    );
+    expect(advertised.defaultBranch).toBe('trunk');
+    const cached = await readRepo(
+      '/r/api',
+      fakeGit({ ...common, 'ls-remote': new Error('offline'), 'symbolic-ref': 'origin/develop' }),
+    );
+    expect(cached.defaultBranch).toBe('develop');
+    const unknown = await readRepo(
+      '/r/api',
+      fakeGit({ ...common, 'ls-remote': new Error('offline'), 'symbolic-ref': new Error('none') }),
+    );
+    expect(unknown.defaultBranch).toBeUndefined();
+    expect(branchFromLsRemote('abc\tHEAD\n')).toBeUndefined();
+  });
+
+  test('a folder already listed through a symlink is not added again', async () => {
+    const api = repo('linked', 'git@github.com:acme/linked.git');
+    const link = join(temp, `link-${++count}`);
+    symlinkSync(api, link);
+    const config = folder('config');
+    mkdirSync(join(config, 'dash'));
+    writeFileSync(join(config, 'dash', 'projects.yaml'), `projects:\n${line('linked', link)}`);
+    const again = await dash(['projects', 'add', api, '--id', 'other'], { config });
+    expect(again.code).toBe(1);
+    expect(again.stderr).toContain('is already project linked');
+  });
+
+  test('an add that would make the file invalid writes nothing', async () => {
+    const config = folder('config');
+    mkdirSync(join(config, 'dash'));
+    const file = join(config, 'dash', 'projects.yaml');
+    writeFileSync(file, `projects:\n${line('web')}`);
+    const before = readFileSync(file, 'utf8');
+    const api = repo('named', 'git@github.com:acme/named.git');
+    const result = await dash(['projects', 'add', api, '--name', ''], { config });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('give the project a name');
+    expect(readFileSync(file, 'utf8')).toBe(before);
+
+    const blank = await dash(['projects', 'add', api, '--name', '   '], { config });
+    expect(blank.code).toBe(1);
+    expect(readFileSync(file, 'utf8')).toBe(before);
+
+    const fresh = folder('config');
+    expect((await dash(['projects', 'add', api, '--agent', '  '], { config: fresh })).code).toBe(1);
+    expect(existsSync(join(fresh, 'dash', 'projects.yaml'))).toBe(false);
+  });
+
+  test('a symlinked projects file stays a link; the file it points to changes', async () => {
+    const config = folder('config');
+    mkdirSync(join(config, 'dash'));
+    const real = join(folder('dotfiles'), 'projects.yaml');
+    writeFileSync(real, `projects:\n${line('web')}`);
+    const link = join(config, 'dash', 'projects.yaml');
+    symlinkSync(real, link);
+    const api = repo('through', 'git@github.com:acme/through.git');
+    expect((await dash(['projects', 'add', api, '--id', 'through'], { config })).code).toBe(0);
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(readFileSync(real, 'utf8')).toContain('id: through');
+    expect((await dash(['projects', 'rm', 'web', '--yes'], { config })).code).toBe(0);
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(readFileSync(real, 'utf8')).not.toContain('id: web');
+  });
+
+  test('two adds at once cannot both take the same id', async () => {
+    const config = folder('config');
+    const one = repo('one', 'git@github.com:acme/one.git');
+    const two = repo('two', 'git@github.com:acme/two.git');
+    const results = await Promise.all([
+      dash(['projects', 'add', one, '--id', 'same'], { config }),
+      dash(['projects', 'add', two, '--id', 'same'], { config }),
+    ]);
+    expect(results.map((r) => r.code).toSorted()).toEqual([0, 2]);
+    const listed = await dash(['projects', '--json'], { config });
+    expect(listed.code).toBe(0);
+    expect((JSON.parse(listed.stdout) as unknown[]).length).toBe(1);
+  });
+
+  test('the lock lets one change through at a time and clears a stale lock', async () => {
+    const dir = folder('lock');
+    const order: string[] = [];
+    const slow = (name: string) =>
+      withProjectsLock(dir, async () => {
+        order.push(`${name} in`);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        order.push(`${name} out`);
+      });
+    await Promise.all([slow('a'), slow('b')]);
+    expect(order).toEqual(['a in', 'a out', 'b in', 'b out']);
+
+    writeFileSync(join(dir, '.dash-projects.lock'), '1');
+    const { utimesSync } = await import('node:fs');
+    utimesSync(join(dir, '.dash-projects.lock'), new Date(0), new Date(0));
+    expect(await withProjectsLock(dir, () => 'got it')).toBe('got it');
+  });
+
+  test('rm finds an id written as an alias, and keeps aliases to the removed entry', async () => {
+    const config = folder('config');
+    mkdirSync(join(config, 'dash'));
+    const file = join(config, 'dash', 'projects.yaml');
+    writeFileSync(
+      file,
+      [
+        'projects:',
+        '  - { name: &label api, id: *label, repo: acme/api, path: /a }',
+        '  - { id: one, name: &shared Shared, repo: acme/one, path: /o }',
+        '  - { id: two, name: *shared, repo: acme/two, path: /t }',
+        '',
+      ].join('\n'),
+    );
+    const aliased = await dash(['projects', 'rm', 'api', '--yes'], { config });
+    expect(aliased.code).toBe(0);
+    expect(readFileSync(file, 'utf8')).not.toContain('acme/api');
+
+    const anchored = await dash(['projects', 'rm', 'one', '--yes'], { config });
+    expect(anchored.code).toBe(0);
+    const listed = JSON.parse((await dash(['projects', '--json'], { config })).stdout) as {
+      id: string;
+      name: string;
+    }[];
+    expect(listed.map((p) => [p.id, p.name])).toEqual([['two', 'Shared']]);
+  });
+
+  test("dash open uses the config's terminal settings; --terminal picks only the adapter", () => {
+    const config = folder('config');
+    mkdirSync(join(config, 'dash'));
+    writeFileSync(
+      join(config, 'dash', 'config.yaml'),
+      'terminal: { adapter: herdr, bin: { herdrApp: /opt/herdr/herdr } }\nwidgets: [{ bad }]\n',
+    );
+    const env = { XDG_CONFIG_HOME: config };
+    const shared = { json: false, verbose: false, color: true, yes: false } as const;
+    expect(terminalSettings(shared, env)).toEqual({
+      adapter: 'herdr',
+      bin: { herdrApp: '/opt/herdr/herdr' },
+    });
+    expect(terminalSettings({ ...shared, terminal: 'rex' }, env)).toEqual({
+      adapter: 'rex',
+      bin: { herdrApp: '/opt/herdr/herdr' },
+    });
+  });
+
+  test('a reload looks for the file again: a new projects.yaml wins over projects.json', () => {
+    const dir = folder('found');
+    writeFileSync(
+      join(dir, 'projects.json'),
+      JSON.stringify({ projects: [{ id: 'json', name: 'J', repo: 'acme/j', path: '/j' }] }),
+    );
+    const config = { kind: 'file' as const, path: join(dir, 'config.yaml'), explicit: false };
+    const store = fileProjectsStore(() => findProjects(config));
+    expect(store.projects().map((p) => p.id)).toEqual(['json']);
+    writeFileSync(join(dir, 'projects.yaml'), `projects:\n${line('yaml')}`);
+    store.reload();
+    expect(store.projects().map((p) => p.id)).toEqual(['yaml']);
+  });
+
+  test('watching starts once a missing config folder appears', async () => {
+    const dir = join(temp, `later-${++count}`);
+    const config = { kind: 'file' as const, path: join(dir, 'config.yaml'), explicit: false };
+    const store = fileProjectsStore(() => findProjects(config), { pollMs: 20 });
+    const stop = store.watch();
+    try {
+      mkdirSync(dir);
+      writeFileSync(join(dir, 'projects.yaml'), `projects:\n${line('first')}`);
+      await eventually(() => expect(store.projects().map((p) => p.id)).toEqual(['first']));
+      writeFileSync(join(dir, 'projects.yaml'), `projects:\n${line('first')}${line('second')}`);
+      await eventually(() =>
+        expect(store.projects().map((p) => p.id)).toEqual(['first', 'second']),
+      );
+    } finally {
+      stop();
+    }
   });
 });

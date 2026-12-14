@@ -5,7 +5,7 @@
 Your projects, from the projects file next to your config
 (`~/.config/dash/projects.yaml`), each with the git branch its folder is on.
 Press Enter to jump to the project's tab, or to open one in its folder. See
-[the projects file](../../../docs/projects.md) for how to write it.
+[the projects file](../projects.md) for how to write it.
 
 ## Example
 

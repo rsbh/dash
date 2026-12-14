@@ -30,6 +30,15 @@ export function filterRows(rows: readonly ProjectRow[], query: string): ProjectR
 
 type Notice = { text: string; error: boolean };
 
+/** What bound actions see: `{{id}}`, `{{name}}`, `{{repo}}`, `{{path}}`, `{{branch}}`. */
+const itemOf = (row: ProjectRow) => ({
+  id: row.id,
+  name: row.name,
+  repo: row.repo,
+  path: row.path,
+  branch: row.branch ?? '',
+});
+
 function List({
   rows: all,
   ctx,
@@ -50,35 +59,40 @@ function List({
   const found = rows.findIndex((r) => r.id === selection.id);
   const index = found === -1 ? Math.max(0, Math.min(selection.index, rows.length - 1)) : found;
   const selected = rows[index];
+  // Its project went away: keep the one that took its place, so the next
+  // reload follows that project rather than whatever lands at this index.
+  if (found === -1 && selected && selection.id !== selected.id) {
+    setSelection({ id: selected.id, index });
+  }
 
   // What keys build on, ahead of the next redraw (keys can come faster).
   const pending = useRef({ id: selected?.id, index, filter, typing });
   useEffect(() => {
     Object.assign(pending.current, { id: selected?.id, index, filter, typing });
   });
+  // Published as the key arrives, not after the next render: the dashboard
+  // may handle the very next key (a bound action) before that.
+  const publish = (row: ProjectRow | undefined) => ctx.setSelection(row && itemOf(row));
   const setFilter = (next: string) => {
-    pending.current.filter = next;
+    const now = pending.current;
+    now.filter = next;
     setFilterState(next);
+    const list = filterRows(all, next);
+    const byId = list.findIndex((r) => r.id === now.id);
+    publish(list[byId === -1 ? 0 : byId]);
   };
   const setTyping = (next: boolean) => {
     pending.current.typing = next;
     setTypingState(next);
+    // On at once, so the next key is text; off after the render (the effect
+    // below), so the Enter that ends the filter never reaches a bound action.
+    if (next) ctx.setTextEntry(true);
   };
 
   useEffect(() => ctx.setTextEntry(typing), [ctx, typing]);
   useEffect(() => ctx.setKeyHints(typing ? FILTER_HINTS : LIST_HINTS), [ctx, typing]);
   useEffect(() => {
-    ctx.setSelection(
-      selected
-        ? {
-            id: selected.id,
-            name: selected.name,
-            repo: selected.repo,
-            path: selected.path,
-            branch: selected.branch ?? '',
-          }
-        : undefined,
-    );
+    ctx.setSelection(selected && itemOf(selected));
   }, [ctx, selected]);
   // Gone (an error or empty view took its place): nothing to act on, no text entry.
   useEffect(
@@ -112,6 +126,7 @@ function List({
       now.id = row?.id;
       now.index = to;
       setSelection({ id: row?.id, index: to });
+      publish(row);
     };
     if (input === 'j' || key.downArrow) return move(Math.min(list.length - 1, at + 1));
     if (input === 'k' || key.upArrow) return move(Math.max(0, at - 1));
