@@ -59,9 +59,11 @@ function TodoList({
   const all = local?.base === data.items ? local.items : data.items;
   const items = useMemo(() => visibleItems(all, options.showDone), [all, options.showDone]);
   // The selected item, and where it was, so a deleted item's neighbour takes over.
-  const [selection, setSelection] = useState<{ id?: string; index: number }>({
+  // `seq` counts the moves keys made, so a redraw can tell whether it shows the latest.
+  const [selection, setSelection] = useState<{ id?: string; index: number; seq: number }>({
     id: items[0]?.id,
     index: 0,
+    seq: 0,
   });
   const [mode, setModeState] = useState<Mode>({ kind: 'list' });
   const [draft, setDraftState] = useState('');
@@ -79,13 +81,20 @@ function TodoList({
   const pending = useRef<{
     id?: string;
     index: number;
+    /** The last move keys made; the selection on screen may not show it yet. */
+    seq: number;
     confirm?: string;
     mode: Mode;
     draft: string;
     submitting: boolean;
-  }>({ id: selected?.id, index, mode, draft, submitting: false });
+  }>({ id: selected?.id, index, seq: 0, mode, draft, submitting: false });
   useEffect(() => {
-    Object.assign(pending.current, { id: selected?.id, index, mode, draft });
+    Object.assign(pending.current, { mode, draft });
+    // A redraw from before the latest move (a reload, say) must not undo it:
+    // the next key would then move from the old row.
+    if (selection.seq === pending.current.seq) {
+      Object.assign(pending.current, { id: selected?.id, index });
+    }
   });
   // The list keys act on, with writes still in flight applied (see PendingList).
   const [pendingList] = useState(() => new PendingList(all));
@@ -99,9 +108,9 @@ function TodoList({
     setDraftState(pending.current.draft);
   };
   const setSelected = (list: readonly TodoItem[], i: number, id = list[i]?.id) => {
-    pending.current.id = id;
-    pending.current.index = i;
-    setSelection({ id, index: i });
+    const seq = pending.current.seq + 1;
+    Object.assign(pending.current, { id, index: i, seq });
+    setSelection({ id, index: i, seq });
   };
 
   const typing = mode.kind !== 'list';

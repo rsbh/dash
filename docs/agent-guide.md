@@ -100,6 +100,13 @@ dash keeps its files in `$XDG_CONFIG_HOME/dash/`, or `~/.config/dash/`:
 path, or says that there is none yet and where to create it. With no config file, dash shows a
 default layout.
 
+With no config yet, `dash init --print --yes` shows a starter config and projects file built from
+this machine: widgets whose tokens and programs are present, and the git repositories in
+`~/code`, `~/projects` and `~/src` (`--scan <dirs>` names others). Show it to the person, then
+`dash init --yes` writes the files: give it the same `--scan`, `--theme` and `--agent` as the
+preview, or it writes something else. It never replaces an existing file unless `--force` is given,
+and then keeps a backup. Without a terminal, `dash init` needs `--yes` or `--print`.
+
 A config is a grid and the widgets placed on it:
 
 ```yaml
@@ -249,6 +256,32 @@ Examples:
 dash help
 dash help start
 dash help --json
+```
+
+### `dash init`
+
+Set dash up: find your tools and repositories, and write a starter config
+
+```
+dash init [--scan <dirs>] [--theme <name>] [--agent <name>] [--force] [--print] [--yes]
+```
+
+Options:
+
+- `--scan <dirs>`: Look for repositories here, comma-separated (default: ~/code, ~/projects, ~/src)
+- `--theme <name>`: The theme (default: default)
+- `--agent <name>`: The coding agent: claude or codex (default: the first one installed)
+- `--force`: Replace existing files without asking, keeping a backup of each
+- `--print`: Print the files instead of writing them
+- `--yes`: Do not ask for confirmation
+
+Examples:
+
+```sh
+dash init
+dash init --yes --scan ~/work,~/oss
+dash init --print --yes
+dash init --yes --force --theme dark --agent codex
 ```
 
 ### `dash open`

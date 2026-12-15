@@ -28,8 +28,10 @@ export function defaultConfig(suggestedPath: string, home?: string): DashConfig 
           text: [
             'This is the default layout.',
             '',
-            `Create ${path} to choose your own widgets and grid.`,
-            'See docs/config.md for the format. dash reloads the file when you save it.',
+            'Run dash init to set dash up: it finds your tools and repositories',
+            `and writes ${path} with widgets that work here.`,
+            '',
+            'Or write it yourself: see docs/config.md. dash reloads it when you save.',
           ].join('\n'),
         },
       },

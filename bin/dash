@@ -12,7 +12,7 @@
 
 # Subcommands of the TUI. A first argument listed here is never treated as a
 # script file, even when a file with that name exists in the current folder.
-SUBCOMMANDS='ctl doctor help open pane projects skill start themes widgets'
+SUBCOMMANDS='ctl doctor help init open pane projects skill start themes widgets'
 
 # Fallback locations of the system shell, after searching PATH.
 DASH_SHELL_FALLBACKS=${DASH_SHELL_FALLBACKS-/bin/dash /usr/bin/dash}
@@ -109,7 +109,7 @@ fi
 
 node_bin=${DASH_NODE:-node}
 if ! command -v "$node_bin" >/dev/null 2>&1; then
-  printf 'dash: Node.js 22 or newer is required to run the dashboard (node not found)\n' >&2
+  printf 'dash: Node.js 24 or newer is required to run the dashboard (node not found)\n' >&2
   exit 127
 fi
 exec "$node_bin" "$pkg_dir/dist/cli.js" "$@"

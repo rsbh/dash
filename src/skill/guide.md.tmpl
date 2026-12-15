@@ -95,6 +95,13 @@ dash keeps its files in `$XDG_CONFIG_HOME/dash/`, or `~/.config/dash/`:
 path, or says that there is none yet and where to create it. With no config file, dash shows a
 default layout.
 
+With no config yet, `dash init --print --yes` shows a starter config and projects file built from
+this machine: widgets whose tokens and programs are present, and the git repositories in
+`~/code`, `~/projects` and `~/src` (`--scan <dirs>` names others). Show it to the person, then
+`dash init --yes` writes the files: give it the same `--scan`, `--theme` and `--agent` as the
+preview, or it writes something else. It never replaces an existing file unless `--force` is given,
+and then keeps a backup. Without a terminal, `dash init` needs `--yes` or `--print`.
+
 A config is a grid and the widgets placed on it:
 
 ```yaml
