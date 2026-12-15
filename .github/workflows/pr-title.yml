@@ -1,9 +1,9 @@
 name: PR title
 
-# Squash merges use the PR title as the commit message, and release-please
-# reads those to pick the next version and write the changelog: a title must
-# be a Conventional Commit, such as "feat: add a clock widget" or
-# "fix(ctl): quit closes the pane".
+# Squash merges use the PR title as the commit message, so titles follow
+# Conventional Commits (see CONTRIBUTING.md), such as "feat: add a clock
+# widget" or "fix(ctl): quit closes the pane". Generated release notes read
+# well because of it.
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
