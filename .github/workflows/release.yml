@@ -8,8 +8,9 @@ name: Release
 # release, the npm package, and the Homebrew formula in rsbh/homebrew-tap.
 # See docs/releasing.md.
 #
-# Secrets: NPM_TOKEN (unless npm trusted publishing is set up for this
-# workflow), HOMEBREW_TAP_TOKEN (contents: write on rsbh/homebrew-tap).
+# npm: trusted publishing (no token): npm trusts this workflow in this repo
+# through GitHub's OIDC token. Secret: HOMEBREW_TAP_TOKEN (contents: write on
+# rsbh/homebrew-tap).
 on:
   release:
     types: [published]
@@ -111,7 +112,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write # npm provenance, and trusted publishing when set up
+      id-token: write # npm trusted publishing and provenance
     steps:
       - uses: actions/checkout@v7
         with:
@@ -123,6 +124,8 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
+      - name: npm 11.5.1 or newer (needed for trusted publishing)
+        run: npm install -g npm@11
       - run: bun install --frozen-lockfile
       - name: Set the version from the tag
         run: npm pkg set version="${{ needs.check.outputs.version }}"
@@ -130,7 +133,6 @@ jobs:
       # out under the `next` tag, so `npm i -g @rsbh/dash` keeps the latest.
       - name: Publish
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           VERSION: ${{ needs.check.outputs.version }}
         run: |
           case $VERSION in

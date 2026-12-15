@@ -31,10 +31,10 @@ gh release create v0.2.0 --target main --generate-notes
 
 ## One-time setup
 
-| Where             | What                                                                                                                                                                                           |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| npm               | Claim `@rsbh/dash`, then either add **trusted publishing** for `rsbh/dash`, workflow `release.yml` (preferred: no token), or create an automation token and save it as the `NPM_TOKEN` secret. |
-| GitHub, rsbh/dash | Secret `HOMEBREW_TAP_TOKEN`: a fine-grained token with **Contents: read and write** on `rsbh/homebrew-tap` only.                                                                               |
+| Where             | What                                                                                                                                                                                                      |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| npm               | On npmjs.com, @rsbh/dash → Settings → **Trusted publishing**: GitHub Actions, repository `rsbh/dash`, workflow `release.yml`. No token or secret: the workflow proves who it is with GitHub's OIDC token. |
+| GitHub, rsbh/dash | Secret `HOMEBREW_TAP_TOKEN`: a fine-grained token with **Contents: read and write** on `rsbh/homebrew-tap` only.                                                                                          |
 
 ## Build and test locally
 
