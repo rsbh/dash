@@ -2,3 +2,4 @@ openspec/
 node_modules/
 dist/
 coverage/
+dist-bin/

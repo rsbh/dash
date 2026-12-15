@@ -14,6 +14,7 @@ Usage
 
 Commands
   ctl       Control a running dash: status, focus, zoom, select, notify, quit…
+  doctor    Check the install, config and integrations, with a fix for each problem
   help      Show help for dash or for one command
   open      Show a project's tab, or open one in its folder (in Rex or Herdr)
   pane      Open dash in a pane beside yours (Rex or Herdr), or show the one already there
@@ -112,6 +113,28 @@ Examples
   $ dash ctl select board ENG-123
   $ dash ctl notify "PR #42 is ready for review" --level success
   $ dash ctl quit
+```
+
+### `dash doctor`
+
+```
+Check the install, config and integrations, with a fix for each problem
+
+Usage
+  $ dash doctor [--json]
+
+Shared options
+  --config <path>                   Use this config file
+  --projects <path>                 Use this projects file
+  --terminal <auto|rex|herdr|none>  Control this terminal instead of the detected one (overrides the config)
+  --json                            Print one JSON document to stdout
+  --no-color                        Do not use colors
+  --verbose                         Print more detail to stderr
+  --help                            Show help for this command
+
+Examples
+  $ dash doctor
+  $ dash doctor --json
 ```
 
 ### `dash help`

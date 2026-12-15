@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -17,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, test } from 'bun:test';
 import { SUBCOMMANDS, decide, findSystemDash, runSystemDash } from '../src/shell-guard.js';
 import { guardCases, type GuardCase } from './shell-guard.cases.js';
+import { buildBinary, TARGETS, type Target } from '../scripts/build-binaries.js';
 
 const launcherSource = fileURLToPath(new URL('../bin/dash', import.meta.url));
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'dash-guard-')));
@@ -197,6 +199,129 @@ describe('shell guard: bin/dash launcher', () => {
 
   test('launcher is executable', () => {
     expect(statSync(launcherSource).mode & 0o111).not.toBe(0);
+  });
+});
+
+/** The release target this machine runs, as scripts/build-binaries.ts names it. */
+const hostTarget = `${process.platform}-${process.arch}` as Target;
+const canBuild = (TARGETS as readonly string[]).includes(hostTarget);
+
+/**
+ * A standalone binary built for this machine, once for both suites below
+ * (`DASH_GUARD_TEST=1` makes it print `TUI <args>` instead of opening dash).
+ */
+let builtBinary: Promise<string> | undefined;
+const binary = () =>
+  (builtBinary ??= (async () => {
+    const out = join(root, 'built', 'dash');
+    mkdirSync(join(root, 'built'), { recursive: true });
+    await buildBinary(hostTarget, out);
+    return out;
+  })());
+
+/** Runs a guard case against `command`, with a fake system dash and nothing else on PATH. */
+function runCase(command: string, c: GuardCase, dir: string, extraPath: string[] = []) {
+  const sysBin = join(dir, 'sys-bin');
+  const cwd = join(dir, 'cwd');
+  mkdirSync(sysBin, { recursive: true });
+  mkdirSync(cwd, { recursive: true });
+  writeExecutable(join(sysBin, 'dash'), '#!/bin/sh\necho "SHELL $*"\nexit 7\n');
+  const fakeNode = join(dir, 'fake-node');
+  writeExecutable(fakeNode, '#!/bin/sh\necho "NODE $*"\n');
+  for (const file of c.files ?? []) writeFileSync(join(cwd, file), 'echo from-file\n');
+  const options = {
+    cwd,
+    env: {
+      PATH: [...extraPath, sysBin, toolsDir].join(':'),
+      DASH_SHELL_FALLBACKS: '',
+      DASH_GUARD_TEST: '1',
+      DASH_NODE: fakeNode,
+    },
+  };
+  const result = c.stdinTty
+    ? spawnWithTty(command, c.args, options)
+    : spawnSync(command, c.args, { ...options, input: '', encoding: 'utf8' });
+  return { status: result.status, stdout: (result.stdout ?? '').replaceAll('\r', '') };
+}
+
+/** The shared table, minus cases with their own subcommand list (the binary has the real one). */
+const realListCases = guardCases.filter((c) => c.subcommands === undefined);
+
+describe.skipIf(!canBuild)('shell guard: standalone binary', () => {
+  realListCases.forEach((c, index) => {
+    test(
+      c.name,
+      async () => {
+        const { status, stdout } = runCase(await binary(), c, join(root, `bin-case-${index}`));
+        if (c.expect === 'shell') {
+          expect(stdout).toContain(`SHELL ${c.args.join(' ')}`.trimEnd());
+          expect(status).toBe(7);
+        } else {
+          expect(stdout).toContain(`TUI ${c.args.join(' ')}`.trimEnd());
+        }
+      },
+      60_000,
+    );
+  });
+
+  test.skipIf(!existsSync('/bin/dash'))(
+    'real /bin/dash: output and exit code pass through',
+    async () => {
+      const env = { PATH: toolsDir, DASH_SHELL_FALLBACKS: '/bin/dash /usr/bin/dash' };
+      const path = await binary();
+      const run = (args: string[], input = '') =>
+        spawnSync(path, args, { env, input, encoding: 'utf8' });
+      const command = run(['-c', 'echo hi; exit 3']);
+      expect(command.stdout).toBe('hi\n');
+      expect(command.status).toBe(3);
+      expect(run([], 'echo piped\n').stdout).toBe('piped\n');
+    },
+    60_000,
+  );
+
+  test('exits 127 and names the checked paths when no system dash exists', async () => {
+    const result = spawnSync(await binary(), ['-c', 'true'], {
+      env: { PATH: toolsDir, DASH_SHELL_FALLBACKS: '/nope/dash' },
+      encoding: 'utf8',
+    });
+    expect(result.status).toBe(127);
+    expect(result.stderr).toContain('/nope/dash');
+  }, 60_000);
+});
+
+describe.skipIf(!canBuild)('shell guard: launcher + binary (Homebrew, installer)', () => {
+  /** <prefix>/bin/dash (the launcher) and <prefix>/libexec/dash/dash, linked from a PATH folder like brew does. */
+  const makePair = async (dir: string) => {
+    const prefix = join(dir, 'prefix');
+    mkdirSync(join(prefix, 'bin'), { recursive: true });
+    mkdirSync(join(prefix, 'libexec', 'dash'), { recursive: true });
+    writeExecutable(join(prefix, 'bin', 'dash'), readFileSync(launcherSource, 'utf8'));
+    copyFileSync(await binary(), join(prefix, 'libexec', 'dash', 'dash'));
+    chmodSync(join(prefix, 'libexec', 'dash', 'dash'), 0o755);
+    const linked = join(dir, 'brew-bin');
+    mkdirSync(linked, { recursive: true });
+    symlinkSync(join(prefix, 'bin', 'dash'), join(linked, 'dash'));
+    return linked;
+  };
+
+  realListCases.forEach((c, index) => {
+    test(
+      c.name,
+      async () => {
+        const dir = join(root, `pair-case-${index}`);
+        const linked = await makePair(dir);
+        const { status, stdout } = runCase(join(linked, 'dash'), c, dir, [linked]);
+        if (c.expect === 'shell') {
+          expect(stdout).toContain(`SHELL ${c.args.join(' ')}`.trimEnd());
+          expect(status).toBe(7);
+        } else {
+          // The binary, not Node.
+          expect(stdout).toContain(`TUI ${c.args.join(' ')}`.trimEnd());
+          expect(stdout).not.toContain('NODE');
+        }
+      },
+      60_000,
+    );
   });
 });
 

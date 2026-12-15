@@ -62,6 +62,12 @@ export type CommandResult = {
   data?: unknown;
   /** Printed to stdout in human mode. */
   text?: string;
+  /**
+   * The exit code, after the output is printed: for a command whose answer is
+   * itself a failure (doctor finding errors). Default 0; throw a CliError
+   * for a command that could not do its job.
+   */
+  exitCode?: number;
 };
 
 export type Command<F extends FlagSpecs = FlagSpecs> = {

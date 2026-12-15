@@ -231,7 +231,7 @@ export async function runCli(argv: string[], io: RouterIO): Promise<RouteOutcome
     });
 
     print(io, json, result);
-    return { kind: 'exit', code: EXIT_OK };
+    return { kind: 'exit', code: result.exitCode ?? EXIT_OK };
   } catch (error) {
     return { kind: 'exit', code: printError(error, io, json, verbose, command) };
   }

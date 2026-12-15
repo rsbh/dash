@@ -151,6 +151,22 @@ The coding agents dash can start (`claude` and `codex` are built in) and how
 start work picks the project and prepares the branch. All optional; see
 [start-work.md](start-work.md).
 
+## `updates`
+
+Once a day dash checks for a newer release and shows how to upgrade at the right end of the footer.
+See [install.md](install.md#updates).
+
+```yaml
+updates:
+  check: false # never check
+```
+
+| Field   | Default | Meaning                                                 |
+| ------- | ------- | ------------------------------------------------------- |
+| `check` | `true`  | Look for a newer release once a day, in the background. |
+
+`DASH_NO_UPDATE_CHECK=1` in the environment turns the check off too.
+
 ## `grid`
 
 | Field     | Type                       | Default | Meaning                                         |
