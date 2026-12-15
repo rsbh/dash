@@ -1,5 +1,14 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -184,6 +193,50 @@ describe('dash skill install', () => {
     const result = await dash(['skill', 'add'], root);
     expect(result.code).toBe(2);
     expect(result.stderr).toContain('install');
+  });
+});
+
+describe('a SKILL.md dash cannot read', () => {
+  // Root reads any file, so the permission cannot make it unreadable.
+  const asRoot = process.getuid?.() === 0;
+
+  test.skipIf(asRoot)('is not replaced, even with --force, and the error is shown', async () => {
+    const home = join(root, 'home-unreadable');
+    const file = join(userSkillDir(home), 'SKILL.md');
+    await mkdir(userSkillDir(home), { recursive: true });
+    await writeFile(file, 'my own skill');
+    await chmod(file, 0o000);
+    try {
+      for (const args of [
+        ['skill', 'install'],
+        ['skill', 'install', '--force'],
+      ]) {
+        const result = await dash(args, home);
+        expect(result.code).toBe(1);
+        expect(result.stderr).toContain('Cannot read');
+        expect(result.stderr).toContain('left as it is');
+      }
+    } finally {
+      await chmod(file, 0o644);
+    }
+    expect(await readFile(file, 'utf8')).toBe('my own skill');
+  });
+
+  test.skipIf(asRoot)('is not removed, and is not reported as missing', async () => {
+    const home = join(root, 'home-unreadable-rm');
+    const file = join(userSkillDir(home), 'SKILL.md');
+    await mkdir(userSkillDir(home), { recursive: true });
+    await writeFile(file, 'my own skill');
+    await chmod(file, 0o000);
+    try {
+      const result = await dash(['skill', 'uninstall'], home);
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain('Cannot read');
+      expect(result.stdout).not.toContain('No dash skill');
+    } finally {
+      await chmod(file, 0o644);
+    }
+    expect(await readFile(file, 'utf8')).toBe('my own skill');
   });
 });
 

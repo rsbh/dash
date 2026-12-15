@@ -62,7 +62,31 @@ export function projectSkillDir(repoRoot: string): string {
   return join(repoRoot, '.claude', 'skills', 'dash');
 }
 
-const readText = (path: string) => readFile(path, 'utf8').catch(() => undefined);
+/**
+ * The file's text, or undefined when there is no file. Any other failure
+ * (no permission, a folder in the way) is thrown: a file dash cannot read is
+ * not one it may replace or remove.
+ */
+async function readText(path: string): Promise<string | undefined> {
+  try {
+    return await readFile(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw new SkillReadError(path, error);
+  }
+}
+
+/** SKILL.md exists but could not be read, so dash leaves it alone. */
+export class SkillReadError extends Error {
+  constructor(
+    readonly path: string,
+    cause: unknown,
+  ) {
+    super(`cannot read ${path}: ${cause instanceof Error ? cause.message : String(cause)}`, {
+      cause,
+    });
+  }
+}
 
 export type InstallResult = { path: string; replaced: boolean };
 

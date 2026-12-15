@@ -16,6 +16,7 @@ import {
   type InstallMethod,
 } from './method.js';
 import { isNewer } from './update.js';
+import { ENTERPRISE_HOST_ENV, ENTERPRISE_TOKEN_ENV, TOKEN_ENV } from '../widgets/_github/api.js';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -204,6 +205,45 @@ function fileChecks(deps: DoctorDeps): Check[] {
   return checks;
 }
 
+/**
+ * The GitHub token the PR widgets and `dash start` read: GITHUB_TOKEN for
+ * github.com, and GH_ENTERPRISE_TOKEN for the host GH_HOST names. They never
+ * use gh's login, so that is not what is checked.
+ */
+function githubChecks(env: Env): Check[] {
+  const checks: Check[] = [
+    env[TOKEN_ENV]
+      ? { id: 'github', name: 'GitHub', status: 'ok', detail: `${TOKEN_ENV} is set (github.com)` }
+      : {
+          id: 'github',
+          name: 'GitHub',
+          status: 'note',
+          detail: `${TOKEN_ENV} is not set: the PR widgets and dash start on a PR need it`,
+          fix: `export ${TOKEN_ENV}=$(gh auth token) in your shell profile, or make a token at https://github.com/settings/tokens (repo scope for private repos), then restart dash`,
+        },
+  ];
+  const host = env[ENTERPRISE_HOST_ENV];
+  if (host && host.toLowerCase() !== 'github.com') {
+    checks.push(
+      env[ENTERPRISE_TOKEN_ENV]
+        ? {
+            id: 'github-enterprise',
+            name: 'GitHub Ent.',
+            status: 'ok',
+            detail: `${ENTERPRISE_TOKEN_ENV} is set (${host})`,
+          }
+        : {
+            id: 'github-enterprise',
+            name: 'GitHub Ent.',
+            status: 'note',
+            detail: `${ENTERPRISE_HOST_ENV}=${host}, but ${ENTERPRISE_TOKEN_ENV} is not set: widgets on ${host} need it`,
+            fix: `make a token on ${host}, export ${ENTERPRISE_TOKEN_ENV}=…, then restart dash`,
+          },
+    );
+  }
+  return checks;
+}
+
 async function integrationChecks(deps: DoctorDeps): Promise<Check[]> {
   const checks: Check[] = [];
   const program = (id: string, name: string, command: string, without: string, fix: string) => {
@@ -234,32 +274,7 @@ async function integrationChecks(deps: DoctorDeps): Promise<Check[]> {
     program('hc', 'Herdr hc', 'hc', 'dash cannot type into Herdr panes', 'install Herdr’s hc CLI');
   }
 
-  const gh = deps.findProgram('gh');
-  if (!gh) {
-    checks.push({
-      id: 'github',
-      name: 'GitHub',
-      status: 'note',
-      detail: 'gh not found: the PR widgets need it',
-      fix: 'brew install gh, then gh auth login',
-    });
-  } else {
-    const loggedIn = await deps.run(gh, ['auth', 'status']).then(
-      () => true,
-      () => false,
-    );
-    checks.push(
-      loggedIn
-        ? { id: 'github', name: 'GitHub', status: 'ok', detail: `${gh}, logged in` }
-        : {
-            id: 'github',
-            name: 'GitHub',
-            status: 'warning',
-            detail: 'gh is not logged in: the PR widgets cannot load',
-            fix: 'gh auth login',
-          },
-    );
-  }
+  checks.push(...githubChecks(deps.env));
 
   program('claude', 'Claude Code', 'claude', 'start work cannot use it', 'install Claude Code');
   program('codex', 'Codex', 'codex', 'start work cannot use it', 'install Codex');
@@ -277,7 +292,6 @@ async function integrationChecks(deps: DoctorDeps): Promise<Check[]> {
   return checks;
 }
 
-/** Every check, in the order doctor prints them. */
 /** The agent skill: absent is fine, older than this dash is worth fixing. */
 async function skillChecks(deps: DoctorDeps): Promise<Check[]> {
   if (!deps.skill) return [];

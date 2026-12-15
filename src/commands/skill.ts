@@ -7,6 +7,7 @@ import { systemGit } from '../projects/git.js';
 import { renderGuide } from '../skill/guide.js';
 import {
   ForeignSkillError,
+  SkillReadError,
   installSkill,
   projectSkillDir,
   uninstallSkill,
@@ -81,37 +82,50 @@ export default defineCommand({
       );
     }
     const dir = await skillDir(flags, env);
-
-    if (action === 'install') {
-      try {
-        const { path, replaced } = await installSkill(dir, version, { force: flags.force });
-        return {
-          data: { path, version, replaced },
-          text: `${replaced ? 'Updated' : 'Installed'} the dash skill: ${displayPath(path)}\nClaude Code loads it in new sessions; it tells the agent to run \`dash skill\` for the guide.`,
-        };
-      } catch (error) {
-        if (error instanceof ForeignSkillError) {
-          throw new CliError(
-            'foreign_skill',
-            `${displayPath(error.path)} exists and was not written by dash. Pass --force to replace it.`,
-          );
-        }
-        throw error;
+    try {
+      return await (action === 'install' ? install(dir, flags.force) : uninstall(dir));
+    } catch (error) {
+      if (error instanceof SkillReadError) {
+        throw new CliError(
+          'unreadable_skill',
+          `Cannot read ${displayPath(error.path)}, so it was left as it is: ${error.message.replace(/^cannot read \S+: /, '')}`,
+        );
       }
+      throw error;
     }
-
-    const result = await uninstallSkill(dir);
-    if (!result.removed && result.reason === 'foreign') {
-      throw new CliError(
-        'foreign_skill',
-        `${displayPath(result.path)} was not written by dash, so it was left alone.`,
-      );
-    }
-    return {
-      data: result,
-      text: result.removed
-        ? `Removed ${displayPath(result.path)}${result.removedDir ? ' and its empty folder' : ''}.`
-        : `No dash skill at ${displayPath(result.path)}.`,
-    };
   },
 });
+
+async function install(dir: string, force: boolean | undefined) {
+  try {
+    const { path, replaced } = await installSkill(dir, version, { force });
+    return {
+      data: { path, version, replaced },
+      text: `${replaced ? 'Updated' : 'Installed'} the dash skill: ${displayPath(path)}\nClaude Code loads it in new sessions; it tells the agent to run \`dash skill\` for the guide.`,
+    };
+  } catch (error) {
+    if (error instanceof ForeignSkillError) {
+      throw new CliError(
+        'foreign_skill',
+        `${displayPath(error.path)} exists and was not written by dash. Pass --force to replace it.`,
+      );
+    }
+    throw error;
+  }
+}
+
+async function uninstall(dir: string) {
+  const result = await uninstallSkill(dir);
+  if (!result.removed && result.reason === 'foreign') {
+    throw new CliError(
+      'foreign_skill',
+      `${displayPath(result.path)} was not written by dash, so it was left alone.`,
+    );
+  }
+  return {
+    data: result,
+    text: result.removed
+      ? `Removed ${displayPath(result.path)}${result.removedDir ? ' and its empty folder' : ''}.`
+      : `No dash skill at ${displayPath(result.path)}.`,
+  };
+}

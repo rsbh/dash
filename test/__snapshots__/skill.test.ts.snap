@@ -135,9 +135,21 @@ After an edit:
 
 ## Checking the install
 
-\`dash doctor --json\` checks the install, the config and projects files, and the programs dash
-works with (Rex or Herdr, \`gh\` and its login, coding agents, \`LINEAR_API_KEY\`), with a fix for each
-problem. \`dash --version\` prints the version.
+\`dash doctor --json\` checks the install, the config and projects files, the programs dash works
+with (Rex or Herdr, coding agents) and the tokens it reads, with a fix for each problem.
+\`dash --version\` prints the version.
+
+dash reads tokens from the environment, never from the config:
+
+| Token                 | Needed by                                                        |
+| --------------------- | ---------------------------------------------------------------- |
+| \`GITHUB_TOKEN\`        | The PR and review widgets, and \`dash start\` on a PR (github.com) |
+| \`GH_ENTERPRISE_TOKEN\` | The same on GitHub Enterprise, with \`GH_HOST\` set to that host   |
+| \`LINEAR_API_KEY\`      | The Linear board, and \`dash start\` on a Linear story             |
+
+Being logged in with \`gh\` is not enough: dash does not use gh's login. To reuse it, the person adds
+\`export GITHUB_TOKEN=$(gh auth token)\` to their shell profile and restarts dash. Never write a token
+into a dash file.
 
 ## Exit codes
 
