@@ -129,6 +129,11 @@ const Cell = memo(function Cell({
       copy: system.copy,
       openTab: (tab) => openTab(dataContext.adapter, tab),
       tabsUnavailable: () => tabsUnavailable(dataContext.adapter),
+      tabs: {
+        focus: (ref) => dataContext.adapter.focus(ref),
+        rename: (ref, name) => dataContext.adapter.renameTab(ref, name),
+        close: (ref) => dataContext.adapter.closeTab(ref),
+      },
       findProject: ({ repo }) => projectForRepo(dataContext.projects.projects(), repo),
       startWork,
     }),

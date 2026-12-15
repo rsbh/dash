@@ -3,7 +3,7 @@ import type { Project } from '../projects/load.js';
 import type { ProjectsStore } from '../projects/store.js';
 import type { ZodType } from 'zod';
 import type { ActionItem } from '../actions/template.js';
-import type { AdapterId, TerminalAdapter } from '../terminal/types.js';
+import type { AdapterId, TabRef, TerminalAdapter } from '../terminal/types.js';
 import type { ResourceState } from './use-resource.js';
 import type { Story } from '../start-work/story.js';
 
@@ -61,6 +61,17 @@ export type WidgetCtx = {
    * it can, so a widget can show the choice disabled before it is picked.
    */
   tabsUnavailable: () => string | undefined;
+  /**
+   * The terminal's tabs, for a widget that lists them (from `listTabs` in its
+   * data source): show one, rename it, close it. Each rejects with the
+   * terminal's message when it fails.
+   */
+  tabs: {
+    /** Shows the tab; resolves to whether it is now on screen. */
+    focus: (ref: TabRef) => Promise<boolean>;
+    rename: (ref: TabRef, name: string) => Promise<void>;
+    close: (ref: TabRef) => Promise<void>;
+  };
   /** The project from the projects list whose `repo` is `repo` (owner/name), ignoring case. */
   findProject: (query: { repo: string }) => Project | undefined;
   /**

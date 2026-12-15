@@ -1,0 +1,35 @@
+{
+  "data": {
+    "rows": [
+      {
+        "key": "tab-1",
+        "ref": { "kind": "tab", "adapter": "herdr", "id": "tab-1", "group": "s1" },
+        "name": "ENG-123",
+        "group": "api",
+        "active": true,
+        "program": "claude-code",
+        "status": "working",
+        "statusText": "working",
+        "cwd": "/home/me/code/api"
+      },
+      {
+        "key": "tab-2",
+        "ref": { "kind": "tab", "adapter": "herdr", "id": "tab-2", "group": "s1" },
+        "name": "server",
+        "group": "api",
+        "active": false,
+        "program": "node"
+      },
+      {
+        "key": "tab-3",
+        "ref": { "kind": "tab", "adapter": "herdr", "id": "tab-3", "group": "s2" },
+        "name": "review",
+        "group": "web",
+        "active": true,
+        "program": "claude-code",
+        "status": "needs-input",
+        "statusText": "waiting"
+      }
+    ]
+  }
+}

@@ -47,6 +47,12 @@ export function previewCtx(id = 'preview'): WidgetCtx {
     copy: () => Promise.resolve(),
     openTab: (tab) => Promise.resolve(`opened tab ${tab.name}`),
     tabsUnavailable: () => undefined,
+    // A preview acts on no real tab.
+    tabs: {
+      focus: () => Promise.resolve(true),
+      rename: () => Promise.resolve(),
+      close: () => Promise.resolve(),
+    },
     findProject: () => undefined,
     startWork: () => {},
   };
