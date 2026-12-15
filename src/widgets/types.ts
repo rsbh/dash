@@ -5,6 +5,7 @@ import type { ZodType } from 'zod';
 import type { ActionItem } from '../actions/template.js';
 import type { AdapterId, TerminalAdapter } from '../terminal/types.js';
 import type { ResourceState } from './use-resource.js';
+import type { Story } from '../start-work/story.js';
 
 export type KeyHint = {
   key: string;
@@ -54,6 +55,12 @@ export type WidgetCtx = {
   tabsUnavailable: () => string | undefined;
   /** The project from the projects list whose `repo` is `repo` (owner/name), ignoring case. */
   findProject: (query: { repo: string }) => Project | undefined;
+  /**
+   * Starts work on a story (the `s` key): shows its tab, or picks the project
+   * and branch, asks, and opens a tab with the coding agent. dash reports the
+   * steps in the status line.
+   */
+  startWork: (story: Story) => void;
 };
 
 export type WidgetProps<O, D = undefined> = {

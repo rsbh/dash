@@ -28,6 +28,7 @@ function fakeCtx(refreshMs?: number) {
     openTab: (tab) => Promise.resolve(`opened tab ${tab.name}`),
     tabsUnavailable: () => undefined,
     findProject: () => undefined,
+    startWork: () => {},
   };
   return { ctx, refresh: () => refreshers.forEach((r) => r()) };
 }

@@ -94,7 +94,9 @@ only. Without a UTF-8 locale the markers are `!`, `^`, `-` and `v`.
 ## Keys
 
 When the board has focus: `h`/`l` or ←/→ move between columns, `j`/`k` or ↑/↓
-between cards, `o` opens the issue in the browser and `y` copies its identifier.
+between cards, `s` [starts work](../start-work.md) on the issue (its
+branch, in the right project, with a coding agent in a new tab), `o` opens the
+issue in the browser and `y` copies its identifier.
 `r` refreshes; Tab still moves to the next widget. The selection stays on the
 same issue across refreshes, even when it moves to another column.
 

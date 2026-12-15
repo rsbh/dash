@@ -3,6 +3,7 @@ import type { AnyCommand } from '../cli/command.js';
 import helpCommand from './help.js';
 import openCommand from './open.js';
 import projectsCommand from './projects.js';
+import startCommand from './start.js';
 import themesCommand from './themes.js';
 import widgetsCommand from './widgets.js';
 
@@ -10,6 +11,7 @@ export const commands: readonly AnyCommand[] = [
   helpCommand,
   openCommand,
   projectsCommand,
+  startCommand,
   themesCommand,
   widgetsCommand,
 ];

@@ -58,6 +58,8 @@ export type ReviewState = 'approved' | 'changes' | 'pending';
 export type Pr = {
   number: number;
   title: string;
+  /** The description, as plain text. */
+  body?: string;
   url: string;
   repo: string;
   owner: string;
@@ -78,6 +80,7 @@ export type PrData = { prs: Pr[]; ascii: boolean };
 const nodeSchema = z.object({
   number: z.number(),
   title: z.string(),
+  bodyText: z.string().optional(),
   url: z.string(),
   isDraft: z.boolean(),
   headRefName: z.string(),
@@ -134,6 +137,7 @@ export function parsePrs(json: unknown): Pr[] {
       {
         number: node.number,
         title: node.title,
+        ...(node.bodyText ? { body: node.bodyText } : {}),
         url: node.url,
         repo,
         owner,

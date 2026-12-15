@@ -77,10 +77,12 @@ describe('generated subcommand lists', () => {
     const root = copyRepo('regen');
     writeFileSync(join(root, 'src/commands/doctor.ts'), fixtureCommand);
     const files = Object.fromEntries((await generate(root)).map((f) => [f.path, f.content]));
-    expect(files['bin/dash']).toContain("SUBCOMMANDS='doctor help open projects themes widgets'");
+    // Every command there is, with doctor added, in order.
+    const names = [...commands.map((c) => c.name), 'doctor'].toSorted();
+    expect(files['bin/dash']).toContain(`SUBCOMMANDS='${names.join(' ')}'`);
     // The formatter may wrap the array, so look for each name in order.
     expect(files['src/shell-guard.ts']).toMatch(
-      /'doctor',\s*'help',\s*'open',\s*'projects',\s*'themes',\s*'widgets'/,
+      new RegExp(names.map((name) => `'${name}'`).join(',\\s*')),
     );
     expect(files['src/commands/index.gen.ts']).toContain(
       "import doctorCommand from './doctor.js';",

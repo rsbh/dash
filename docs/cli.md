@@ -16,6 +16,7 @@ Commands
   help      Show help for dash or for one command
   open      Show a project's tab, or open one in its folder (in Rex or Herdr)
   projects  List, add or remove your projects (projects.yaml next to the config)
+  start     Start work on a story or PR: its branch, in its project, with a coding agent in a new tab
   themes    List the available themes with a sample of their colors
   widgets   List the available widgets and whether this machine has what each needs
 
@@ -150,6 +151,38 @@ Examples
   $ dash projects add --tags api,go
   $ dash projects add ~/code/web --repo acme/web
   $ dash projects rm web --yes
+```
+
+### `dash start`
+
+```
+Start work on a story or PR: its branch, in its project, with a coding agent in a new tab
+
+Usage
+  $ dash start <ref> [--project <id>] [--branch <name>] [--agent <name>] [--yes]
+
+Arguments
+  ref  a Linear id (ENG-123), a PR (owner/repo#42), or a linear.app or github.com link to one
+
+Options
+  --project <id>   Work in this project; the AI does not pick
+  --branch <name>  Use this branch
+  --agent <name>   Run this agent from the config
+  --yes            Do not ask for confirmation
+
+Shared options
+  --config <path>                   Use this config file
+  --projects <path>                 Use this projects file
+  --terminal <auto|rex|herdr|none>  Control this terminal instead of the detected one (overrides the config)
+  --json                            Print one JSON document to stdout
+  --no-color                        Do not use colors
+  --verbose                         Print more detail to stderr
+  --help                            Show help for this command
+
+Examples
+  $ dash start ENG-123
+  $ dash start acme/api#42 --yes
+  $ dash start https://linear.app/acme/issue/ENG-123 --project api --json --yes
 ```
 
 ### `dash themes`

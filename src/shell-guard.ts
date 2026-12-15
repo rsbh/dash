@@ -12,7 +12,14 @@ import { constants as osConstants } from 'node:os';
 import { delimiter, join } from 'node:path';
 
 /** Subcommands of the TUI. Must match SUBCOMMANDS in bin/dash. */
-export const SUBCOMMANDS: readonly string[] = ['help', 'open', 'projects', 'themes', 'widgets'];
+export const SUBCOMMANDS: readonly string[] = [
+  'help',
+  'open',
+  'projects',
+  'start',
+  'themes',
+  'widgets',
+];
 
 export const DEFAULT_FALLBACKS: readonly string[] = ['/bin/dash', '/usr/bin/dash'];
 
