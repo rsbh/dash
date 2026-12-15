@@ -1,39 +1,40 @@
 # Releasing dash
 
-Releases are automatic: merging the release PR publishes everything. This page is for
-maintainers.
+You release by publishing a GitHub Release; CI does the rest. This page is for maintainers.
 
-## How a release happens
+## How to release
 
-1. **PR titles are Conventional Commits** (`feat: …`, `fix(ctl): …`, `docs: …`), checked by the
-   `PR title` workflow. PRs are squash-merged, so the title becomes the commit on `main`.
-2. **release-please** (`.github/workflows/release.yml`) keeps a release PR open on `main` with the
-   next version and the changelog. Before 1.0, `feat` bumps the minor version and `fix` the patch.
-3. **Merging the release PR** tags `vX.Y.Z` and creates the GitHub Release. The same workflow
-   then:
+1. On GitHub, **Releases → Draft a new release**. Create a new tag `vX.Y.Z` on `main` (for
+   example `v0.2.0`, or `v0.2.0-rc.1` for a prerelease), write the notes (or use **Generate
+   release notes**), and **Publish release**.
+2. The `Release` workflow (`.github/workflows/release.yml`) then:
+   - takes the version from the tag and writes it into `package.json` for this run only.
+     `package.json` on `main` stays at `0.0.0`: never bump it by hand
    - builds the four archives (`dash-<target>.tar.gz`, each with `bin/dash` and
      `libexec/dash/dash`) and `checksums.txt` on Linux, where Bun cross-compiles all of them
    - smoke-tests each archive on its own platform: `--version`, `-c 'echo ok'`, and the first
      frame of the dashboard in a pseudo-terminal, quit with `q`
-   - only when all four pass: attaches the archives and checksums to the release, publishes
-     `@rsbh/dash` to npm with provenance, and writes `Formula/dash.rb` in
+   - only when all four pass: attaches the archives, `dash-installer.sh` and `checksums.txt` to
+     your release, publishes `@rsbh/dash` to npm with provenance (a prerelease under the `next`
+     tag), and writes `Formula/dash.rb` in
      [rsbh/homebrew-tap](https://github.com/rsbh/homebrew-tap)
 
-CI runs the same build and smoke test on every PR (`.github/workflows/ci.yml`), so a release
-should not be the first time a problem shows.
+A tag that is not `vX.Y.Z` fails the first job, before anything is built. If a later job fails
+(say npm is down), re-run the failed jobs from the workflow run: uploads replace what is there,
+and the tap commit is skipped when the formula is unchanged.
 
-## Setup (once)
+The CLI does the same as the web page:
+
+```sh
+gh release create v0.2.0 --target main --generate-notes
+```
+
+## One-time setup
 
 | Where             | What                                                                                                                                                                                           |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | npm               | Claim `@rsbh/dash`, then either add **trusted publishing** for `rsbh/dash`, workflow `release.yml` (preferred: no token), or create an automation token and save it as the `NPM_TOKEN` secret. |
 | GitHub, rsbh/dash | Secret `HOMEBREW_TAP_TOKEN`: a fine-grained token with **Contents: read and write** on `rsbh/homebrew-tap` only.                                                                               |
-| GitHub, rsbh/dash | Settings → Actions → General: allow GitHub Actions to create pull requests (release-please needs it).                                                                                          |
-
-## The first release
-
-`release-please-config.json` has `"release-as": "0.1.0"` so the first release is 0.1.0. **Remove
-that line in the first PR after 0.1.0 is out**, or every later release PR will ask for 0.1.0 again.
 
 ## Build and test locally
 
