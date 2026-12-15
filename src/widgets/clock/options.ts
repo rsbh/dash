@@ -24,7 +24,7 @@ export const optionsSchema = z.strictObject({
     .max(6)
     .default([])
     .describe(
-      'More time zones, one line each under the date, such as [UTC, Asia/Tokyo]. At most 6.',
+      'More time zones, such as [UTC, Asia/Tokyo]: a YYYY/MM/DD HH:mm line for your own zone and each of these, in place of the date line. At most 6.',
     ),
 });
 

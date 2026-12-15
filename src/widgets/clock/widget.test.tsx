@@ -4,7 +4,7 @@ import { readFixtures } from '../../devkit/fixtures.js';
 import { renderWidget } from '../../devkit/harness.js';
 import clock from './index.js';
 import type { ClockOptions } from './options.js';
-import { formatClock, formatZones, zoneLabel } from './widget.js';
+import { formatClock, formatZones, stamp, zoneLabel } from './widget.js';
 
 afterEach(() => cleanup());
 const fixtures = readFixtures(import.meta.dir);
@@ -59,35 +59,35 @@ describe('clock', () => {
     expect(zoneLabel('America/Argentina/Buenos_Aires')).toBe('Buenos Aires');
   });
 
-  test('each zone gets its time, and +1 or -1 when it is on another day', () => {
-    // 22:30 UTC on 2 Jan: Tokyo is on 3 Jan, Honolulu still on 2 Jan.
+  test('the stamp is YYYY/MM/DD HH:mm in 24-hour time, with seconds when asked', () => {
+    const t = new Date('2026-01-02T05:07:09Z');
+    expect(stamp(t, 'UTC', false)).toBe('2026/01/02 05:07');
+    expect(stamp(t, 'UTC', true)).toBe('2026/01/02 05:07:09');
+    expect(stamp(new Date('2026-01-02T15:00:00Z'), 'UTC', false)).toBe('2026/01/02 15:00');
+  });
+
+  test('the zone lines: the clock’s own zone first, each with its full date', () => {
+    // 22:30 UTC on 2 Jan is already 3 Jan in Tokyo: the dates say so.
     const late = new Date('2026-01-02T22:30:00Z');
     const lines = formatZones(late, {
-      hour24: true,
-      seconds: false,
-      timeZone: 'UTC',
-      zones: ['Asia/Tokyo', 'Pacific/Honolulu', 'Europe/London'],
-    });
-    expect(lines.map((l) => [l.label, l.day])).toEqual([
-      ['Tokyo', '+1'],
-      ['Honolulu', ''],
-      ['London', ''],
-    ]);
-    expect(lines[0]!.time).toContain('07:30');
-    // From Tokyo's side, UTC is still on the day before.
-    const fromTokyo = formatZones(late, {
-      hour24: true,
       seconds: false,
       timeZone: 'Asia/Tokyo',
       zones: ['UTC'],
     });
-    expect(fromTokyo[0]).toMatchObject({ label: 'UTC', day: '-1' });
+    expect(lines.map((l) => [l.label, l.stamp])).toEqual([
+      ['Tokyo', '2026/01/03 07:30'],
+      ['UTC', '2026/01/02 22:30'],
+    ]);
+    // Without timeZone, the first line is the machine's own: Local.
+    expect(formatZones(late, { seconds: false, zones: ['UTC'] })[0]!.label).toBe('Local');
+    expect(formatZones(late, { seconds: false, zones: [] })).toEqual([]);
   });
 
-  test('shows a line per zone under the date', () => {
+  test('with zones, Local and each zone replace the date line', () => {
     const frame =
       renderWidget(clock, { fixture: zonesFixture, size: { w: 40, h: 9 } }).lastFrame() ?? '';
-    expect(frame).toMatch(/UTC\s+\d{2}:\d{2}/);
-    expect(frame).toMatch(/Tokyo\s+\d{2}:\d{2}/);
+    expect(frame).toMatch(/Local\s+\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}/);
+    expect(frame).toMatch(/UTC\s+\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}/);
+    expect(frame).toMatch(/Tokyo\s+\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}/);
   });
 });

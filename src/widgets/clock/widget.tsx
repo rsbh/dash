@@ -27,26 +27,46 @@ export function zoneLabel(zone: string): string {
   return (zone.split('/').at(-1) ?? zone).replaceAll('_', ' ');
 }
 
-const dayKey = (now: Date, timeZone: string | undefined) =>
-  new Intl.DateTimeFormat('en-CA', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    timeZone,
-  }).format(now);
+/** `2026/12/15 14:05` (with `:ss` when `seconds`), in 24-hour time, in `timeZone`. */
+export function stamp(now: Date, timeZone: string | undefined, seconds: boolean): string {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: seconds ? '2-digit' : undefined,
+      hourCycle: 'h23',
+      timeZone,
+    })
+      .formatToParts(now)
+      .map((part) => [part.type, part.value]),
+  );
+  const time = `${parts.hour}:${parts.minute}${seconds ? `:${parts.second}` : ''}`;
+  return `${parts.year}/${parts.month}/${parts.day} ${time}`;
+}
 
 /**
- * The extra zones' lines: label, time, and +1 or -1 when that zone is on
- * another day than the clock's own zone.
+ * With `zones`, the lines under the time: the clock's own zone first (`Local`,
+ * or its `timeZone`'s name), then each zone, all with their full date, so a
+ * zone already on another day is plain to see.
  */
 export function formatZones(now: Date, options: ClockOptions) {
-  const own = dayKey(now, options.timeZone);
-  return options.zones.map((zone) => {
-    const { time } = formatClock(now, { ...options, timeZone: zone });
-    const other = dayKey(now, zone);
-    const day = other === own ? '' : other > own ? '+1' : '-1';
-    return { zone, label: zoneLabel(zone), time, day };
-  });
+  if (options.zones.length === 0) return [];
+  const own = {
+    zone: options.timeZone ?? 'local',
+    label: options.timeZone ? zoneLabel(options.timeZone) : 'Local',
+    stamp: stamp(now, options.timeZone, options.seconds),
+  };
+  return [
+    own,
+    ...options.zones.map((zone) => ({
+      zone,
+      label: zoneLabel(zone),
+      stamp: stamp(now, zone, options.seconds),
+    })),
+  ];
 }
 
 export function Clock({ options }: WidgetProps<ClockOptions>) {
@@ -64,24 +84,23 @@ export function Clock({ options }: WidgetProps<ClockOptions>) {
       <Text bold color={ui.color.accent}>
         {time}
       </Text>
-      <Text color={ui.color.muted} dimColor={ui.monochrome} wrap="truncate">
-        {date}
-      </Text>
-      {zones.length > 0 && <Text> </Text>}
-      {zones.map((z) => (
-        <Text key={z.zone} wrap="truncate">
-          <Text color={ui.color.muted} dimColor={ui.monochrome}>
-            {z.label.padEnd(width)}
-          </Text>{' '}
-          {z.time}
-          {z.day && (
-            <Text color={ui.color.muted} dimColor={ui.monochrome}>
-              {' '}
-              {z.day}
-            </Text>
-          )}
+      {zones.length === 0 ? (
+        <Text color={ui.color.muted} dimColor={ui.monochrome} wrap="truncate">
+          {date}
         </Text>
-      ))}
+      ) : (
+        <>
+          <Text> </Text>
+          {zones.map((z) => (
+            <Text key={z.zone} wrap="truncate">
+              <Text color={ui.color.muted} dimColor={ui.monochrome}>
+                {z.label.padEnd(width)}
+              </Text>{' '}
+              {z.stamp}
+            </Text>
+          ))}
+        </>
+      )}
     </Box>
   );
 }

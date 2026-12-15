@@ -1,7 +1,7 @@
 # Clock
 
-The time and date, in your time zone or any other, and optionally the time in
-more zones, such as UTC. It updates every 10 seconds, or every second with
+The time and date, in your time zone or any other, and optionally the date and
+time in more zones, such as UTC. It updates every 10 seconds, or every second with
 `seconds: true`.
 
 ## Example
@@ -23,19 +23,20 @@ widgets:
 
 <!-- options:start -->
 
-| Option     | Type           | Default | Description                                                                          |
-| ---------- | -------------- | ------- | ------------------------------------------------------------------------------------ |
-| `hour24`   | boolean        |         | Show 13:05 instead of 1:05 PM. Defaults to the locale's preference.                  |
-| `seconds`  | boolean        | `false` | Show seconds, updated every second.                                                  |
-| `timeZone` | string         |         | IANA time zone, such as Europe/Berlin. Defaults to the system time zone.             |
-| `zones`    | list of string | `[]`    | More time zones, one line each under the date, such as [UTC, Asia/Tokyo]. At most 6. |
+| Option     | Type           | Default | Description                                                                                                                                    |
+| ---------- | -------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hour24`   | boolean        |         | Show 13:05 instead of 1:05 PM. Defaults to the locale's preference.                                                                            |
+| `seconds`  | boolean        | `false` | Show seconds, updated every second.                                                                                                            |
+| `timeZone` | string         |         | IANA time zone, such as Europe/Berlin. Defaults to the system time zone.                                                                       |
+| `zones`    | list of string | `[]`    | More time zones, such as [UTC, Asia/Tokyo]: a YYYY/MM/DD HH:mm line for your own zone and each of these, in place of the date line. At most 6. |
 
 <!-- options:end -->
 
 ## More time zones
 
-`zones` adds a line per zone under the date, with the same `hour24` and
-`seconds` settings:
+`zones` shows the date and time in more zones, such as UTC. The date line
+under the time gives way to one line per zone, starting with your own, each
+as `YYYY/MM/DD HH:mm` in 24-hour time (with seconds when `seconds: true`):
 
 ```yaml
 options:
@@ -43,15 +44,17 @@ options:
 ```
 
 ```
-     14:05
-Tuesday, 15 December 2026
+          14:05
 
-UTC    08:35
-Tokyo  17:35
+  Local  2026/12/15 14:05
+  UTC    2026/12/15 08:35
+  Tokyo  2026/12/15 17:35
 ```
 
-A zone that is already on the next day, or still on the previous one, shows
-`+1` or `-1` after its time.
+Every line has its full date, so a zone that is already on the next day, or
+still on the previous one, is plain to see. With `timeZone` set, the first line
+is named after that zone instead of `Local`. The layout dash shows without a
+config file uses `zones: [UTC]`.
 
 ## Requirements
 
@@ -67,5 +70,5 @@ A zone that is already on the next day, or still on the previous one, shows
 - With `timeZone`, the date also follows that zone, so near midnight it can
   differ from your own.
 - It needs at least 8 × 1 cells inside its frame; smaller, it shows "too small".
-  Each zone needs one more row (and one for the gap above them); in a shorter
-  frame the last lines are cut off.
+  With `zones`, it needs a row for the gap, one for your own zone and one per
+  zone; in a shorter frame the last lines are cut off.
