@@ -3,6 +3,7 @@ import type { AnyWidgetDef } from './types.js';
 import clockWidget from './clock/index.js';
 import github_prsWidget from './github-prs/index.js';
 import github_reviewsWidget from './github-reviews/index.js';
+import linear_boardWidget from './linear-board/index.js';
 import projectsWidget from './projects/index.js';
 import textWidget from './text/index.js';
 import todoWidget from './todo/index.js';
@@ -12,6 +13,7 @@ export const widgetTypes: readonly AnyWidgetDef[] = [
   clockWidget,
   github_prsWidget,
   github_reviewsWidget,
+  linear_boardWidget,
   projectsWidget,
   textWidget,
   todoWidget,

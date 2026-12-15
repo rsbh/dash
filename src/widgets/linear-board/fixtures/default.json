@@ -1,0 +1,95 @@
+{
+  "data": {
+    "columns": [
+      {
+        "name": "Todo",
+        "total": 14,
+        "cards": [
+          {
+            "identifier": "ENG-123",
+            "title": "Fix login redirect after SSO",
+            "url": "https://linear.app/acme/issue/eng-123",
+            "branch": "me/eng-123-fix-login-redirect",
+            "state": "Todo",
+            "team": "ENG",
+            "priority": 1,
+            "updatedAt": "2026-12-14T10:00:00Z"
+          },
+          {
+            "identifier": "ENG-131",
+            "title": "Retry webhook deliveries with backoff",
+            "url": "https://linear.app/acme/issue/eng-131",
+            "branch": "me/eng-131-retry-webhooks",
+            "state": "Todo",
+            "team": "ENG",
+            "priority": 2,
+            "updatedAt": "2026-12-13T09:00:00Z"
+          },
+          {
+            "identifier": "ENG-140",
+            "title": "Paginate the audit log",
+            "url": "https://linear.app/acme/issue/eng-140",
+            "branch": "me/eng-140-paginate-audit-log",
+            "state": "Todo",
+            "team": "ENG",
+            "priority": 3,
+            "updatedAt": "2026-12-12T09:00:00Z"
+          },
+          {
+            "identifier": "ENG-152",
+            "title": "Remove the old export endpoint",
+            "url": "https://linear.app/acme/issue/eng-152",
+            "branch": "me/eng-152-remove-old-export",
+            "state": "Todo",
+            "team": "ENG",
+            "priority": 0,
+            "updatedAt": "2026-12-11T09:00:00Z"
+          }
+        ]
+      },
+      {
+        "name": "In Progress",
+        "total": 2,
+        "cards": [
+          {
+            "identifier": "ENG-118",
+            "title": "Dark mode for the settings page",
+            "url": "https://linear.app/acme/issue/eng-118",
+            "branch": "me/eng-118-dark-mode-settings",
+            "state": "In Progress",
+            "team": "ENG",
+            "priority": 2,
+            "updatedAt": "2026-12-14T08:00:00Z"
+          },
+          {
+            "identifier": "OPS-9",
+            "title": "Speed up the search index build",
+            "url": "https://linear.app/acme/issue/ops-9",
+            "branch": "me/ops-9-speed-up-search-index",
+            "state": "In Progress",
+            "team": "OPS",
+            "priority": 4,
+            "updatedAt": "2026-12-10T08:00:00Z"
+          }
+        ]
+      },
+      {
+        "name": "In Review",
+        "total": 1,
+        "cards": [
+          {
+            "identifier": "ENG-101",
+            "title": "Rate limit the public API",
+            "url": "https://linear.app/acme/issue/eng-101",
+            "branch": "me/eng-101-rate-limit-public-api",
+            "state": "In Review",
+            "team": "ENG",
+            "priority": 3,
+            "updatedAt": "2026-12-14T07:00:00Z"
+          }
+        ]
+      }
+    ],
+    "warnings": []
+  }
+}

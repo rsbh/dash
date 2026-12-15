@@ -106,6 +106,20 @@ describe('contract check details', () => {
     ]);
   });
 
+  test('an option naming the variable a secret is in is fine', () => {
+    const def = {
+      ...broken,
+      options: z.strictObject({
+        apiKeyEnv: z.string().describe('Variable with the key'),
+        tokenEnv: z.string().describe('Variable with the token'),
+        apiKeyEnvironment: z.string().describe('Not a variable name'),
+      }),
+    };
+    expect(optionProblems(def)).toEqual([
+      'option apiKeyEnvironment looks like a secret: read it from an env var listed in requires.env instead',
+    ]);
+  });
+
   test('options nested in a nullable object or a list are checked too', () => {
     const def = {
       ...broken,

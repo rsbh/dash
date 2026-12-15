@@ -101,6 +101,8 @@ function objectBranches(schema: JsonSchema): JsonSchema[] {
 }
 
 const SECRET = /token|api[-_]?key|secret|passw(or)?d/i;
+/** The name of the variable a secret is in (apiKeyEnv), not the secret itself. */
+const NAMES_A_VARIABLE = /Env$/;
 
 /** Every option has a description, none looks like a secret, nested ones included. */
 export function optionProblems(def: AnyWidgetDef): string[] {
@@ -116,7 +118,7 @@ export function optionProblems(def: AnyWidgetDef): string[] {
     for (const [key, prop] of Object.entries(properties)) {
       const name = `${prefix}${key}`;
       if (!prop.description) problems.push(`option ${name} has no description: add .describe('…')`);
-      if (SECRET.test(key)) {
+      if (SECRET.test(key) && !NAMES_A_VARIABLE.test(key)) {
         problems.push(
           `option ${name} looks like a secret: read it from an env var listed in requires.env instead`,
         );
