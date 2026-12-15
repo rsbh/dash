@@ -47,6 +47,7 @@ export function previewCtx(id = 'preview'): WidgetCtx {
     openTab: (tab) => Promise.resolve(`opened tab ${tab.name}`),
     tabsUnavailable: () => undefined,
     findProject: () => undefined,
+    startWork: () => {},
   };
 }
 

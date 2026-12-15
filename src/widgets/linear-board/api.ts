@@ -40,6 +40,7 @@ export const BOARD_QUERY = `query DashBoard($issues: IssueFilter!, $states: Work
     nodes {
       identifier
       title
+      description
       url
       priority
       branchName
@@ -58,6 +59,7 @@ const stateSchema = z.object({ name: z.string(), type: z.string(), position: z.n
 const issueSchema = z.object({
   identifier: z.string(),
   title: z.string(),
+  description: z.string().nullish(),
   url: z.string(),
   priority: z.number(),
   branchName: z.string(),
@@ -65,27 +67,25 @@ const issueSchema = z.object({
   state: stateSchema,
   team: z.object({ key: z.string() }),
 });
-const answerSchema = z.object({
-  data: z
-    .object({
-      issues: z.object({ nodes: z.array(issueSchema) }),
-      workflowStates: z.object({
-        nodes: z.array(stateSchema),
-        pageInfo: z.object({ hasNextPage: z.boolean() }).optional(),
-      }),
-    })
-    .nullable()
-    .optional(),
-  errors: z
-    .array(
-      z.object({
-        message: z.string(),
-        extensions: z
-          .object({ code: z.string().optional(), type: z.string().optional() })
-          .optional(),
-      }),
-    )
-    .optional(),
+const errorsSchema = z
+  .array(
+    z.object({
+      message: z.string(),
+      extensions: z.object({ code: z.string().optional(), type: z.string().optional() }).optional(),
+    }),
+  )
+  .optional();
+
+/** An answer: `data` in the shape `data`, or GraphQL errors. */
+const answerOf = <T extends z.ZodType>(data: T) =>
+  z.object({ data: data.nullable().optional(), errors: errorsSchema });
+
+const boardSchema = z.object({
+  issues: z.object({ nodes: z.array(issueSchema) }),
+  workflowStates: z.object({
+    nodes: z.array(stateSchema),
+    pageInfo: z.object({ hasNextPage: z.boolean() }).optional(),
+  }),
 });
 
 export type Issue = z.infer<typeof issueSchema>;
@@ -153,18 +153,19 @@ const keyRejected = (name: string) =>
   );
 
 /**
- * Asks Linear for the board's issues and states, with the key from the
- * environment variable `options.apiKeyEnv`. The key goes in the Authorization
- * header only (no Bearer for personal keys) and never into a message.
+ * One GraphQL request to Linear with the key from the environment variable
+ * `keyEnv`. The key goes in the Authorization header only (no Bearer for
+ * personal keys) and never into a message.
  */
-export async function fetchBoard(
-  options: LinearOptions,
+export async function linearRequest<T extends z.ZodType>(
+  request: { query: string; variables: Record<string, unknown> },
+  data: T,
+  keyEnv: string,
   ctx: Pick<DataContext, 'fetch' | 'env'>,
   signal?: AbortSignal,
-): Promise<BoardAnswer> {
-  const name = options.apiKeyEnv;
-  const key = ctx.env[name];
-  if (!key) throw new LinearError(`Set ${name}: ${hintFor(name)}`, 'auth');
+): Promise<z.infer<T>> {
+  const key = ctx.env[keyEnv];
+  if (!key) throw new LinearError(`Set ${keyEnv}: ${hintFor(keyEnv)}`, 'auth');
   // Whatever goes wrong, the key never reaches the screen.
   const scrub = (text: string) => text.replaceAll(key, '…');
 
@@ -173,14 +174,7 @@ export async function fetchBoard(
     response = await ctx.fetch(LINEAR_URL, {
       method: 'POST',
       headers: { authorization: key, 'content-type': 'application/json', 'user-agent': 'dash' },
-      body: JSON.stringify({
-        query: BOARD_QUERY,
-        variables: {
-          issues: issueFilter(options),
-          states: stateFilter(options),
-          first: ISSUE_LIMIT,
-        },
-      }),
+      body: JSON.stringify(request),
       signal: AbortSignal.any([AbortSignal.timeout(TIMEOUT_MS), ...(signal ? [signal] : [])]),
     });
   } catch (error) {
@@ -192,7 +186,7 @@ export async function fetchBoard(
     throw new Error(`Could not reach Linear: ${why}`, { cause: error });
   }
 
-  if (response.status === 401) throw keyRejected(name);
+  if (response.status === 401) throw keyRejected(keyEnv);
   if (response.status === 429) throw rateLimited(resetTime(response));
   let json: unknown;
   try {
@@ -200,21 +194,93 @@ export async function fetchBoard(
   } catch (error) {
     throw new Error(`Linear answered ${response.status} without JSON`, { cause: error });
   }
-  const parsed = answerSchema.safeParse(json);
+  const parsed = answerOf(data).safeParse(json);
   if (!parsed.success) throw new Error('Linear answered in an unexpected shape');
-  const { data, errors } = parsed.data;
+  const { data: answer, errors } = parsed.data;
   if (errors?.length) {
     const kinds = errors.map((e) =>
       `${e.extensions?.code ?? ''} ${e.extensions?.type ?? ''}`.toLowerCase(),
     );
-    if (kinds.some((k) => k.includes('authentication'))) throw keyRejected(name);
+    if (kinds.some((k) => k.includes('authentication'))) throw keyRejected(keyEnv);
     if (kinds.some((k) => k.includes('ratelimited'))) throw rateLimited(resetTime(response));
     throw new Error(`Linear: ${scrub(errors[0]!.message)}`);
   }
-  if (!response.ok || !data) throw new Error(`Linear answered ${response.status}`);
+  if (!response.ok || !answer) throw new Error(`Linear answered ${response.status}`);
+  return answer as z.infer<T>;
+}
+
+/** The board's issues and the workflow states the columns come from, in one request. */
+export async function fetchBoard(
+  options: LinearOptions,
+  ctx: Pick<DataContext, 'fetch' | 'env'>,
+  signal?: AbortSignal,
+): Promise<BoardAnswer> {
+  const data = await linearRequest(
+    {
+      query: BOARD_QUERY,
+      variables: {
+        issues: issueFilter(options),
+        states: stateFilter(options),
+        first: ISSUE_LIMIT,
+      },
+    },
+    boardSchema,
+    options.apiKeyEnv,
+    ctx,
+    signal,
+  );
   return {
     issues: data.issues.nodes,
     states: data.workflowStates.nodes,
     statesTruncated: data.workflowStates.pageInfo?.hasNextPage ?? false,
   };
+}
+
+const ISSUE_QUERY = `query DashIssue($id: String!) {
+  issue(id: $id) {
+    identifier
+    title
+    description
+    url
+    branchName
+    team { key }
+    labels { nodes { name } }
+  }
+}`;
+
+const oneIssueSchema = z.object({
+  issue: z
+    .object({
+      identifier: z.string(),
+      title: z.string(),
+      description: z.string().nullish(),
+      url: z.string(),
+      branchName: z.string(),
+      team: z.object({ key: z.string() }),
+      labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
+    })
+    .nullable(),
+});
+
+export type OneIssue = NonNullable<z.infer<typeof oneIssueSchema>['issue']>;
+
+/** One issue by its identifier (`ENG-123`), or undefined when there is none. */
+export async function fetchIssue(
+  identifier: string,
+  ctx: Pick<DataContext, 'fetch' | 'env'>,
+  keyEnv = 'LINEAR_API_KEY',
+): Promise<OneIssue | undefined> {
+  try {
+    const data = await linearRequest(
+      { query: ISSUE_QUERY, variables: { id: identifier } },
+      oneIssueSchema,
+      keyEnv,
+      ctx,
+    );
+    return data.issue ?? undefined;
+  } catch (error) {
+    // Linear answers an unknown identifier with an error, not null.
+    if (/not found|entity not found/i.test((error as Error).message)) return undefined;
+    throw error;
+  }
 }

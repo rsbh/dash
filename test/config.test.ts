@@ -210,7 +210,8 @@ describe('config validation', () => {
 
   test('the default layout is valid and names the suggested path', () => {
     const config = defaultConfig('/home/me/.config/dash/config.yaml', '/home/me');
-    const result = parse(JSON.stringify(config));
+    // startWork is resolved (every default filled in), not something a file holds.
+    const result = parse(JSON.stringify({ ...config, startWork: undefined }));
     expect(result.ok).toBe(true);
     expect(JSON.stringify(config)).toContain('~/.config/dash/config.yaml');
   });

@@ -5,6 +5,12 @@ import { ADAPTER_SETTINGS, type AdapterSetting } from '../terminal/types.js';
 import { builtinThemes } from '../theme/builtins.js';
 import { tokenOverridesSchema, type TokenOverrides } from '../theme/tokens.js';
 import type { AnyWidgetDef } from '../widgets/types.js';
+import {
+  agentsSchema,
+  resolveStartWork,
+  startWorkSchema,
+  type StartWorkConfig,
+} from '../start-work/config.js';
 
 /** `90`, `90s`, `5m`, `1h` or `500ms` → milliseconds. A bare number is seconds. */
 export function parseDuration(value: string | number): number | undefined {
@@ -97,6 +103,8 @@ export type DashConfig = {
   actions: Readonly<Record<string, Action>>;
   grid: GridConfig;
   widgets: WidgetConfig[];
+  /** Coding agents and the start-work flow, with defaults filled in. */
+  startWork: StartWorkConfig;
 };
 
 /** Keys dash itself uses, which an action cannot take. */
@@ -131,8 +139,14 @@ export function buildConfigSchema(
         .default({}),
       grid: gridSchema,
       widgets: z.array(widgetSchema).default([]),
+      agents: agentsSchema.optional(),
+      startWork: startWorkSchema.optional(),
     })
     .superRefine((config, ctx) => {
+      resolveStartWork(config.agents, config.startWork, (path, message) =>
+        ctx.addIssue({ code: 'custom', path, message }),
+      );
+
       if (config.theme !== undefined && !themeNames.includes(config.theme)) {
         ctx.addIssue({
           code: 'custom',
@@ -239,6 +253,7 @@ export function buildConfigSchema(
       });
     })
     .transform((config): DashConfig => ({
+      startWork: resolveStartWork(config.agents, config.startWork),
       theme: config.theme,
       terminal: config.terminal,
       actions: config.actions,

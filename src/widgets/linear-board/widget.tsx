@@ -6,9 +6,11 @@ import type { KeyHint, WidgetProps } from '../types.js';
 import { ResourceView } from '../use-resource.js';
 import { placeholders, type Board, type Card } from './board.js';
 import type { LinearOptions } from './options.js';
+import { storyFromCard } from '../../start-work/story.js';
 
 export const BOARD_HINTS: readonly KeyHint[] = [
   { key: 'h/l', label: 'column' },
+  { key: 's', label: 'start work' },
   { key: 'o', label: 'open' },
   { key: 'y', label: 'copy id' },
 ];
@@ -156,6 +158,7 @@ function BoardView({
     if (!card) return;
     if (input === 'o') return void report(ctx.openUrl(card.url), `Opened ${card.identifier}`);
     if (input === 'y') return void report(ctx.copy(card.identifier), `Copied ${card.identifier}`);
+    if (input === 's') return ctx.startWork(storyFromCard(card));
   });
 
   const view = columnWindow(board.columns.length, size.w, spot?.col ?? 0);

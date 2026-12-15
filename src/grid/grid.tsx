@@ -1,5 +1,6 @@
 import { Box } from 'ink';
-import { memo, useCallback, useEffect, useMemo } from 'react';
+import { memo, useCallback, useEffect, useMemo, type ReactNode } from 'react';
+import type { Story } from '../start-work/story.js';
 import type { DashConfig, WidgetConfig } from '../config/schema.js';
 import { ThemeOverride } from '../theme/context.js';
 import { WidgetInputContext } from '../widgets/input.js';
@@ -34,7 +35,15 @@ export type GridProps = {
   /** The widget taking text now, ahead of the next render (keys can come faster). */
   textEntryNow?: () => string | undefined;
   setTextEntry: (id: string, active: boolean) => void;
+  /** Starts work on a story from a widget. */
+  startWork?: (story: Story) => void;
+  /** Drawn over the widgets, centered (a dialog). */
+  overlay?: { node: ReactNode; width: number };
+  /** No widget gets keys (a dialog has them). */
+  inputBlocked?: boolean;
 };
+
+const noStartWork = () => {};
 
 type CellProps = {
   widget: WidgetConfig;
@@ -50,6 +59,8 @@ type CellProps = {
   capturesText: boolean;
   textEntryNow?: GridProps['textEntryNow'];
   setTextEntry: GridProps['setTextEntry'];
+  startWork: (story: Story) => void;
+  inputBlocked: boolean;
 };
 
 /** One widget. Memoized, so a refresh in one widget does not redraw the others. */
@@ -67,6 +78,8 @@ const Cell = memo(function Cell({
   capturesText,
   textEntryNow,
   setTextEntry,
+  startWork,
+  inputBlocked,
 }: CellProps) {
   const missing = useMemo(
     () =>
@@ -101,6 +114,7 @@ const Cell = memo(function Cell({
       openTab: (tab) => openTab(dataContext.adapter, tab),
       tabsUnavailable: () => tabsUnavailable(dataContext.adapter),
       findProject: ({ repo }) => projectForRepo(dataContext.projects.projects(), repo),
+      startWork,
     }),
     [
       widget.id,
@@ -112,19 +126,29 @@ const Cell = memo(function Cell({
       system,
       dataContext.adapter,
       dataContext.projects,
+      startWork,
     ],
   );
   // A widget that goes away (config reload) stops taking text.
   useEffect(() => () => setTextEntry(widget.id, false), [widget.id, setTextEntry]);
   const input = useMemo(
     () => ({
-      focused,
+      // A dialog over the grid has the keys; the frame still shows the focus.
+      focused: focused && !inputBlocked,
       capturesArrows: def.capturesArrows ?? false,
       actionKeys: new Set(Object.keys(widget.actions ?? {})),
       capturesText: focused && capturesText,
       takingText: () => focused && textEntryNow?.() === widget.id,
     }),
-    [focused, def.capturesArrows, widget.actions, capturesText, textEntryNow, widget.id],
+    [
+      focused,
+      inputBlocked,
+      def.capturesArrows,
+      widget.actions,
+      capturesText,
+      textEntryNow,
+      widget.id,
+    ],
   );
   return (
     <ThemeOverride overrides={widget.theme}>
@@ -170,6 +194,9 @@ export function Grid({
   textEntryId,
   textEntryNow,
   setTextEntry,
+  startWork = noStartWork,
+  overlay,
+  inputBlocked = false,
 }: GridProps) {
   const layout = useMemo(
     () => computeLayout(config.grid, config.widgets, { width, height }),
@@ -197,9 +224,20 @@ export function Grid({
             capturesText={widget.id === textEntryId}
             textEntryNow={textEntryNow}
             setTextEntry={setTextEntry}
+            startWork={startWork}
+            inputBlocked={inputBlocked}
           />
         );
       })}
+      {overlay ? (
+        <Box
+          position="absolute"
+          left={Math.max(0, Math.floor((width - overlay.width) / 2))}
+          top={Math.min(1, Math.max(0, height - 12))}
+        >
+          {overlay.node}
+        </Box>
+      ) : null}
     </Box>
   );
 }

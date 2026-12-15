@@ -145,6 +145,12 @@ it: `;`, `|`, `$VAR` and `~` are passed on as they are. Each placeholder value s
 word, so a branch named `x; rm -rf ~` reaches the program as one argument. Use
 `command: sh -c '...'` when you want a shell.
 
+## `agents` and `startWork`
+
+The coding agents dash can start (`claude` and `codex` are built in) and how
+start work picks the project and prepares the branch. All optional; see
+[start-work.md](start-work.md).
+
 ## `grid`
 
 | Field     | Type                       | Default | Meaning                                         |

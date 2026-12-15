@@ -1,5 +1,6 @@
 import { displayPath } from './paths.js';
 import type { DashConfig } from './schema.js';
+import { defaultStartWork } from '../start-work/config.js';
 
 /** The layout shown when there is no config file yet. */
 export function defaultConfig(suggestedPath: string, home?: string): DashConfig {
@@ -7,6 +8,7 @@ export function defaultConfig(suggestedPath: string, home?: string): DashConfig 
   return {
     terminal: { adapter: 'auto' },
     actions: {},
+    startWork: defaultStartWork(),
     grid: { columns: [1, 2], rows: 1, gap: 0 },
     widgets: [
       {

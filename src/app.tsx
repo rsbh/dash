@@ -23,6 +23,11 @@ import { widgetTypes as builtInTypes } from './widgets/registry.js';
 import { createHost } from './widgets/requirements.js';
 import { keyName } from './widgets/input.js';
 import type { AnyWidgetDef, KeyHint } from './widgets/types.js';
+import { StartWorkDialog, type DialogRequest } from './start-work/dialog.js';
+import { startWork as runStartWork, type Decision } from './start-work/flow.js';
+import { runProgram, type Runner } from './start-work/run.js';
+import type { Story } from './start-work/story.js';
+import type { Project } from './projects/load.js';
 
 /** Fallbacks for streams that do not report a size (tests, some pipes). */
 const DEFAULT_COLUMNS = 80;
@@ -124,6 +129,8 @@ export type AppProps = {
   system?: WidgetSystem;
   /** The projects list (projects.yaml). Defaults to none. */
   projects?: ProjectsStore;
+  /** Runs git and the picker agent for start work. Tests pass a fake. */
+  run?: Runner;
 };
 
 const DEFAULT_TERMINAL: TerminalConfig = { adapter: 'auto' };
@@ -138,6 +145,7 @@ export function App({
   platform = process.platform,
   system: systemOverride,
   projects: projectsProp,
+  run = runProgram,
 }: AppProps) {
   const { exit } = useApp();
   const size = useWindowSize();
@@ -236,6 +244,65 @@ export function App({
   }, []);
   const readTextEntry = useCallback(() => textEntryNow.current, []);
 
+  // Start work: one story at a time; its dialog takes the keys while open.
+  const [dialog, setDialog] = useState<DialogRequest | undefined>();
+  const starting = useRef<string | undefined>(undefined);
+  const startWork = useCallback(
+    (story: Story) => {
+      if (!config) return;
+      if (starting.current !== undefined) {
+        setStatus({ tone: 'info', text: `Still starting ${starting.current}…` });
+        return;
+      }
+      starting.current = story.identifier;
+      const settings = config.startWork;
+      const ask = <T,>(make: (resolve: (value: T) => void) => DialogRequest) =>
+        new Promise<T>((resolve) =>
+          setDialog(
+            make((value) => {
+              setDialog(undefined);
+              resolve(value);
+            }),
+          ),
+        );
+      setStatus({ tone: 'info', text: `${story.identifier}: starting work…` });
+      runStartWork(story, {
+        adapter,
+        projects: () => projects.projects(),
+        config: settings,
+        run,
+        env,
+        report: (text) => setStatus({ tone: 'info', text }),
+        confirm: (proposal) =>
+          ask<Decision | undefined>((resolve) => ({
+            kind: 'confirm',
+            proposal,
+            projects: projects.projects(),
+            agentFor: (project: Project) => project.agent ?? settings.defaultAgent,
+            resolve,
+          })),
+        choose: (why, list) =>
+          ask<Project | undefined>((resolve) => ({ kind: 'pick', why, projects: list, resolve })),
+      })
+        .then(
+          (outcome) =>
+            setStatus({
+              tone: outcome.outcome === 'cancelled' ? 'info' : 'success',
+              text: outcome.text,
+            }),
+          (error: unknown) =>
+            setStatus({
+              tone: 'error',
+              text: error instanceof Error ? error.message : String(error),
+            }),
+        )
+        .finally(() => {
+          starting.current = undefined;
+        });
+    },
+    [config, adapter, projects, run, env],
+  );
+
   const focusedWidget = config?.widgets.find((w) => w.id === focused);
   const bindings = Object.entries(focusedWidget?.actions ?? {});
   const runBound = (actionName: string) => {
@@ -251,6 +318,7 @@ export function App({
   };
 
   useInput((input, key) => {
+    if (dialog) return;
     if (textEntryNow.current !== undefined && textEntryNow.current === focused) return;
     if (input === 'q' || key.escape) return exit();
     if (input === 'R') return reload();
@@ -319,6 +387,16 @@ export function App({
             textEntryId={textEntryId}
             textEntryNow={readTextEntry}
             setTextEntry={setTextEntry}
+            startWork={startWork}
+            inputBlocked={dialog !== undefined}
+            overlay={
+              dialog
+                ? {
+                    node: <StartWorkDialog request={dialog} width={columns} />,
+                    width: Math.min(80, columns),
+                  }
+                : undefined
+            }
           />
         ) : (
           <ConfigErrors issues={issues} />

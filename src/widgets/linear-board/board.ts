@@ -5,6 +5,8 @@ import type { LinearOptions } from './options.js';
 export type Card = {
   identifier: string;
   title: string;
+  /** The issue's description (Markdown), for starting work on it. */
+  description?: string;
   url: string;
   /** Linear's suggested git branch name. */
   branch: string;
@@ -39,6 +41,7 @@ export function compareCards(a: Card, b: Card): number {
 const toCard = (issue: Issue): Card => ({
   identifier: issue.identifier,
   title: issue.title,
+  description: issue.description ?? undefined,
   url: issue.url,
   branch: issue.branchName,
   state: issue.state.name,

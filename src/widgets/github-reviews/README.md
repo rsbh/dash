@@ -83,6 +83,8 @@ The ASCII markers are used when the terminal's locale is not UTF-8.
   3. **Open in new tab with Claude**: the same, then runs `claude` with a
      prompt asking it to review the PR. Claude does not start if the checkout
      failed.
+- `s`: [start work](../../../docs/start-work.md) on the PR: its branch, in its
+  project, with a coding agent in a new tab named `owner/name#number`.
 - `o`: open the PR in the browser. `y`: copy its link.
 - `r`: load the list again. It also reloads every 2 minutes; `refresh` can
   change that, down to 30 s (GitHub's search allows 30 requests a minute).

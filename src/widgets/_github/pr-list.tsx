@@ -8,10 +8,12 @@ import { ResourceView } from '../use-resource.js';
 import type { CheckState, Pr, PrData, ReviewState } from './api.js';
 import { prTabArgv, prTabName, type OpenMode } from './checkout.js';
 import type { GithubOptions } from './options.js';
+import { storyFromPr } from '../../start-work/story.js';
 import type { Variant } from './query.js';
 
 export const PR_HINTS: readonly KeyHint[] = [
   { key: 'enter', label: 'open…' },
+  { key: 's', label: 'start work' },
   { key: 'o', label: 'browser' },
   { key: 'y', label: 'copy link' },
 ];
@@ -227,6 +229,7 @@ function List({
     if (key.return) return setMenu({ pr: current, choice: 0 });
     if (input === 'o') return void report(ctx.openUrl(current.url), `Opened ${keyOf(current)}`);
     if (input === 'y') return void report(ctx.copy(current.url), 'Copied the link');
+    if (input === 's') return ctx.startWork(storyFromPr(current));
   });
 
   if (menu) return <PrMenu menu={menu} choices={menuChoices(menu.pr, ctx)} size={size} />;

@@ -20,6 +20,13 @@ actions:
     command: top
     focus: false
 
+# s on a Linear card or a PR starts work on it: dash picks the project (asking
+# claude), you confirm, git switches to the story's branch, and a tab named
+# after the story opens running claude. See docs/start-work.md.
+startWork:
+  branchMode: switch # worktree leaves your checkout alone
+  confirm: true
+
 # The grid has 3 columns (the middle one twice as wide) and 4 equal rows.
 grid:
   columns: [1, 2, 1]

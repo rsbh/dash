@@ -43,6 +43,7 @@ export const PR_QUERY = `query DashPrs($q: String!, $n: Int!) {
       ... on PullRequest {
         number
         title
+        bodyText
         url
         isDraft
         headRefName
