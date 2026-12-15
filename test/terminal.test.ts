@@ -419,6 +419,37 @@ describe('rex adapter', () => {
     ]);
   });
 
+  test('a split beside the caller with a size, and the caller with its window', async () => {
+    const { exec, calls } = fakeExec({
+      'rex block inspect':
+        '{"session_id":"session:1","block":{"block_id":"block:1","window_id":"window:3"}}',
+      'rex split': '{"window_id":"window:3","block_ids":["block:7"]}',
+    });
+    const rex = createRexAdapter(exec, { REX_BLOCK: 'block:1' });
+    const pane = await rex.split({ direction: 'left', size: 35, focus: false, argv: ['dash'] });
+    expect(pane).toEqual({ kind: 'pane', adapter: 'rex', id: 'block:7', tab: 'window:3' });
+    expect(calls.at(-1)![1]).toEqual([
+      'split',
+      '--block=block:1',
+      '--split=left',
+      '--ratio=35',
+      '--json',
+      '--focus=false',
+      '--',
+      'dash',
+    ]);
+    await rex.split({ target: { kind: 'pane', adapter: 'rex', id: 'block:4' } });
+    expect(calls.at(-1)![1][1]).toBe('--block=block:4');
+    expect(await rex.callerPane()).toEqual({
+      kind: 'pane',
+      adapter: 'rex',
+      id: 'block:1',
+      tab: 'window:3',
+      group: 'session:1',
+    });
+    expect(await createRexAdapter(exec, {}).callerPane()).toBeUndefined();
+  });
+
   test('parseRexWindows reads panes from every layer', () => {
     const tabs = parseRexWindows(fixture('rex-window-ls.json'), 'Onboarding');
     expect(tabs[0]!.panes[0]!.ref).toMatchObject({ kind: 'pane', adapter: 'rex' });
@@ -549,6 +580,146 @@ describe('herdr adapter', () => {
     const error = await createHerdrAdapter(exec, { HC_TERMINAL_ID: 't99' })
       .split({})
       .catch((e: unknown) => e);
-    expect(error).toMatchObject({ message: "dash's terminal t99 is not in the Herdr window" });
+    expect(error).toMatchObject({ message: 'terminal t99 is not in the Herdr window' });
+  });
+
+  const CALLER = 'p7d31a9f5bb46caf1e79ebac0daaa3050';
+  /**
+   * Herdr for split tests: \`ls\` from the fixture, a split that makes t50 in
+   * pane p50, and \`hc get\` sizes from \`sizes\` (each call takes the next one
+   * for that terminal, keeping the last).
+   */
+  function herdrFake(sizes: Record<string, { cols: number; rows: number }[]> = {}, fail = '') {
+    const calls: string[][] = [];
+    const exec: Exec = (key, args) => {
+      calls.push([key, ...args]);
+      const line = `${key} ${args.join(' ')}`;
+      if (fail && line.includes(fail)) return Promise.reject(new TerminalError('failed', 'no'));
+      if (line === 'herdrApp ls') return Promise.resolve(fixture('herdr-ls.json'));
+      if (line.startsWith('herdrApp do pane.split')) {
+        return Promise.resolve('{"pane":"p50","terminal":"t50"}');
+      }
+      if (key === 'hc' && args[0] === 'get') {
+        const list = sizes[args[1]!] ?? [{ cols: 80, rows: 24 }];
+        const next = list.length > 1 ? list.shift()! : list[0]!;
+        return Promise.resolve(JSON.stringify(next));
+      }
+      return Promise.resolve('{"ok":true}');
+    };
+    const herdr = createHerdrAdapter(exec, { HC_TERMINAL_ID: 't7' }, { sleep: async () => {} });
+    const done = (op: string) =>
+      calls.filter((c) => c[1] === 'do' && c[2] === op).map((c) => JSON.parse(c[3]!));
+    return { herdr, calls, done };
+  }
+
+  test('the caller: its terminal, with the tab and space that show it', async () => {
+    const { herdr } = herdrFake();
+    expect(await herdr.callerPane()).toEqual({
+      kind: 'pane',
+      adapter: 'herdr',
+      id: 't7',
+      tab: 'tb69757351f8fa5b6f25d55467baf31c21',
+      group: 'spc13bcd6cc0c04a1567e2d3d7346f7605',
+    });
+    expect(await createHerdrAdapter(fakeExec().exec, {}).callerPane()).toBeUndefined();
+  });
+
+  test('a split beside the caller, keeping its focus, for each direction', async () => {
+    for (const [direction, split, swap] of [
+      ['right', 'right', undefined],
+      ['below', 'down', undefined],
+      ['left', 'right', 'left'],
+      ['above', 'down', 'up'],
+    ] as const) {
+      const { herdr, done } = herdrFake();
+      const pane = await herdr.split({ direction, argv: ['dash'], focus: false });
+      expect(pane).toEqual({ kind: 'pane', adapter: 'herdr', id: 't50' });
+      expect(done('pane.split')).toEqual([{ direction: split, pane: CALLER, argv: ['dash'] }]);
+      expect(done('pane.swap')).toEqual(swap ? [{ pane: 'p50', direction: swap }] : []);
+      expect(done('pane.focus')).toEqual([{ terminal: 't7' }]);
+    }
+  });
+
+  test('a split beside another pane', async () => {
+    const { herdr, done } = herdrFake();
+    await herdr.split({ target: { kind: 'pane', adapter: 'herdr', id: 't12' } });
+    expect(done('pane.split')[0]).toMatchObject({ pane: 'p82b505c106627a0b74ee2f534a6f2ad0' });
+  });
+
+  test('a size: a probe move, then the rest by the measured cell size', async () => {
+    // 100 columns split 50/50; 30% is 30 columns. The probe (100 px toward
+    // the caller would grow it) is reversed: shrinking moves it 4 columns.
+    const { herdr, done } = herdrFake({
+      t7: [
+        { cols: 100, rows: 30 },
+        { cols: 50, rows: 30 },
+      ],
+      t50: [
+        { cols: 50, rows: 30 },
+        { cols: 50, rows: 30 },
+        { cols: 46, rows: 30 },
+      ],
+    });
+    const pane = await herdr.split({ direction: 'right', size: 30, focus: false });
+    expect(pane.note).toBeUndefined();
+    // 16 columns left at 25 px a column.
+    expect(done('pane.resize')).toEqual([
+      { direction: 'right', pane: 'p50', px: 100 },
+      { direction: 'right', pane: 'p50', px: 400 },
+    ]);
+  });
+
+  test("a size is measured by the new pane's program when it can say", async () => {
+    // \`hc\` lags (still the default 120x40); the program sees 18 rows, then 14.
+    const { herdr, done } = herdrFake({ t50: [{ cols: 120, rows: 40 }] });
+    const seen = [18, 18, 14];
+    const pane = await herdr.split({
+      direction: 'below',
+      size: 40,
+      measure: () => Promise.resolve({ columns: 105, rows: seen.shift() ?? 14 }),
+    });
+    expect(pane.note).toBeUndefined();
+    // 36 rows, 40% is 14: the probe (shrinking, so down) moved it 4 rows, which was enough.
+    expect(done('pane.resize')).toEqual([{ direction: 'down', pane: 'p50', px: 100 }]);
+  });
+
+  test('a size below grows the pane upward; one already right takes no resize', async () => {
+    const grow = herdrFake({
+      t7: [
+        { cols: 80, rows: 40 },
+        { cols: 80, rows: 20 },
+      ],
+      t50: [
+        { cols: 80, rows: 20 },
+        { cols: 80, rows: 24 },
+      ],
+    });
+    await grow.herdr.split({ direction: 'below', size: 60 });
+    expect(grow.done('pane.resize')).toEqual([{ direction: 'up', pane: 'p50', px: 100 }]);
+    const even = herdrFake({
+      t7: [
+        { cols: 80, rows: 9 },
+        { cols: 40, rows: 9 },
+      ],
+      t50: [{ cols: 40, rows: 9 }],
+    });
+    await even.herdr.split({ direction: 'right', size: 50 });
+    expect(even.done('pane.resize')).toEqual([]);
+  });
+
+  test('a size Herdr does not apply, or a swap it refuses: the split stands, with a note', async () => {
+    const stuck = herdrFake({
+      t7: [
+        { cols: 100, rows: 9 },
+        { cols: 50, rows: 9 },
+      ],
+      t50: [{ cols: 50, rows: 9 }],
+    });
+    const pane = await stuck.herdr.split({ direction: 'right', size: 30 });
+    expect(pane.note).toBe('Herdr did not resize the pane, so it has an even split');
+    const noSwap = herdrFake({}, 'pane.swap');
+    expect((await noSwap.herdr.split({ direction: 'left' })).note).toBe(
+      'Herdr could not move the pane left, so it is right',
+    );
   });
 });

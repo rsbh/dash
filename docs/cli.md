@@ -13,8 +13,10 @@ Usage
   $ dash <command> [options]  run a command
 
 Commands
+  ctl       Control a running dash: status, focus, zoom, select, notify, quit…
   help      Show help for dash or for one command
   open      Show a project's tab, or open one in its folder (in Rex or Herdr)
+  pane      Open dash in a pane beside yours (Rex or Herdr), or show the one already there
   projects  List, add or remove your projects (projects.yaml next to the config)
   start     Start work on a story or PR: its branch, in its project, with a coding agent in a new tab
   themes    List the available themes with a sample of their colors
@@ -65,6 +67,53 @@ command name always wins over a file with the same name in the current folder, s
 
 ## Commands
 
+### `dash ctl`
+
+```
+Control a running dash: status, focus, zoom, select, notify, quit…
+
+Usage
+  $ dash ctl <command> [args] [--instance <id>]
+
+Commands:
+  list                   The running dashboards
+  status                 Widgets and their states, focus, zoom, theme
+  focus <widget>         Move the focus to a widget
+  zoom [widget]          Show one widget over the whole dashboard
+  unzoom                 Back to the grid
+  select <widget> <key>  Select a row: ENG-123, owner/repo#42, a project id
+  refresh [widget]       Reload one widget, or all of them
+  theme <name>           Switch the theme for this session
+  reload                 Read the config, projects and themes again
+  notify <text>          Show a note on the dashboard (--level, --ttl)
+  quit                   Quit that dashboard
+
+Arguments
+  command  list, status, focus, zoom, unzoom, select, refresh, theme, reload, notify, quit
+  args     The command's arguments (optional)
+
+Options
+  --instance <id>                       Control this dashboard (dash ctl list); default: the one beside you, else the newest
+  --level <info|success|warning|error>  notify: the note's level (default info)
+  --ttl <duration>                      notify: how long it shows (default 10s)
+
+Shared options
+  --config <path>                   Use this config file
+  --projects <path>                 Use this projects file
+  --terminal <auto|rex|herdr|none>  Control this terminal instead of the detected one (overrides the config)
+  --json                            Print one JSON document to stdout
+  --no-color                        Do not use colors
+  --verbose                         Print more detail to stderr
+  --help                            Show help for this command
+
+Examples
+  $ dash ctl status --json
+  $ dash ctl zoom reviews
+  $ dash ctl select board ENG-123
+  $ dash ctl notify "PR #42 is ready for review" --level success
+  $ dash ctl quit
+```
+
 ### `dash help`
 
 ```
@@ -114,6 +163,40 @@ Shared options
 Examples
   $ dash open api
   $ dash open "Acme API"
+```
+
+### `dash pane`
+
+```
+Open dash in a pane beside yours (Rex or Herdr), or show the one already there
+
+Usage
+  $ dash pane [--right|--left|--below|--above|--tab] [--size <percent>] [--focus] [--new]
+
+Options
+  --right           To the right of your pane (the default)
+  --left            To the left of your pane
+  --below           Below your pane
+  --above           Above your pane
+  --tab             In a new tab instead
+  --size <percent>  The new pane's share of the space, 10-90 (default: half)
+  --focus           Move the keyboard to dash (default: it stays with you)
+  --new             Open another even if dash already runs beside you
+
+Shared options
+  --config <path>                   Use this config file
+  --projects <path>                 Use this projects file
+  --terminal <auto|rex|herdr|none>  Control this terminal instead of the detected one (overrides the config)
+  --json                            Print one JSON document to stdout
+  --no-color                        Do not use colors
+  --verbose                         Print more detail to stderr
+  --help                            Show help for this command
+
+Examples
+  $ dash pane
+  $ dash pane --below --size 40
+  $ dash pane --tab --focus
+  $ dash pane --json
 ```
 
 ### `dash projects`

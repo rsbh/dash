@@ -20,6 +20,7 @@ function fakeCtx(refreshMs?: number) {
       refreshers.push(reload);
       return () => {};
     },
+    registerSelect: () => () => {},
     setSelection: () => {},
     setTextEntry: () => {},
     setKeyHints: () => {},

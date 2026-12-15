@@ -58,6 +58,10 @@ Your projects (name, GitHub repository and folder) live in
 `dash projects` lists them, and `dash open <project>` jumps to its tab. See
 [docs/projects.md](docs/projects.md).
 
+From a coding agent's pane, `dash pane` opens dash beside it, and `dash ctl` drives it:
+`dash ctl zoom board`, `dash ctl select board ENG-123`, `dash ctl notify "done"`. See
+[docs/live-control.md](docs/live-control.md).
+
 ### dash and the system `dash` shell
 
 Many systems already have a shell called `dash` (`/bin/dash`), and scripts call it by name. To keep

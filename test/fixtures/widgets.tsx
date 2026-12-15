@@ -7,6 +7,7 @@ import { createNoneAdapter } from '../../src/terminal/none.js';
 import {
   allCapabilities,
   TerminalError,
+  type PaneRef,
   type TabInfo,
   type TerminalAdapter,
 } from '../../src/terminal/types.js';
@@ -107,7 +108,9 @@ widgets:
 export const noTerminal = () => createNoneAdapter();
 
 /** A working adapter that records what it was asked to do. */
-export function recordingAdapter(options: { tabs?: TabInfo[]; fail?: string } = {}) {
+export function recordingAdapter(
+  options: { tabs?: TabInfo[]; fail?: string; caller?: PaneRef } = {},
+) {
   const calls: { op: string; args: unknown[] }[] = [];
   const record =
     (op: string, result: unknown = undefined) =>
@@ -123,6 +126,7 @@ export function recordingAdapter(options: { tabs?: TabInfo[]; fail?: string } = 
     supports: allCapabilities(true),
     openTab: record('openTab', pane) as TerminalAdapter['openTab'],
     split: record('split', pane) as TerminalAdapter['split'],
+    callerPane: () => Promise.resolve(options.caller),
     send: record('send') as TerminalAdapter['send'],
     focus: record('focus', true) as TerminalAdapter['focus'],
     listTabs: record('listTabs', options.tabs ?? []) as TerminalAdapter['listTabs'],

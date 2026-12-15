@@ -89,6 +89,22 @@ function List({
   };
 
   useEffect(() => ctx.setTextEntry(typing), [ctx, typing]);
+  // `dash ctl select projects api`: that project, with any filter cleared.
+  useEffect(
+    () =>
+      ctx.registerSelect((wanted) => {
+        const to = all.findIndex((r) => r.id.toLowerCase() === wanted.toLowerCase());
+        const row = all[to];
+        if (!row) return false;
+        Object.assign(pending.current, { id: row.id, index: to, filter: '', typing: false });
+        setFilterState('');
+        setTypingState(false);
+        ctx.setSelection(itemOf(row));
+        setSelection({ id: row.id, index: to });
+        return true;
+      }),
+    [ctx, all],
+  );
   useEffect(() => ctx.setKeyHints(typing ? FILTER_HINTS : LIST_HINTS), [ctx, typing]);
   useEffect(() => {
     ctx.setSelection(selected && itemOf(selected));

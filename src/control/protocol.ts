@@ -1,0 +1,241 @@
+import { chmodSync, existsSync, lstatSync, rmSync } from 'node:fs';
+import { createConnection, createServer, type Socket } from 'node:net';
+
+/** Bumped when a request or answer changes shape; `hello` exchanges it. */
+export const PROTOCOL_VERSION = 1;
+/** The longest request or answer, in bytes, newline included. */
+export const MAX_MESSAGE = 64 * 1024;
+export const REQUEST_TIMEOUT_MS = 5000;
+
+export type Request = { id: number; cmd: string; args?: Record<string, unknown> };
+export type ControlErrorBody = { code: string; message: string };
+export type Response =
+  | { id: number | null; ok: true; result: unknown }
+  | { id: number | null; ok: false; error: ControlErrorBody };
+
+/** A failed request, with a code a script can test (`unknown_widget`, `timeout`, …). */
+export class ControlError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ControlError';
+  }
+}
+
+/**
+ * Answers one request. Throw a ControlError for a clear failure; anything
+ * else becomes `failed`. `afterReply` runs once the answer is written (quit).
+ */
+export type ControlHandler = (
+  cmd: string,
+  args: Record<string, unknown>,
+) => Promise<unknown> | unknown;
+
+/** Splits a stream into lines, refusing one longer than MAX_MESSAGE. */
+function lineReader(socket: Socket, onLine: (line: string) => void, onTooLong: () => void) {
+  let buffer = '';
+  socket.setEncoding('utf8');
+  socket.on('data', (chunk: string) => {
+    buffer += chunk;
+    let end: number;
+    while ((end = buffer.indexOf('\n')) !== -1) {
+      const line = buffer.slice(0, end);
+      buffer = buffer.slice(end + 1);
+      if (Buffer.byteLength(line) + 1 > MAX_MESSAGE) return onTooLong();
+      if (line.trim() !== '') onLine(line);
+    }
+    if (Buffer.byteLength(buffer) > MAX_MESSAGE) onTooLong();
+  });
+}
+
+const write = (socket: Socket, response: Response, then?: () => void) => {
+  if (!socket.writable) return then?.();
+  socket.write(`${JSON.stringify(response)}\n`, () => then?.());
+};
+
+/**
+ * Listens on a Unix socket (mode 0600, in the 0700 runtime folder; never a
+ * network port) and answers requests with `handle`. A file left at `path` by
+ * a crashed dash is removed first, if it is a socket.
+ */
+export function startControlServer(
+  path: string,
+  handle: ControlHandler,
+  info: Record<string, unknown> = {},
+): Promise<{ close: () => Promise<void> }> {
+  if (existsSync(path)) {
+    if (!lstatSync(path).isSocket()) {
+      return Promise.reject(new ControlError('failed', `${path} exists and is not a socket`));
+    }
+    rmSync(path);
+  }
+  const sockets = new Set<Socket>();
+  const server = createServer((socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+    socket.on('error', () => socket.destroy());
+    // A client that says nothing is let go.
+    socket.setTimeout(REQUEST_TIMEOUT_MS * 6, () => socket.destroy());
+    lineReader(
+      socket,
+      (line) => {
+        let request: Request;
+        try {
+          request = JSON.parse(line) as Request;
+          if (typeof request !== 'object' || request === null || typeof request.cmd !== 'string') {
+            throw new Error('not a request');
+          }
+        } catch {
+          return write(socket, {
+            id: null,
+            ok: false,
+            error: {
+              code: 'bad_request',
+              message: 'a request is one JSON object per line: {"id":1,"cmd":"status"}',
+            },
+          });
+        }
+        const id = typeof request.id === 'number' ? request.id : null;
+        if (request.cmd === 'hello') {
+          return write(socket, { id, ok: true, result: { protocol: PROTOCOL_VERSION, ...info } });
+        }
+        const args = typeof request.args === 'object' && request.args !== null ? request.args : {};
+        Promise.resolve()
+          .then(() => handle(request.cmd, args))
+          .then(
+            (result: unknown) => {
+              const after = (result as { afterReply?: () => void } | undefined)?.afterReply;
+              const body =
+                after === undefined ? result : { ...(result as object), afterReply: undefined };
+              write(socket, { id, ok: true, result: body ?? null }, after);
+            },
+            (error: unknown) =>
+              write(socket, {
+                id,
+                ok: false,
+                error:
+                  error instanceof ControlError
+                    ? { code: error.code, message: error.message }
+                    : {
+                        code: 'failed',
+                        message: error instanceof Error ? error.message : String(error),
+                      },
+              }),
+          );
+      },
+      () => {
+        write(
+          socket,
+          {
+            id: null,
+            ok: false,
+            error: { code: 'too_large', message: `a request is at most ${MAX_MESSAGE / 1024} kB` },
+          },
+          () => socket.destroy(),
+        );
+      },
+    );
+  });
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(path, () => {
+      server.off('error', reject);
+      chmodSync(path, 0o600);
+      resolve({
+        close: () =>
+          new Promise<void>((done) => {
+            for (const socket of sockets) socket.destroy();
+            server.close(() => done());
+            rmSync(path, { force: true });
+          }),
+      });
+    });
+  });
+}
+
+/**
+ * Sends one command to the dashboard at `path` and resolves with its result:
+ * `hello` first (the protocol must match), then the command. Rejects with a
+ * ControlError: the dashboard's own, `not_running`, `timeout`, `protocol`, or
+ * `too_large`.
+ */
+export function sendCommand(
+  path: string,
+  cmd: string,
+  args: Record<string, unknown> = {},
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const request = `${JSON.stringify({ id: 2, cmd, args })}\n`;
+    if (Buffer.byteLength(request) > MAX_MESSAGE) {
+      return reject(new ControlError('too_large', `a request is at most ${MAX_MESSAGE / 1024} kB`));
+    }
+    let settled = false;
+    const socket = createConnection(path);
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      socket.destroy();
+      fn();
+    };
+    const timer = setTimeout(
+      () =>
+        finish(() =>
+          reject(new ControlError('timeout', `dash gave no answer in ${timeoutMs / 1000} s`)),
+        ),
+      timeoutMs,
+    );
+    socket.on('error', (error: NodeJS.ErrnoException) =>
+      finish(() =>
+        reject(
+          error.code === 'ENOENT' || error.code === 'ECONNREFUSED'
+            ? new ControlError('not_running', 'that dash is no longer running')
+            : new ControlError('failed', error.message),
+        ),
+      ),
+    );
+    socket.on('close', () =>
+      finish(() =>
+        reject(new ControlError('failed', 'dash closed the connection without answering')),
+      ),
+    );
+    socket.on('connect', () => socket.write(`${JSON.stringify({ id: 1, cmd: 'hello' })}\n`));
+    lineReader(
+      socket,
+      (line) => {
+        let response: Response;
+        try {
+          response = JSON.parse(line) as Response;
+        } catch {
+          return finish(() =>
+            reject(new ControlError('protocol', 'dash answered with something that is not JSON')),
+          );
+        }
+        if (!response.ok) {
+          return finish(() =>
+            reject(new ControlError(response.error.code, response.error.message)),
+          );
+        }
+        if (response.id === 1) {
+          const version = (response.result as { protocol?: unknown } | null)?.protocol;
+          if (version !== PROTOCOL_VERSION) {
+            return finish(() =>
+              reject(
+                new ControlError(
+                  'protocol',
+                  `that dash speaks control protocol ${String(version)}, this one ${PROTOCOL_VERSION}: restart it`,
+                ),
+              ),
+            );
+          }
+          return socket.write(request);
+        }
+        finish(() => resolve(response.result));
+      },
+      () => finish(() => reject(new ControlError('too_large', 'the answer was too long'))),
+    );
+  });
+}

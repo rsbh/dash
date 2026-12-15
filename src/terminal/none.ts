@@ -12,6 +12,7 @@ export function createNoneAdapter(): TerminalAdapter {
     supports: allCapabilities(false),
     openTab: unsupported('Opening a tab'),
     split: unsupported('Splitting a pane'),
+    callerPane: () => Promise.resolve(undefined),
     send: unsupported('Sending text'),
     focus: unsupported('Focusing a tab'),
     listTabs: unsupported('Listing tabs'),

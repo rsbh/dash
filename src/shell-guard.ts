@@ -13,8 +13,10 @@ import { delimiter, join } from 'node:path';
 
 /** Subcommands of the TUI. Must match SUBCOMMANDS in bin/dash. */
 export const SUBCOMMANDS: readonly string[] = [
+  'ctl',
   'help',
   'open',
+  'pane',
   'projects',
   'start',
   'themes',

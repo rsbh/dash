@@ -38,6 +38,7 @@ export function previewCtx(id = 'preview'): WidgetCtx {
   return {
     id,
     registerRefresh: () => () => {},
+    registerSelect: () => () => {},
     setKeyHints: () => {},
     setSelection: () => {},
     setTextEntry: () => {},

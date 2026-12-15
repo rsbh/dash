@@ -27,7 +27,7 @@ type RexWindows = {
   }[];
 };
 type RexClients = { clients: { client_id: string; info?: { kind?: string } }[] };
-type RexBlockInspect = { session_id?: string };
+type RexBlockInspect = { session_id?: string; block?: { window_id?: string } };
 
 /** Options before `--`, the program after it, so no value is read as a Rex option. */
 const program = (argv: readonly string[] | undefined) => (argv?.length ? ['--', ...argv] : []);
@@ -48,6 +48,7 @@ export const rexArgs = {
     'split',
     `--block=${block}`,
     `--split=${o.direction ?? 'right'}`,
+    ...(o.size !== undefined ? [`--ratio=${o.size}`] : []),
     '--json',
     ...(o.cwd !== undefined ? [`--cwd=${o.cwd}`] : []),
     ...(o.focus === false ? ['--focus=false'] : []),
@@ -126,15 +127,16 @@ export function createRexAdapter(exec: Exec, env: Env): TerminalAdapter {
     return env.REX_BLOCK;
   };
 
-  /** The session holding dash's pane, or undefined when Rex cannot say. */
-  let own: Promise<string | undefined> | undefined;
-  const ownSession = () =>
+  /** Where dash's own pane is, or undefined when Rex cannot say. */
+  let own: Promise<RexBlockInspect | undefined> | undefined;
+  const inspectOwn = () =>
     (own ??= env.REX_BLOCK
       ? exec('rex', rexArgs.inspectBlock(env.REX_BLOCK))
-          .then((text) => parseJson<RexBlockInspect>(text, '`rex block inspect`').session_id)
+          .then((text) => parseJson<RexBlockInspect>(text, '`rex block inspect`'))
           // A failed call or unreadable output: unknown, so focus asks the apps instead.
           .catch(() => undefined)
       : Promise.resolve(undefined));
+  const ownSession = async () => (await inspectOwn())?.session_id;
 
   const listTabs = async () => {
     const { sessions } = parseJson<RexSessions>(await exec('rex', rexArgs.sessions()), '`rex ls`');
@@ -160,7 +162,19 @@ export function createRexAdapter(exec: Exec, env: Env): TerminalAdapter {
       return pane;
     },
     async split(options) {
-      return created(await exec('rex', rexArgs.split(self(), options)), '`rex split`');
+      const anchor = options.target?.id ?? self();
+      return created(await exec('rex', rexArgs.split(anchor, options)), '`rex split`');
+    },
+    async callerPane() {
+      if (!env.REX_BLOCK) return undefined;
+      const where = await inspectOwn();
+      return {
+        kind: 'pane',
+        adapter: 'rex',
+        id: env.REX_BLOCK,
+        tab: where?.block?.window_id,
+        group: where?.session_id,
+      };
     },
     async send(ref, text) {
       await exec('rex', rexArgs.send(ref.id, text));
