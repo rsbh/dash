@@ -15,6 +15,7 @@ import {
   upgradeCommand,
   type InstallMethod,
 } from './method.js';
+import { isNewer } from './update.js';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -46,6 +47,8 @@ export type DoctorDeps = {
   projects: () => { ok: true; count: number; path?: string } | { ok: false; issues: ConfigIssue[] };
   /** Where to look for the system dash after PATH (default /bin/dash, /usr/bin/dash). */
   shellFallbacks?: readonly string[];
+  /** The Claude Code skill in ~/.claude/skills/dash: its version when dash wrote it. */
+  skill?: () => Promise<{ path: string; version?: string } | undefined>;
 };
 
 const MIN_NODE = 22;
@@ -275,12 +278,53 @@ async function integrationChecks(deps: DoctorDeps): Promise<Check[]> {
 }
 
 /** Every check, in the order doctor prints them. */
+/** The agent skill: absent is fine, older than this dash is worth fixing. */
+async function skillChecks(deps: DoctorDeps): Promise<Check[]> {
+  if (!deps.skill) return [];
+  const skill = await deps.skill();
+  const name = 'Agent skill';
+  if (!skill) {
+    return [
+      {
+        id: 'skill',
+        name,
+        status: 'note',
+        detail: 'not installed: Claude Code does not know how to use dash',
+        fix: 'dash skill install',
+      },
+    ];
+  }
+  if (skill.version === undefined) {
+    return [
+      {
+        id: 'skill',
+        name,
+        status: 'ok',
+        detail: `${skill.path} (not written by dash, left as is)`,
+      },
+    ];
+  }
+  if (isNewer(deps.version, skill.version)) {
+    return [
+      {
+        id: 'skill',
+        name,
+        status: 'warning',
+        detail: `${skill.path} is from dash ${skill.version}, older than this dash (${deps.version})`,
+        fix: 'dash skill install',
+      },
+    ];
+  }
+  return [{ id: 'skill', name, status: 'ok', detail: skill.path }];
+}
+
 export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
   const method = installMethod(deps.running);
   return [
     ...(await installChecks(deps, method)),
     ...fileChecks(deps),
     ...(await integrationChecks(deps)),
+    ...(await skillChecks(deps)),
   ];
 }
 

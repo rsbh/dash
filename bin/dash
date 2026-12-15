@@ -12,7 +12,7 @@
 
 # Subcommands of the TUI. A first argument listed here is never treated as a
 # script file, even when a file with that name exists in the current folder.
-SUBCOMMANDS='ctl doctor help open pane projects start themes widgets'
+SUBCOMMANDS='ctl doctor help open pane projects skill start themes widgets'
 
 # Fallback locations of the system shell, after searching PATH.
 DASH_SHELL_FALLBACKS=${DASH_SHELL_FALLBACKS-/bin/dash /usr/bin/dash}

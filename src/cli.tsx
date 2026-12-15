@@ -55,7 +55,15 @@ async function main(): Promise<number> {
 
   if (!process.stdout.isTTY || !process.stdin.isTTY) {
     process.stderr.write(
-      'dash: the dashboard needs an interactive terminal (stdin and stdout must be a TTY).\n',
+      [
+        'dash: the dashboard needs an interactive terminal (stdin and stdout must be a TTY).',
+        'Without one, use its commands:',
+        '  dash pane               open the dashboard in a Rex or Herdr pane beside you',
+        '  dash ctl status --json  read and control a running dashboard',
+        '  dash skill              the guide for AI agents (dash skill install adds it to Claude Code)',
+        '  dash --help             every command',
+        '',
+      ].join('\n'),
     );
     return 1;
   }

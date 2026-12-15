@@ -70,6 +70,7 @@ describe('generated subcommand lists', () => {
     expect(check.status).toBe(1);
     expect(check.stderr).toContain('src/commands/index.gen.ts');
     expect(check.stderr).toContain('bin/dash');
+    expect(check.stderr).toContain('docs/agent-guide.md');
     expect(check.stderr).toContain('bun run generate');
   });
 
@@ -88,5 +89,6 @@ describe('generated subcommand lists', () => {
       "import sampleCommand from './sample.js';",
     );
     expect(files['docs/cli.md']).toContain('### `dash sample`');
+    expect(files['docs/agent-guide.md']).toContain('### `dash sample`');
   });
 });

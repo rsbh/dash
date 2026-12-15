@@ -1,9 +1,11 @@
+import { homedir } from 'node:os';
 import { defineCommand } from '../cli/command.js';
 import { findConfig } from '../config/paths.js';
 import { fileConfigSource } from '../config/source.js';
 import { findProjects, loadProjects } from '../projects/load.js';
 import { formatDoctor, runDoctor } from '../install/doctor.js';
 import { runningFrom } from '../install/method.js';
+import { installedSkill, userSkillDir } from '../skill/install.js';
 import { findProgram, runFile } from '../terminal/exec.js';
 import { version } from '../version.js';
 
@@ -25,6 +27,7 @@ export default defineCommand({
         location,
         load: () => fileConfigSource(location).load(),
       },
+      skill: () => installedSkill(userSkillDir(env.HOME || homedir())),
       projects: () => {
         const found = findProjects(location, { explicit: shared.projects });
         const loaded = loadProjects(found);
