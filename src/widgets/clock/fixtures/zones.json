@@ -1,0 +1,3 @@
+{
+  "options": { "hour24": true, "zones": ["UTC", "Asia/Tokyo"] }
+}

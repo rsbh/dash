@@ -19,6 +19,13 @@ export const optionsSchema = z.strictObject({
     .refine(isTimeZone, { message: 'unknown time zone' })
     .optional()
     .describe('IANA time zone, such as Europe/Berlin. Defaults to the system time zone.'),
+  zones: z
+    .array(z.string().refine(isTimeZone, { message: 'unknown time zone' }))
+    .max(6)
+    .default([])
+    .describe(
+      'More time zones, one line each under the date, such as [UTC, Asia/Tokyo]. At most 6.',
+    ),
 });
 
 export type ClockOptions = z.infer<typeof optionsSchema>;
