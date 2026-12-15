@@ -298,6 +298,24 @@ describe('the wizard', () => {
     expect(((await done()) as { written: Written }).written.config.action).toBe('replaced');
   });
 
+  test('after a failed write, Esc quits as failed, not as nothing written', async () => {
+    const { deps } = fakeDeps({
+      write: async () => {
+        throw new Error('disk full');
+      },
+    });
+    const { ui, press, done } = start(deps);
+    await tick();
+    await press(ENTER, ENTER, ENTER, ENTER, ENTER);
+    for (let i = 0; i < 50 && !ui.lastFrame()?.includes('disk full'); i++) await tick(20);
+    expect(ui.lastFrame()).toContain('dash init: disk full');
+    await press(ESC);
+    const result = await done();
+    expect(result).toEqual({ kind: 'failed', message: 'disk full' });
+    expect(wizardResult(result, deps)).toMatchObject({ exitCode: 1 });
+    expect(wizardResult(result, deps).text).toContain('dash doctor');
+  });
+
   test('with one agent installed, the agent step is skipped', async () => {
     const { deps, calls } = fakeDeps({
       environment: detectEnvironment({

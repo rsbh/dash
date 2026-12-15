@@ -158,21 +158,13 @@ export function remoteHost(url: string): string | undefined {
   return host?.toLowerCase();
 }
 
-/** github.com, and the GitHub Enterprise host GH_HOST names. */
-export function githubHosts(env: Readonly<Record<string, string | undefined>>): string[] {
-  const host = env.GH_HOST?.trim().toLowerCase();
-  return host && host !== 'github.com' ? ['github.com', host] : ['github.com'];
-}
-
 /**
  * What git knows locally about one repository: no fetch, no network. `repo`
- * is set only for an origin on one of `hosts`: a project is a GitHub repository.
+ * is set only for an origin on github.com. Projects carry no host, and PRs
+ * find their project by owner/name alone, so a GitHub Enterprise checkout
+ * could be matched to a github.com PR of the same name: it is left out.
  */
-export async function readRepoInfo(
-  path: string,
-  git: Git,
-  hosts: readonly string[] = ['github.com'],
-): Promise<RepoInfo> {
+export async function readRepoInfo(path: string, git: Git): Promise<RepoInfo> {
   const origin = (await git(path, ['remote', 'get-url', 'origin']).catch(() => '')).trim();
   const host = origin ? remoteHost(origin) : undefined;
   const head = origin
@@ -182,18 +174,14 @@ export async function readRepoInfo(
     path,
     folderName: basename(path),
     host,
-    repo: host && hosts.includes(host) ? repoFromRemote(origin) : undefined,
+    repo: host === 'github.com' ? repoFromRemote(origin) : undefined,
     defaultBranch: head.trim().replace(/^origin\//, '') || undefined,
     tags: await languageTags(path),
   };
 }
 
-export function readRepoInfos(
-  paths: readonly string[],
-  git: Git,
-  hosts?: readonly string[],
-): Promise<RepoInfo[]> {
-  return mapLimit(paths, CONCURRENCY, (path) => readRepoInfo(path, git, hosts));
+export function readRepoInfos(paths: readonly string[], git: Git): Promise<RepoInfo[]> {
+  return mapLimit(paths, CONCURRENCY, (path) => readRepoInfo(path, git));
 }
 
 export type SuggestedProject = {
@@ -228,7 +216,7 @@ export function suggestProjects(
         path: info.path,
         reason:
           info.host && !info.repo
-            ? `origin is on ${info.host}, not GitHub, which a project needs`
+            ? `origin is on ${info.host}, not github.com, which a project needs`
             : 'no origin remote on GitHub (owner/name), which a project needs',
       });
       continue;

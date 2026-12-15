@@ -63,10 +63,10 @@ export async function scanDirs(given: string | undefined, home = homedir()): Pro
 export async function discoverProjects(
   dirs: readonly string[],
   git: Git,
-  options: { hosts?: readonly string[]; onFolder?: (dir: string) => void } = {},
+  onFolder?: (dir: string) => void,
 ): Promise<Suggestions> {
-  const repos = await scanRepos(dirs, { onFolder: options.onFolder });
-  return suggestProjects(await readRepoInfos(repos, git, options.hosts));
+  const repos = await scanRepos(dirs, { onFolder });
+  return suggestProjects(await readRepoInfos(repos, git));
 }
 
 /** Where init writes: config.yaml and projects.yaml, and the files they replace. */
@@ -100,10 +100,17 @@ function target(location: ConfigLocation | ProjectsLocation, name: string, flag:
  * given with --config or --projects is used as is, and must be YAML.
  */
 export function targets(config: ConfigLocation, projects: ProjectsLocation): Targets {
-  return {
+  const where = {
     config: target(config, 'config.yaml', '--config'),
     projects: target(projects, 'projects.yaml', '--projects'),
   };
+  const configFiles = new Set([where.config.path, where.config.existing]);
+  if (configFiles.has(where.projects.path) || configFiles.has(where.projects.existing)) {
+    throw new UsageError(
+      `--config and --projects name the same file (${where.config.path}): give them different files.`,
+    );
+  }
+  return where;
 }
 
 export type Choices = {

@@ -202,8 +202,8 @@ export async function commitFile(write: FileWrite, date = new Date()): Promise<W
   const { path, text, existing } = write;
   await mkdir(dirname(path), { recursive: true });
   const temporary = join(dirname(path), `.${basename(path)}.${process.pid}.tmp`);
-  await writeFile(temporary, text);
   try {
+    await writeFile(temporary, text);
     const backup = (await exists(existing)) ? await backUp(existing, date) : undefined;
     await rename(temporary, path);
     if (existing !== path) await rm(existing, { force: true });

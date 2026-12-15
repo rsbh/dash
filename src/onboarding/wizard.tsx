@@ -24,7 +24,7 @@ import {
   type Targets,
   type Written,
 } from './init.js';
-import { githubHosts, type Suggestions } from './repos.js';
+import type { Suggestions } from './repos.js';
 
 /** The flags of dash init the wizard uses. */
 export type InitFlags = { scan?: string; theme?: string; agent?: string; force?: boolean };
@@ -49,7 +49,9 @@ export type WizardDeps = {
 export type WizardResult =
   | { kind: 'written'; found: Suggestions; plan: Plan; written: Written }
   | { kind: 'printed'; plan: Plan }
-  | { kind: 'cancelled' };
+  | { kind: 'cancelled' }
+  /** Stopped by an error, perhaps after a file was written. */
+  | { kind: 'failed'; message: string };
 
 type Step =
   | { name: 'folders' }
@@ -168,7 +170,9 @@ export function InitWizard({
   useInput((input, key) => {
     if (result) return;
     if (key.escape) {
-      // Once writing has started, it finishes: the summary says what was written.
+      // An error ends the wizard, as failed: a file may have been written before it.
+      if (error) return finish({ kind: 'failed', message: error });
+      // While a write is under way it finishes: the summary says what was written.
       if (step.name === 'writing') return;
       if (step.name === 'replace') {
         question?.stop();
@@ -345,10 +349,7 @@ export async function wizardDeps(options: {
     agent: flags.agent,
     force: flags.force,
     discover: async (dirs, onFolder) =>
-      discoverProjects(await scanDirs(dirs, options.home), systemGit(options.env), {
-        hosts: githubHosts(options.env),
-        onFolder,
-      }),
+      discoverProjects(await scanDirs(dirs, options.home), systemGit(options.env), onFolder),
     plan: (choices) => planFiles(options.environment, choices, widgetTypes, options.home),
     write: (plan, replace) => writeFiles(plan, options.where, replace),
     themes: themeNames(builtinCatalog),
@@ -377,6 +378,13 @@ export async function runWizard(options: {
 export function wizardResult(outcome: WizardResult, deps: WizardDeps): CommandResult {
   if (outcome.kind === 'cancelled')
     return { text: 'Nothing was written.', data: outcome, exitCode: 1 };
+  if (outcome.kind === 'failed') {
+    return {
+      text: `dash init stopped: ${outcome.message}\nRun dash doctor to see which files are in place.`,
+      data: outcome,
+      exitCode: 1,
+    };
+  }
   if (outcome.kind === 'printed') {
     const parts = [`# ${displayPath(deps.where.config.path, deps.home)}`, outcome.plan.config];
     if (outcome.plan.projects !== undefined) {

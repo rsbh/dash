@@ -18,7 +18,6 @@ import {
 import { starterLayout } from '../src/onboarding/layout.js';
 import { targets, writeFiles, type Plan } from '../src/onboarding/init.js';
 import {
-  githubHosts,
   languageTags,
   readRepoInfos,
   remoteHost,
@@ -153,22 +152,20 @@ describe('finding repositories', () => {
     expect(none).toMatchObject({ repo: undefined, defaultBranch: undefined });
   });
 
-  test('only an origin on GitHub (or GH_HOST) is a project', async () => {
+  test('only an origin on github.com is a project', async () => {
     const lab = join(root, 'hosts', 'lab');
     await gitRepo(lab, 'git@gitlab.com:acme/api.git');
     const ent = join(root, 'hosts', 'ent');
     await gitRepo(ent, 'https://git.acme.com/team/app.git');
-    const git = systemGit(process.env);
-    const [labInfo, entInfo] = await readRepoInfos([lab, ent], git);
+    const [labInfo, entInfo] = await readRepoInfos([lab, ent], systemGit(process.env));
     expect(labInfo).toMatchObject({ host: 'gitlab.com', repo: undefined });
-    expect(entInfo!.repo).toBeUndefined();
-    const { skipped } = suggestProjects([labInfo!]);
-    expect(skipped[0]!.reason).toContain('origin is on gitlab.com, not GitHub');
-
-    const hosts = githubHosts({ GH_HOST: 'git.acme.com' });
-    expect(hosts).toEqual(['github.com', 'git.acme.com']);
-    const [, withHost] = await readRepoInfos([lab, ent], git, hosts);
-    expect(withHost!.repo).toBe('team/app');
+    // Enterprise too: projects have no host, so it could match a github.com PR of the same name.
+    expect(entInfo).toMatchObject({ host: 'git.acme.com', repo: undefined });
+    const { skipped } = suggestProjects([labInfo!, entInfo!]);
+    expect(skipped.map((s) => s.reason)).toEqual([
+      'origin is on gitlab.com, not github.com, which a project needs',
+      'origin is on git.acme.com, not github.com, which a project needs',
+    ]);
   });
 
   test('the host of each kind of remote', () => {
@@ -401,6 +398,11 @@ describe('the files', () => {
     expect(stopped).toBe('stopped');
     expect(seen).toEqual(['old config\n', 'old config\n']);
     expect(await readFile(join(dir, 'config.yaml'), 'utf8')).toBe('old config\n');
+  });
+
+  test('--config and --projects cannot name the same file', () => {
+    const same = { kind: 'file', path: '/tmp/shared.yaml', explicit: true } as const;
+    expect(() => targets(same, same)).toThrow('name the same file');
   });
 
   test('a path given with --config is written as given, and must be YAML', () => {
