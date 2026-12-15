@@ -20,10 +20,10 @@ actions:
     command: top
     focus: false
 
-# The grid has 3 columns (the middle one twice as wide) and 3 equal rows.
+# The grid has 3 columns (the middle one twice as wide) and 4 equal rows.
 grid:
   columns: [1, 2, 1]
-  rows: 3
+  rows: 4
   gap: 0
 
 widgets:
@@ -76,3 +76,13 @@ widgets:
   - id: reviews
     type: github-reviews
     position: { col: 2, row: 2 }
+
+  # Your Linear issues in the current cycle (sprint), in Todo and In Progress.
+  # It needs a personal API key in LINEAR_API_KEY (see docs/widgets/linear-board.md).
+  # h/l and j/k move, o opens the issue, y copies its identifier.
+  - id: linear
+    type: linear-board
+    position: { col: 0, row: 3, colSpan: 3 }
+    options:
+      cycle: current
+      columns: [Todo, In Progress]

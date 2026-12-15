@@ -1,0 +1,17 @@
+{
+  "data": {
+    "columns": [
+      {
+        "name": "Todo",
+        "total": 0,
+        "cards": []
+      },
+      {
+        "name": "In Progress",
+        "total": 0,
+        "cards": []
+      }
+    ],
+    "warnings": []
+  }
+}

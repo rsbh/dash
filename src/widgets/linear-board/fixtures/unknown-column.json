@@ -1,0 +1,26 @@
+{
+  "options": {
+    "columns": ["Todo", "Doing"]
+  },
+  "data": {
+    "columns": [
+      {
+        "name": "Todo",
+        "total": 1,
+        "cards": [
+          {
+            "identifier": "ENG-123",
+            "title": "Fix login redirect after SSO",
+            "url": "https://linear.app/acme/issue/eng-123",
+            "branch": "me/eng-123-fix-login-redirect",
+            "state": "Todo",
+            "team": "ENG",
+            "priority": 1,
+            "updatedAt": "2026-12-14T10:00:00Z"
+          }
+        ]
+      }
+    ],
+    "warnings": ["No state named Doing in your teams"]
+  }
+}
