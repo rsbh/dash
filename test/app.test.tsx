@@ -92,7 +92,7 @@ describe('App shell', () => {
 });
 
 describe('App body', () => {
-  test('no config: the default layout says where to create one', () => {
+  test('no config: the default layout suggests dash init, and says where the file goes', () => {
     const source = fileConfigSource({
       kind: 'none',
       suggested: `${process.env.HOME}/.config/dash/config.yaml`,
@@ -101,6 +101,7 @@ describe('App body', () => {
     const frame = renderApp(source).frame();
     expect(frame).toContain('Clock');
     expect(frame.replaceAll('\n', ' ')).toContain('~/.config/dash/config.yaml');
+    expect(frame).toContain('Run dash init');
   });
 
   test('a valid config shows its widgets in their positions', () => {

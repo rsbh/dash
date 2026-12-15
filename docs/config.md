@@ -15,7 +15,8 @@ uses the first of these that exists:
 1 and names it.
 
 Without a config file, dash shows a default layout (a clock with UTC under the local time, and a
-welcome note) that says where to create one.
+welcome note) that says where to create one. `dash init` writes a starter config with widgets that
+work on this machine, and a projects file from your repositories; see [cli.md](cli.md#dash-init).
 
 While dash runs, it watches the file and applies your changes within about a second of saving. If
 the new version has a problem, the previous layout stays on screen and a red banner shows the

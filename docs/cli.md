@@ -16,6 +16,7 @@ Commands
   ctl       Control a running dash: status, focus, zoom, select, notify, quit…
   doctor    Check the install, config and integrations, with a fix for each problem
   help      Show help for dash or for one command
+  init      Set dash up: find your tools and repositories, and write a starter config
   open      Show a project's tab, or open one in its folder (in Rex or Herdr)
   pane      Open dash in a pane beside yours (Rex or Herdr), or show the one already there
   projects  List, add or remove your projects (projects.yaml next to the config)
@@ -162,6 +163,38 @@ Examples
   $ dash help
   $ dash help start
   $ dash help --json
+```
+
+### `dash init`
+
+```
+Set dash up: find your tools and repositories, and write a starter config
+
+Usage
+  $ dash init [--scan <dirs>] [--theme <name>] [--agent <name>] [--force] [--print] [--yes]
+
+Options
+  --scan <dirs>   Look for repositories here, comma-separated (default: ~/code, ~/projects, ~/src)
+  --theme <name>  The theme (default: default)
+  --agent <name>  The coding agent: claude or codex (default: the first one installed)
+  --force         Replace existing files without asking, keeping a backup of each
+  --print         Print the files instead of writing them
+  --yes           Do not ask for confirmation
+
+Shared options
+  --config <path>                   Use this config file
+  --projects <path>                 Use this projects file
+  --terminal <auto|rex|herdr|none>  Control this terminal instead of the detected one (overrides the config)
+  --json                            Print one JSON document to stdout
+  --no-color                        Do not use colors
+  --verbose                         Print more detail to stderr
+  --help                            Show help for this command
+
+Examples
+  $ dash init
+  $ dash init --yes --scan ~/work,~/oss
+  $ dash init --print --yes
+  $ dash init --yes --force --theme dark --agent codex
 ```
 
 ### `dash open`

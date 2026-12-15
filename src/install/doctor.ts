@@ -17,6 +17,7 @@ import {
 } from './method.js';
 import { isNewer } from './update.js';
 import { ENTERPRISE_HOST_ENV, ENTERPRISE_TOKEN_ENV, TOKEN_ENV } from '../widgets/_github/api.js';
+import { detectTokens, detectTools, type Tokens } from '../env/detect.js';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -206,13 +207,13 @@ function fileChecks(deps: DoctorDeps): Check[] {
 }
 
 /**
- * The GitHub token the PR widgets and `dash start` read: GITHUB_TOKEN for
- * github.com, and GH_ENTERPRISE_TOKEN for the host GH_HOST names. They never
- * use gh's login, so that is not what is checked.
+ * The tokens dash reads (see src/env/detect.ts): GITHUB_TOKEN for github.com,
+ * GH_ENTERPRISE_TOKEN for the host GH_HOST names, and LINEAR_API_KEY. The
+ * GitHub widgets never use gh's login, so that is not what is checked.
  */
-function githubChecks(env: Env): Check[] {
+function tokenChecks(tokens: Tokens): Check[] {
   const checks: Check[] = [
-    env[TOKEN_ENV]
+    tokens.github
       ? { id: 'github', name: 'GitHub', status: 'ok', detail: `${TOKEN_ENV} is set (github.com)` }
       : {
           id: 'github',
@@ -222,72 +223,104 @@ function githubChecks(env: Env): Check[] {
           fix: `export ${TOKEN_ENV}=$(gh auth token) in your shell profile, or make a token at https://github.com/settings/tokens (repo scope for private repos), then restart dash`,
         },
   ];
-  const host = env[ENTERPRISE_HOST_ENV];
-  if (host && host.toLowerCase() !== 'github.com') {
+  const { enterprise } = tokens;
+  if (enterprise) {
     checks.push(
-      env[ENTERPRISE_TOKEN_ENV]
+      enterprise.token
         ? {
             id: 'github-enterprise',
             name: 'GitHub Ent.',
             status: 'ok',
-            detail: `${ENTERPRISE_TOKEN_ENV} is set (${host})`,
+            detail: `${ENTERPRISE_TOKEN_ENV} is set (${enterprise.host})`,
           }
         : {
             id: 'github-enterprise',
             name: 'GitHub Ent.',
             status: 'note',
-            detail: `${ENTERPRISE_HOST_ENV}=${host}, but ${ENTERPRISE_TOKEN_ENV} is not set: widgets on ${host} need it`,
-            fix: `make a token on ${host}, export ${ENTERPRISE_TOKEN_ENV}=…, then restart dash`,
+            detail: `${ENTERPRISE_HOST_ENV}=${enterprise.host}, but ${ENTERPRISE_TOKEN_ENV} is not set: widgets on ${enterprise.host} need it`,
+            fix: `make a token on ${enterprise.host}, export ${ENTERPRISE_TOKEN_ENV}=…, then restart dash`,
           },
     );
   }
   return checks;
 }
 
+const LINEAR_CHECK = (set: boolean): Check =>
+  set
+    ? { id: 'linear', name: 'Linear', status: 'ok', detail: 'LINEAR_API_KEY is set' }
+    : {
+        id: 'linear',
+        name: 'Linear',
+        status: 'note',
+        detail: 'LINEAR_API_KEY is not set: the Linear board needs it',
+        fix: 'create a personal API key in Linear (Settings → API) and export LINEAR_API_KEY',
+      };
+
+/** A program dash works with: where it is, or a note on what is missing without it. */
+const program = (
+  id: string,
+  name: string,
+  command: string,
+  path: string | undefined,
+  without: string,
+  fix: string,
+): Check =>
+  path
+    ? { id, name, status: 'ok', detail: path }
+    : { id, name, status: 'note', detail: `${command} not found: ${without}`, fix };
+
 async function integrationChecks(deps: DoctorDeps): Promise<Check[]> {
-  const checks: Check[] = [];
-  const program = (id: string, name: string, command: string, without: string, fix: string) => {
-    const path = deps.findProgram(command);
+  const tools = detectTools(deps.findProgram);
+  const tokens = detectTokens(deps.env);
+  const checks: Check[] = [
+    program(
+      'rex',
+      'Rex',
+      'rex',
+      tools.rex,
+      'dash cannot drive Rex',
+      'install Rex to open tabs and panes from dash',
+    ),
+    program(
+      'herdr',
+      'Herdr',
+      'herdr-app',
+      tools.herdr,
+      'dash cannot drive Herdr',
+      'install Herdr to open tabs and panes from dash',
+    ),
+  ];
+  if (tools.herdr) {
     checks.push(
-      path
-        ? { id, name, status: 'ok', detail: path }
-        : { id, name, status: 'note', detail: `${command} not found: ${without}`, fix },
+      program(
+        'hc',
+        'Herdr hc',
+        'hc',
+        tools.hc,
+        'dash cannot type into Herdr panes',
+        'install Herdr’s hc CLI',
+      ),
     );
-    return path;
-  };
-
-  program(
-    'rex',
-    'Rex',
-    'rex',
-    'dash cannot drive Rex',
-    'install Rex to open tabs and panes from dash',
-  );
-  const herdr = program(
-    'herdr',
-    'Herdr',
-    'herdr-app',
-    'dash cannot drive Herdr',
-    'install Herdr to open tabs and panes from dash',
-  );
-  if (herdr) {
-    program('hc', 'Herdr hc', 'hc', 'dash cannot type into Herdr panes', 'install Herdr’s hc CLI');
   }
-
-  checks.push(...githubChecks(deps.env));
-
-  program('claude', 'Claude Code', 'claude', 'start work cannot use it', 'install Claude Code');
-  program('codex', 'Codex', 'codex', 'start work cannot use it', 'install Codex');
   checks.push(
-    deps.env.LINEAR_API_KEY
-      ? { id: 'linear', name: 'Linear', status: 'ok', detail: 'LINEAR_API_KEY is set' }
-      : {
-          id: 'linear',
-          name: 'Linear',
-          status: 'note',
-          detail: 'LINEAR_API_KEY is not set: the Linear board needs it',
-          fix: 'create a personal API key in Linear (Settings → API) and export LINEAR_API_KEY',
-        },
+    ...tokenChecks(tokens),
+    program(
+      'claude',
+      'Claude Code',
+      'claude',
+      tools.agents.claude,
+      'start work cannot use it',
+      'install Claude Code',
+    ),
+    program(
+      'codex',
+      'Codex',
+      'codex',
+      tools.agents.codex,
+      'start work cannot use it',
+      'install Codex',
+    ),
+    LINEAR_CHECK(tokens.linear),
   );
   return checks;
 }

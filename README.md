@@ -59,7 +59,13 @@ Adding a widget is one folder in `src/widgets/`: see [CONTRIBUTING.md](CONTRIBUT
 
 ## Using dash
 
-Run `dash` in an interactive terminal to open the dashboard. Choose its widgets and grid in
+Start with `dash init`. It finds your terminal, coding agents, tokens (`GITHUB_TOKEN`,
+`LINEAR_API_KEY`) and the git repositories in `~/code`, `~/projects` and `~/src`. Then it writes
+`~/.config/dash/config.yaml` and `projects.yaml`, using only widgets that work on this machine. It
+asks before replacing a file and keeps a backup of the old one. `dash init --yes` skips the
+questions, and `dash init --print` shows the files without writing them.
+
+Then run `dash` in an interactive terminal to open the dashboard. Change its widgets and grid in
 `~/.config/dash/config.yaml`; see [docs/config.md](docs/config.md) and
 [examples/config.yaml](examples/config.yaml).
 
