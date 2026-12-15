@@ -28,7 +28,9 @@ It needs dash running in Rex or Herdr, and your projects in
    filter), `b` edits the branch name, Esc cancels. Nothing has changed yet.
 5. **git prepares the branch** (dash runs git itself; nothing the AI wrote is
    run). It fetches `origin`, then switches to the local branch, tracks the
-   remote one, or creates it from the latest `origin/<defaultBranch>`. If the
+   remote one, or creates it from the latest `origin/<defaultBranch>`. A local
+   branch behind origin is fast-forwarded; one that has diverged stops the
+   flow. A PR's branch must be fetched, or nothing starts. If the
    project has uncommitted changes, dash stops and switches nothing (unless it
    is on that branch already): commit or stash them, or use worktree mode.
 6. **The agent starts** in a new tab named after the story, in the project's
@@ -88,7 +90,7 @@ passed as an argument.
 ### Worktree mode
 
 With `branchMode: worktree`, the repository you have open is left alone: the
-branch gets its own folder, `<repo>/../.worktrees/<project id>/<branch>` (or
+branch gets its own folder, `<repo>/../.worktrees/<project id>/<branch>` (a `/` in the branch is written `%2F`, so every branch gets its own folder) (or
 under `worktreeDir`), made with `git worktree add` and reused next time. Use it
 when you keep uncommitted work around, or run several agents at once.
 

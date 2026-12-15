@@ -10,6 +10,11 @@ export type BranchPlan = {
   defaultBranch: string;
   /** Where the branch is on origin when not at refs/heads/<branch> (a fork PR). */
   remoteRef?: string;
+  /**
+   * The branch must come from origin (a PR's head): if it cannot be fetched,
+   * stop rather than start a new branch from the default one.
+   */
+  requireRemote?: boolean;
   mode: 'switch' | 'worktree';
   /** Worktrees go under here; default `<path>/../.worktrees/<project id>`. */
   worktreeDir?: string;
@@ -42,12 +47,20 @@ export function quietGitEnv(
 
 const GIT_TIMEOUT_MS = 60_000;
 
-/** The default worktree folder for a branch: `<repo>/../.worktrees/<project>/<branch>`. */
+/**
+ * A branch as one folder name, different for every branch: `/` is `%2F` and
+ * `%` is `%25`, so feat/example and feat-example never share a folder.
+ */
+export function branchFolder(branch: string): string {
+  return branch.replaceAll('%', '%25').replaceAll('/', '%2F');
+}
+
+/** The default worktree folder for a branch: `<repo>/../.worktrees/<project>/<branch folder>`. */
 export function worktreePath(plan: BranchPlan): string {
   const base = plan.worktreeDir
     ? resolve(plan.path, plan.worktreeDir)
     : join(dirname(resolve(plan.path)), '.worktrees', plan.projectId);
-  return join(base, plan.branch.replaceAll('/', '-'));
+  return join(base, branchFolder(plan.branch));
 }
 
 /**
@@ -112,14 +125,56 @@ export async function prepareBranch(
   } catch (error) {
     throw new GitPrepError(`git fetch failed in ${plan.projectId}: ${(error as Error).message}`);
   }
-  // The story's branch may not be on origin yet.
-  await git(['fetch', 'origin', `+${plan.remoteRef ?? `refs/heads/${branch}`}:${remote}`]).catch(
+  // A story's branch may not be on origin yet; a PR's must be.
+  const fetched = await git([
+    'fetch',
+    'origin',
+    `+${plan.remoteRef ?? `refs/heads/${branch}`}:${remote}`,
+  ]).then(
     () => undefined,
+    (error: Error) => error,
   );
+  if (fetched && plan.requireRemote) {
+    throw new GitPrepError(
+      `could not fetch ${branch} from origin (${plan.remoteRef ?? `refs/heads/${branch}`}), so dash did not start it from ${defaultBranch}: ${fetched.message}`,
+    );
+  }
 
   const local = await exists(`refs/heads/${branch}`);
-  const onRemote = !local && (await exists(remote));
+  const onRemote = await exists(remote);
   const base = `origin/${defaultBranch}`;
+  const sha = async (ref: string) => (await git(['rev-parse', '--verify', ref])).trim();
+  const ancestor = (a: string, b: string) =>
+    git(['merge-base', '--is-ancestor', a, b]).then(
+      () => true,
+      () => false,
+    );
+
+  // The local branch and origin's: up to date, behind (fast-forward it before
+  // switching, as the PR checkout does), ahead (keep it), or diverged (stop).
+  let forwarded = false;
+  if (local && onRemote) {
+    const mine = await sha(`refs/heads/${branch}`);
+    const theirs = await sha(remote);
+    if (mine !== theirs) {
+      if (await ancestor(mine, theirs)) {
+        try {
+          // Only if the branch is still where it was: never moves it past anything.
+          await git(['update-ref', `refs/heads/${branch}`, theirs, mine]);
+          forwarded = true;
+        } catch (error) {
+          throw new GitPrepError(
+            `git could not fast-forward ${branch}: ${(error as Error).message}`,
+          );
+        }
+      } else if (!(await ancestor(theirs, mine))) {
+        throw new GitPrepError(
+          `${branch} has diverged from origin/${branch}: dash switched nothing. Merge or rebase it yourself, then start again`,
+        );
+      }
+    }
+  }
+  const updated = forwarded ? ', fast-forwarded to origin' : '';
 
   try {
     if (plan.mode === 'worktree') {
@@ -129,11 +184,11 @@ export async function prepareBranch(
         await git(['worktree', 'add', '--track', '-b', branch, dir, `origin/${branch}`]);
       else await git(['worktree', 'add', '--no-track', '-b', branch, dir, base]);
       // As git lists it (no symlinks), so a reuse names the same folder.
-      return { cwd: realpathSync(dir), done: `added a worktree for ${branch}` };
+      return { cwd: realpathSync(dir), done: `added a worktree for ${branch}${updated}` };
     }
     if (local) {
       await git(['switch', branch]);
-      return { cwd: plan.path, done: `switched to ${branch}` };
+      return { cwd: plan.path, done: `switched to ${branch}${updated}` };
     }
     if (onRemote) {
       await git(['switch', '--track', `origin/${branch}`]);

@@ -454,6 +454,66 @@ describe('preparing the branch', () => {
     expect(git(clone, 'rev-parse', 'HEAD')).toBe(head);
   });
 
+  test("a PR's branch must come from the remote: a missing fork ref stops, and nothing is created", async () => {
+    const { clone } = repos();
+    const error = await prepareBranch(
+      plan(clone, 'pr-12', { remoteRef: 'refs/pull/12/head', requireRemote: true }),
+      runProgram,
+    ).catch((e: Error) => e);
+    expect((error as Error).message).toContain('could not fetch pr-12');
+    expect(git(clone, 'branch', '--show-current')).toBe('main');
+    expect(git(clone, 'branch', '--list', 'pr-12')).toBe('');
+  });
+
+  test('a same-repo PR whose branch is gone from the remote stops too', async () => {
+    const { clone } = repos();
+    const error = await prepareBranch(
+      plan(clone, 'deleted-head', { requireRemote: true }),
+      runProgram,
+    ).catch((e: Error) => e);
+    expect((error as Error).message).toContain('could not fetch deleted-head');
+    expect(git(clone, 'branch', '--list', 'deleted-head')).toBe('');
+  });
+
+  test('a local branch behind the remote is fast-forwarded to it', async () => {
+    const { clone, seed } = repos();
+    // The local branch is where main was: one commit behind origin/eng-7-remote.
+    git(clone, 'branch', 'eng-7-remote', 'main');
+    const done = await prepareBranch(plan(clone, 'eng-7-remote'), runProgram);
+    expect(done.done).toBe('switched to eng-7-remote, fast-forwarded to origin');
+    expect(git(clone, 'rev-parse', 'HEAD')).toBe(git(seed, 'rev-parse', 'eng-7-remote'));
+  });
+
+  test('a local branch that has diverged from the remote stops, with nothing switched', async () => {
+    const { clone } = repos();
+    git(clone, 'switch', '-q', '-c', 'eng-7-remote');
+    writeFileSync(join(clone, 'mine.txt'), 'mine\n');
+    git(clone, 'add', '.');
+    git(clone, 'commit', '-q', '-m', 'mine');
+    git(clone, 'switch', '-q', 'main');
+    const local = git(clone, 'rev-parse', 'eng-7-remote');
+    const error = await prepareBranch(plan(clone, 'eng-7-remote'), runProgram).catch(
+      (e: Error) => e,
+    );
+    expect((error as Error).message).toContain(
+      'eng-7-remote has diverged from origin/eng-7-remote',
+    );
+    expect(git(clone, 'branch', '--show-current')).toBe('main');
+    expect(git(clone, 'rev-parse', 'eng-7-remote')).toBe(local);
+  });
+
+  test('worktree folders are unique per branch: feat/example and feat-example both open', async () => {
+    const { clone } = repos();
+    const slash = await prepareBranch(
+      plan(clone, 'feat/example', { mode: 'worktree' }),
+      runProgram,
+    );
+    const dash = await prepareBranch(plan(clone, 'feat-example', { mode: 'worktree' }), runProgram);
+    expect(slash.cwd).not.toBe(dash.cwd);
+    expect(git(slash.cwd, 'branch', '--show-current')).toBe('feat/example');
+    expect(git(dash.cwd, 'branch', '--show-current')).toBe('feat-example');
+  });
+
   test('uncommitted changes: nothing switched, and the message suggests worktree mode', async () => {
     const { clone } = repos();
     writeFileSync(join(clone, 'README.md'), 'changed\n');
@@ -495,7 +555,7 @@ describe('preparing the branch', () => {
     writeFileSync(join(clone, 'README.md'), 'changed\n');
     const branchPlan = plan(clone, 'sam/eng-123-fix', { mode: 'worktree' });
     const first = await prepareBranch(branchPlan, runProgram);
-    expect(first.cwd).toBe(realpathSync(join(root, '.worktrees', 'api', 'sam-eng-123-fix')));
+    expect(first.cwd).toBe(realpathSync(join(root, '.worktrees', 'api', 'sam%2Feng-123-fix')));
     expect(first.cwd).toBe(realpathSync(worktreePath(branchPlan)));
     expect(git(first.cwd, 'branch', '--show-current')).toBe('sam/eng-123-fix');
     expect(git(clone, 'branch', '--show-current')).toBe('main');
@@ -699,6 +759,26 @@ describe('the flow', () => {
     });
     const error = await startWork(story, f.deps).catch((e: Error) => e);
     expect((error as Error).message).toContain('network is down');
+    expect(f.calls.some((c) => c.op === 'openTab')).toBe(false);
+  });
+
+  test("a PR's branch that cannot be fetched: an error, and no tab", async () => {
+    const f = flow({
+      git: (args) =>
+        (args[0] === 'fetch' && String(args[2]).includes('pull/12')
+          ? new Error("couldn't find remote ref refs/pull/12/head")
+          : undefined) as never,
+    });
+    const pr: Story = {
+      ...story,
+      source: 'github',
+      identifier: 'acme/api#12',
+      repo: 'acme/api',
+      branchName: 'pr-12',
+      remoteRef: 'refs/pull/12/head',
+    };
+    const error = await startWork(pr, f.deps).catch((e: Error) => e);
+    expect((error as Error).message).toContain('could not fetch pr-12');
     expect(f.calls.some((c) => c.op === 'openTab')).toBe(false);
   });
 

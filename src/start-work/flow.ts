@@ -161,6 +161,8 @@ export async function startWork(
         branch,
         defaultBranch: project.defaultBranch,
         remoteRef: story.branchName === branch ? story.remoteRef : undefined,
+        // A PR's branch is on GitHub: not fetching it must not start a new one.
+        requireRemote: story.source === 'github' && story.branchName === branch,
         mode: deps.config.branchMode,
         worktreeDir: deps.config.worktreeDir,
       },
