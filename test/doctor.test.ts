@@ -31,7 +31,7 @@ function healthy(overrides: Partial<DoctorDeps> = {}): DoctorDeps {
   return {
     version: '0.3.0',
     running: { path: '/usr/local/lib/node_modules/@rsbh/dash/dist/cli.js', binary: false },
-    env: { PATH: sysBin, LINEAR_API_KEY: 'lin_api_x' },
+    env: { PATH: sysBin, LINEAR_API_KEY: 'lin_api_x', GITHUB_TOKEN: 'ghp_x' },
     nodeVersion: '22.11.0',
     findProgram: (command) =>
       command === 'dash' ? '/usr/local/lib/node_modules/@rsbh/dash/bin/dash' : programs[command],
@@ -55,18 +55,43 @@ describe('dash doctor', () => {
     expect(formatDoctor(checks)).toEndWith('All good');
   });
 
-  test('gh installed but logged out is a warning with the fix', async () => {
+  test('GitHub is the token the widgets read, not gh’s login', async () => {
+    const ran: string[] = [];
     const checks = await runDoctor(
       healthy({
+        env: { PATH: sysBin, LINEAR_API_KEY: 'x' },
         run: async (bin, args) => {
-          if (bin.endsWith('gh')) throw new Error('not logged in');
+          ran.push(bin);
           return args[0] === '-c' ? 'dash-guard-ok' : '';
         },
       }),
     );
-    expect(byId(checks, 'github')).toMatchObject({ status: 'warning', fix: 'gh auth login' });
-    expect(checks.some((c) => c.status === 'error')).toBe(false);
-    expect(formatDoctor(checks)).toContain('→ gh auth login');
+    expect(byId(checks, 'github')).toMatchObject({ status: 'note' });
+    expect(byId(checks, 'github').detail).toContain('GITHUB_TOKEN is not set');
+    expect(byId(checks, 'github').fix).toContain('export GITHUB_TOKEN=$(gh auth token)');
+    // gh is never asked: a gh login alone does not make the widgets work.
+    expect(ran.some((bin) => bin.endsWith('/gh'))).toBe(false);
+  });
+
+  test('GitHub Enterprise: GH_HOST without GH_ENTERPRISE_TOKEN is a note', async () => {
+    const without = await runDoctor(
+      healthy({ env: { PATH: sysBin, GITHUB_TOKEN: 'x', GH_HOST: 'github.acme.com' } }),
+    );
+    expect(byId(without, 'github-enterprise')).toMatchObject({ status: 'note' });
+    expect(byId(without, 'github-enterprise').fix).toContain('GH_ENTERPRISE_TOKEN');
+    const withToken = await runDoctor(
+      healthy({
+        env: {
+          PATH: sysBin,
+          GITHUB_TOKEN: 'x',
+          GH_HOST: 'github.acme.com',
+          GH_ENTERPRISE_TOKEN: 'y',
+        },
+      }),
+    );
+    expect(byId(withToken, 'github-enterprise')).toMatchObject({ status: 'ok' });
+    // No GH_HOST: no Enterprise line at all.
+    expect((await runDoctor(healthy())).find((c) => c.id === 'github-enterprise')).toBeUndefined();
   });
 
   test('missing integrations are notes, not problems', async () => {

@@ -19,6 +19,7 @@ Commands
   open      Show a project's tab, or open one in its folder (in Rex or Herdr)
   pane      Open dash in a pane beside yours (Rex or Herdr), or show the one already there
   projects  List, add or remove your projects (projects.yaml next to the config)
+  skill     Print the guide for AI agents, or install it as a Claude Code skill
   start     Start work on a story or PR: its branch, in its project, with a coding agent in a new tab
   themes    List the available themes with a sample of their colors
   widgets   List the available widgets and whether this machine has what each needs
@@ -257,6 +258,39 @@ Examples
   $ dash projects add --tags api,go
   $ dash projects add ~/code/web --repo acme/web
   $ dash projects rm web --yes
+```
+
+### `dash skill`
+
+```
+Print the guide for AI agents, or install it as a Claude Code skill
+
+Usage
+  $ dash skill [install | uninstall] [--project | --dir <path>] [--force]
+
+Arguments
+  action  install or uninstall (default: print the guide) (optional)
+
+Options
+  --project     install/uninstall: in this repository's .claude/skills/dash
+  --dir <path>  install/uninstall: in this folder instead
+  --force       install: replace a SKILL.md that dash did not write
+
+Shared options
+  --config <path>                   Use this config file
+  --projects <path>                 Use this projects file
+  --terminal <auto|rex|herdr|none>  Control this terminal instead of the detected one (overrides the config)
+  --json                            Print one JSON document to stdout
+  --no-color                        Do not use colors
+  --verbose                         Print more detail to stderr
+  --help                            Show help for this command
+
+Examples
+  $ dash skill
+  $ dash skill install
+  $ dash skill install --project
+  $ dash skill install --dir ~/agents/skills/dash
+  $ dash skill uninstall
 ```
 
 ### `dash start`

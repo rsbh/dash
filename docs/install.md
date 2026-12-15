@@ -98,8 +98,9 @@ doctor prints one line per check, and how to fix any that is not right:
 - the system dash shell, and that `dash -c '…'` reaches it
 - that `dash` on your PATH is this install
 - whether your config and projects files are valid
-- the tools dash works with: `rex`, `herdr-app`, `hc`, `gh` (and whether it is logged in),
-  `claude`, `codex`, and `LINEAR_API_KEY`
+- the tools dash works with: `rex`, `herdr-app`, `hc`, `claude` and `codex`
+- the tokens it reads: `GITHUB_TOKEN` (and `GH_ENTERPRISE_TOKEN` when `GH_HOST` is set) and
+  `LINEAR_API_KEY`
 
 ```
 ✓ dash         0.2.0, installed with Homebrew (/opt/homebrew/Cellar/dash/0.2.0/libexec/dash/dash)
@@ -108,8 +109,8 @@ doctor prints one line per check, and how to fix any that is not right:
 ✓ PATH         `dash` runs /opt/homebrew/bin/dash
 ✓ Config       /Users/ana/.config/dash/config.yaml
 ✓ Projects     3 in /Users/ana/.config/dash/projects.yaml
-! GitHub       gh is not logged in: the PR widgets cannot load
-               → gh auth login
+· GitHub       GITHUB_TOKEN is not set: the PR widgets and dash start on a PR need it
+               → export GITHUB_TOKEN=$(gh auth token) in your shell profile, or make a token at https://github.com/settings/tokens (repo scope for private repos), then restart dash
 · Codex        codex not found: start work cannot use it
                → install Codex
 ```

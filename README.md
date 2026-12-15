@@ -86,6 +86,10 @@ From a coding agent's pane, `dash pane` opens dash beside it, and `dash ctl` dri
 `dash ctl zoom board`, `dash ctl select board ENG-123`, `dash ctl notify "done"`. See
 [docs/live-control.md](docs/live-control.md).
 
+To teach your AI agent all of this, run `dash skill install`: Claude Code then knows how to show
+your dashboard, start work, and change your config. `dash skill` prints the same guide for any
+other agent; see [docs/agent-guide.md](docs/agent-guide.md).
+
 ### dash and the system `dash` shell
 
 Many systems already have a shell called `dash` (`/bin/dash`), and scripts call it by name. To keep
