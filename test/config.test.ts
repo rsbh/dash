@@ -215,6 +215,16 @@ describe('config validation', () => {
     expect(result.ok).toBe(true);
     expect(JSON.stringify(config)).toContain('~/.config/dash/config.yaml');
   });
+
+  test('the default layout gives each widget its options with every default filled in', () => {
+    // It skips the option schemas, so a new option with a default must be written here too:
+    // a widget given options without it would read undefined.
+    const config = defaultConfig('/home/me/.config/dash/config.yaml', '/home/me');
+    for (const widget of config.widgets) {
+      const def = widgetTypes.find((w) => w.type === widget.type)!;
+      expect(widget.options).toEqual(def.options.parse(widget.options ?? {}));
+    }
+  });
 });
 
 describe('shipped examples', () => {

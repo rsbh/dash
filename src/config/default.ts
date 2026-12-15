@@ -16,7 +16,7 @@ export function defaultConfig(suggestedPath: string, home?: string): DashConfig 
         id: 'clock',
         type: 'clock',
         position: { col: 0, row: 0, colSpan: 1, rowSpan: 1 },
-        options: { seconds: false },
+        options: { seconds: false, zones: ['UTC'] },
       },
       {
         id: 'welcome',

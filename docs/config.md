@@ -14,8 +14,8 @@ uses the first of these that exists:
 `dash --config <path>` uses another file instead. If that file does not exist, dash exits with code
 1 and names it.
 
-Without a config file, dash shows a default layout (a clock and a welcome note) that says where to
-create one.
+Without a config file, dash shows a default layout (a clock with UTC under the local time, and a
+welcome note) that says where to create one.
 
 While dash runs, it watches the file and applies your changes within about a second of saving. If
 the new version has a problem, the previous layout stays on screen and a red banner shows the
