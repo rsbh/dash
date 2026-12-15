@@ -58,19 +58,19 @@ then moves it the rest of the way.
 dash ctl <command> [args] [--instance <id>] [--json]
 ```
 
-| Command                 | What it does                                                                                                                                |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list`                  | The running dashboards: id, terminal, pane, window or tab, start time.                                                                      |
-| `status`                | The widgets with their type, title and state (`loading`, `ready`, `empty`, `error`, `needs`), the focused and zoomed widget, and the theme. |
-| `focus <widget>`        | Focus a widget, by its `id` in the config.                                                                                                  |
-| `zoom [widget]`         | Show one widget over the whole dashboard (default: the focused one).                                                                        |
-| `unzoom`                | Back to the grid.                                                                                                                           |
-| `select <widget> <key>` | Focus the widget and select a row: a Linear id (`ENG-123`), a PR (`acme/api#42`), or a project id. Keys after it act on that row.           |
-| `refresh [widget]`      | Reload one widget's data, or every widget's.                                                                                                |
-| `theme <name>`          | Switch the theme for this session, as `T` does.                                                                                             |
-| `reload`                | Read the config, projects and themes again, as `R` does.                                                                                    |
-| `notify <text>`         | A note above the status line. `--level info                                                                                                 | success | warning | error`(default`info`), `--ttl 30s` (default 10 s). |
-| `quit`                  | Quit, as `q` does. In Rex and Herdr the pane closes.                                                                                        |
+| Command                 | What it does                                                                                                                                                                             |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list`                  | The running dashboards: id, terminal, pane, window or tab, start time.                                                                                                                   |
+| `status`                | The widgets with their type, title and state (`loading`, `ready`, `empty`, `error`, `needs`, or `too_small` when its cell cannot show it), the focused and zoomed widget, and the theme. |
+| `focus <widget>`        | Focus a widget, by its `id` in the config.                                                                                                                                               |
+| `zoom [widget]`         | Show one widget over the whole dashboard (default: the focused one).                                                                                                                     |
+| `unzoom`                | Back to the grid.                                                                                                                                                                        |
+| `select <widget> <key>` | Focus the widget and select a row: a Linear id (`ENG-123`), a PR (`acme/api#42`), or a project id. Keys after it act on that row.                                                        |
+| `refresh [widget]`      | Reload one widget's data, or every widget's.                                                                                                                                             |
+| `theme <name>`          | Switch the theme for this session, as `T` does.                                                                                                                                          |
+| `reload`                | Read the config, projects and themes again, as `R` does.                                                                                                                                 |
+| `notify <text>`         | A note above the status line. `--level info                                                                                                                                              | success | warning | error`(default`info`), `--ttl 30s` (default 10 s). |
+| `quit`                  | Quit, as `q` does. In Rex and Herdr the pane closes.                                                                                                                                     |
 
 `dash ctl` talks to the dash in your window (Rex) or tab (Herdr), else the one
 started last; `--instance <id>` picks another. With none running, it exits
@@ -87,7 +87,8 @@ on loading, hidden.
 ## Privacy and safety
 
 Each dash listens on a Unix socket in a folder only you can open (mode 0700):
-`$XDG_RUNTIME_DIR/dash`, or `~/.cache/dash/run` on macOS. It never opens a
+`$XDG_RUNTIME_DIR/dash`, or `~/.cache/dash/run` on macOS (`DASH_RUNTIME_DIR`
+picks another; `dash pane` sets it for the dash it opens). It never opens a
 network port. A command can change only what dash shows: it cannot run
 programs or change files. Notes are shown as plain text, with escape sequences
 and other control characters removed, and at most 500 characters.

@@ -8,6 +8,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { createConnection, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,7 +29,9 @@ import {
   unregister,
   type Instance,
 } from '../src/control/registry.js';
+import { controlStarter } from '../src/control/instance.js';
 import { ensureRuntimeDir, runtimeDir } from '../src/control/runtime.js';
+import type { TerminalAdapter } from '../src/terminal/types.js';
 import { instanceHere, pickInstance } from '../src/control/target.js';
 
 // Short: a socket path must fit in 104 bytes on macOS.
@@ -59,6 +62,20 @@ describe('the runtime folder', () => {
     );
     expect(runtimeDir({}, '/home/sam')).toBe('/home/sam/.cache/dash/run');
     expect(runtimeDir({ XDG_RUNTIME_DIR: 'relative' }, '/home/sam')).toBe(
+      '/home/sam/.cache/dash/run',
+    );
+  });
+
+  test('DASH_RUNTIME_DIR first: dash pane hands its own folder to the dash it starts', () => {
+    // A pane may start without XDG_RUNTIME_DIR (Herdr's environment), and the
+    // caller then waits for the new dash in a folder it never registers in.
+    expect(
+      runtimeDir(
+        { DASH_RUNTIME_DIR: '/run/user/501/dash', XDG_RUNTIME_DIR: '/other' },
+        '/home/sam',
+      ),
+    ).toBe('/run/user/501/dash');
+    expect(runtimeDir({ DASH_RUNTIME_DIR: 'relative' }, '/home/sam')).toBe(
       '/home/sam/.cache/dash/run',
     );
   });
@@ -118,8 +135,76 @@ describe('the instance registry', () => {
 
   test('the id: DASH_INSTANCE when well formed, else a new one', () => {
     expect(instanceId({ DASH_INSTANCE: 'd-7f3a' })).toBe('d-7f3a');
-    expect(instanceId({ DASH_INSTANCE: '../x' })).toMatch(/^d-[0-9a-f]{4}$/);
-    expect(instanceId({})).toMatch(/^d-[0-9a-f]{4}$/);
+    expect(instanceId({ DASH_INSTANCE: '../x' })).toMatch(/^d-[0-9a-f]{8}$/);
+    // 32 random bits: two dashboards all but never draw the same one.
+    expect(instanceId({})).toMatch(/^d-[0-9a-f]{8}$/);
+  });
+});
+
+/** A socket file whose server is gone, as a crashed process leaves it. */
+function staleSocket(path: string) {
+  const made = spawnSync('python3', [
+    '-c',
+    'import socket,sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])',
+    path,
+  ]);
+  if (made.status !== 0) throw new Error(made.stderr.toString());
+}
+
+describe('an id already taken', () => {
+  const adapter = {
+    id: 'herdr',
+    callerPane: () => Promise.resolve({ kind: 'pane', adapter: 'herdr', id: 't1', tab: 'w1' }),
+  } as unknown as TerminalAdapter;
+  const until = async (check: () => boolean) => {
+    for (let i = 0; i < 100 && !check(); i++) await new Promise((r) => setTimeout(r, 10));
+  };
+
+  test("a running dash's socket is not taken over: the second is refused, the first answers", async () => {
+    const dir = fresh();
+    const path = socketPath(dir, 'd-0001');
+    const first = await startControlServer(path, () => 'first');
+    await expect(startControlServer(path, () => 'second')).rejects.toMatchObject({
+      code: 'in_use',
+    });
+    expect(await sendCommand(path, 'x')).toBe('first');
+    await first.close();
+  });
+
+  test('a socket left by a crash is taken over', async () => {
+    const dir = fresh();
+    const path = socketPath(dir, 'd-0001');
+    staleSocket(path);
+    const server = await startControlServer(path, () => 'ok');
+    expect(await sendCommand(path, 'x')).toBe('ok');
+    await server.close();
+  });
+
+  test("a second dash with the same id stays off, and stopping it leaves the first one's files", async () => {
+    const dir = fresh();
+    const stopFirst = controlStarter({ dir, id: 'd-0001', version: '1', pid: process.pid })(
+      () => 'first',
+      adapter,
+      () => {},
+    );
+    await until(() => listInstances(dir).length === 1);
+    const errors: string[] = [];
+    const stopSecond = controlStarter({ dir, id: 'd-0001', version: '1', pid: process.ppid })(
+      () => 'second',
+      adapter,
+      (message) => errors.push(message),
+    );
+    await until(() => errors.length > 0);
+    expect(errors).toEqual([expect.stringContaining('already')]);
+    stopSecond();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(listInstances(dir)).toEqual([
+      expect.objectContaining({ id: 'd-0001', pid: process.pid }),
+    ]);
+    expect(await sendCommand(socketPath(dir, 'd-0001'), 'x')).toBe('first');
+    stopFirst();
+    await until(() => listInstances(dir).length === 0);
+    expect(listInstances(dir)).toEqual([]);
   });
 });
 

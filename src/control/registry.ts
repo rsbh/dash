@@ -25,7 +25,8 @@ export function instanceId(env: Readonly<Record<string, string | undefined>> = p
   return given && /^d-[0-9a-f]{4,12}$/.test(given) ? given : newInstanceId();
 }
 
-export const newInstanceId = () => `d-${randomBytes(2).toString('hex')}`;
+/** 32 random bits: two dashboards all but never draw the same id (and one never takes a running one's). */
+export const newInstanceId = () => `d-${randomBytes(4).toString('hex')}`;
 
 const folder = (dir: string) => join(dir, 'instances');
 const entryPath = (dir: string, id: string) => join(folder(dir), `${id}.json`);
@@ -41,6 +42,16 @@ export function register(dir: string, instance: Instance): void {
 export function unregister(dir: string, id: string): void {
   rmSync(entryPath(dir, id), { force: true });
   rmSync(socketPath(dir, id), { force: true });
+}
+
+/** Removes an instance's entry if it is still the one process `pid` wrote. */
+export function removeOwnEntry(dir: string, id: string, pid: number): void {
+  try {
+    const entry = instanceSchema.safeParse(JSON.parse(readFileSync(entryPath(dir, id), 'utf8')));
+    if (entry.success && entry.data.pid === pid) rmSync(entryPath(dir, id), { force: true });
+  } catch {
+    // No entry, or not one we can read: not ours to remove.
+  }
 }
 
 /** Whether a process lives: signal 0 checks without sending anything. */

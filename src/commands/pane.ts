@@ -124,8 +124,14 @@ export async function runPane(flags: PaneFlags, deps: PaneDeps): Promise<PaneOut
     }
   }
   const id = (deps.newId ?? newInstanceId)();
-  // The new dashboard takes this id, so the result can name it.
-  const program = ['/usr/bin/env', `DASH_INSTANCE=${id}`, ...deps.dashArgv];
+  // The new dashboard takes this id, so the result can name it, and registers
+  // in our runtime folder, where we wait for it, whatever its pane's environment.
+  const program = [
+    '/usr/bin/env',
+    `DASH_INSTANCE=${id}`,
+    `DASH_RUNTIME_DIR=${deps.dir}`,
+    ...deps.dashArgv,
+  ];
   // A Herdr pane starts with Herdr's environment, not the user's: a login
   // shell reads their startup files (API keys set in ~/.zshenv, say). Rex
   // already runs commands in the login shell's environment.

@@ -6,7 +6,7 @@ import type { AnyWidgetDef, DataContext, Size, WidgetCtx } from '../widgets/type
 import { useResource, type ResourceState } from '../widgets/use-resource.js';
 
 /** What a widget shows, for `dash ctl status`. */
-export type WidgetState = 'loading' | 'ready' | 'empty' | 'error' | 'needs';
+export type WidgetState = 'loading' | 'ready' | 'empty' | 'error' | 'needs' | 'too_small';
 
 type BodyProps = {
   def: AnyWidgetDef;

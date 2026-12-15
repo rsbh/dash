@@ -151,6 +151,10 @@ const Cell = memo(function Cell({
     [widget.id, reportState],
   );
   const onCrash = useCallback(() => reportState(widget.id, 'error'), [widget.id, reportState]);
+  const onTooSmall = useCallback(
+    () => reportState(widget.id, 'too_small'),
+    [widget.id, reportState],
+  );
   // A widget that goes away (config reload) stops taking text.
   useEffect(() => () => setTextEntry(widget.id, false), [widget.id, setTextEntry]);
   const input = useMemo(
@@ -181,6 +185,7 @@ const Cell = memo(function Cell({
             focused={focused}
             rect={rect}
             minSize={def.minSize}
+            onTooSmall={onTooSmall}
           >
             {(size) => (
               <WidgetBoundary resetKey={resetKey} onError={onCrash}>

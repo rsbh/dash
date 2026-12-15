@@ -1,6 +1,6 @@
 import type { TerminalAdapter } from '../terminal/types.js';
 import { startControlServer, type ControlHandler } from './protocol.js';
-import { register, socketPath, unregister } from './registry.js';
+import { register, removeOwnEntry, socketPath } from './registry.js';
 import { ensureRuntimeDir } from './runtime.js';
 
 /**
@@ -27,13 +27,17 @@ export function controlStarter(options: {
   now?: () => Date;
 }): ControlStarter {
   const { dir, id } = options;
+  const pid = options.pid ?? process.pid;
   return (handler, adapter, onError) => {
     let stopped = false;
     let close: (() => Promise<void>) | undefined;
+    // Only what this dashboard made is removed: a socket it listens on (the
+    // server removes it on close), and its own registry entry. Another dash
+    // with the same id keeps its files.
     const stop = () => {
       stopped = true;
       void close?.();
-      unregister(dir, id);
+      removeOwnEntry(dir, id, pid);
     };
     void (async () => {
       ensureRuntimeDir(dir);
@@ -45,7 +49,7 @@ export function controlStarter(options: {
       if (stopped) return;
       register(dir, {
         id,
-        pid: options.pid ?? process.pid,
+        pid,
         adapter: adapter.id,
         ...(pane ? { pane: pane.id } : {}),
         ...(pane?.tab ? { group: pane.tab } : {}),

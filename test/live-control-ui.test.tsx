@@ -136,6 +136,33 @@ describe('remote control of a running dashboard', () => {
     expect(frame().split('\n').at(-1)).toContain('z unzoom');
   });
 
+  test('a widget whose cell is too small says so, also after zoom and unzoom', async () => {
+    // The clock gets a 10-column cell: 8 inside the frame is its minimum, so a
+    // 7-wide cell (5 inside) is too small, but zoomed it shows.
+    const { ctl } = await dash(`
+grid: { columns: 14, rows: 1 }
+widgets:
+  - id: notes
+    type: text
+    position: { col: 0, row: 0, colSpan: 13 }
+    options: { text: "hello" }
+  - id: clock
+    type: clock
+    position: { col: 13, row: 0 }
+`);
+    const stateOf = async () =>
+      ((await ctl('status')) as { widgets: { id: string; state: string }[] }).widgets.find(
+        (w) => w.id === 'clock',
+      )?.state;
+    expect(await stateOf()).toBe('too_small');
+    await ctl('zoom', { widget: 'clock' });
+    await tick();
+    expect(await stateOf()).toBe('ready');
+    await ctl('unzoom');
+    await tick();
+    expect(await stateOf()).toBe('too_small');
+  });
+
   test('focus and an unknown widget, which lists the ids', async () => {
     const { ctl } = await dash();
     expect(await ctl('focus', { widget: 'notes' })).toEqual({ focused: 'notes' });

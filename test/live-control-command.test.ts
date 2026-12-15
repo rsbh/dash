@@ -64,7 +64,13 @@ describe('dash pane', () => {
       direction: 'right',
       size: undefined,
       cwd: '/code/api',
-      argv: ['/usr/bin/env', 'DASH_INSTANCE=d-beef', '/bin/node', '/opt/dash/cli.js'],
+      argv: [
+        '/usr/bin/env',
+        'DASH_INSTANCE=d-beef',
+        `DASH_RUNTIME_DIR=${deps.dir}`,
+        '/bin/node',
+        '/opt/dash/cli.js',
+      ],
       focus: false,
       measure: expect.any(Function),
     });
@@ -83,6 +89,7 @@ describe('dash pane', () => {
       'dash',
       '/usr/bin/env',
       'DASH_INSTANCE=d-beef',
+      `DASH_RUNTIME_DIR=${deps.dir}`,
       '/bin/node',
       '/opt/dash/cli.js',
     ]);

@@ -14,9 +14,13 @@ export class RuntimeDirError extends Error {
 
 /**
  * Where running dashboards keep their sockets and registry entries:
- * `$XDG_RUNTIME_DIR/dash`, else `~/.cache/dash/run` (macOS has no runtime dir).
+ * `$DASH_RUNTIME_DIR` (set by `dash pane` for the dash it starts, whose pane
+ * may have another environment), else `$XDG_RUNTIME_DIR/dash`, else
+ * `~/.cache/dash/run` (macOS has no runtime dir).
  */
 export function runtimeDir(env: Env = process.env, home = homedir()): string {
+  const given = env.DASH_RUNTIME_DIR;
+  if (given && given.startsWith('/')) return given;
   const xdg = env.XDG_RUNTIME_DIR;
   return xdg && xdg.startsWith('/') ? join(xdg, 'dash') : join(home, '.cache', 'dash', 'run');
 }

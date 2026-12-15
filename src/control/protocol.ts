@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, lstatSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, rmSync, statSync } from 'node:fs';
 import { createConnection, createServer, type Socket } from 'node:net';
 
 /** Bumped when a request or answer changes shape; `hello` exchanges it. */
@@ -55,21 +55,36 @@ const write = (socket: Socket, response: Response, then?: () => void) => {
   socket.write(`${JSON.stringify(response)}\n`, () => then?.());
 };
 
+/** Whether a server answers at `path` (one that does not answer in time counts as running). */
+function socketAnswers(path: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = createConnection(path);
+    const done = (answers: boolean) => {
+      clearTimeout(timer);
+      socket.destroy();
+      resolve(answers);
+    };
+    const timer = setTimeout(() => done(true), 1000);
+    socket.once('connect', () => done(true));
+    socket.once('error', (error: NodeJS.ErrnoException) =>
+      done(error.code !== 'ECONNREFUSED' && error.code !== 'ENOENT'),
+    );
+  });
+}
+
 /**
  * Listens on a Unix socket (mode 0600, in the 0700 runtime folder; never a
- * network port) and answers requests with `handle`. A file left at `path` by
- * a crashed dash is removed first, if it is a socket.
+ * network port) and answers requests with `handle`. Binding the path claims
+ * the id: a socket a running dash listens on is never taken (`in_use`); one
+ * left by a crashed dash is removed and the path claimed again.
  */
-export function startControlServer(
+export async function startControlServer(
   path: string,
   handle: ControlHandler,
   info: Record<string, unknown> = {},
 ): Promise<{ close: () => Promise<void> }> {
-  if (existsSync(path)) {
-    if (!lstatSync(path).isSocket()) {
-      return Promise.reject(new ControlError('failed', `${path} exists and is not a socket`));
-    }
-    rmSync(path);
+  if (existsSync(path) && !lstatSync(path).isSocket()) {
+    throw new ControlError('failed', `${path} exists and is not a socket`);
   }
   const sockets = new Set<Socket>();
   const server = createServer((socket) => {
@@ -138,21 +153,39 @@ export function startControlServer(
       },
     );
   });
-  return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(path, () => {
-      server.off('error', reject);
-      chmodSync(path, 0o600);
-      resolve({
-        close: () =>
-          new Promise<void>((done) => {
-            for (const socket of sockets) socket.destroy();
-            server.close(() => done());
-            rmSync(path, { force: true });
-          }),
+  const listen = () =>
+    new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(path, () => {
+        server.off('error', reject);
+        resolve();
       });
     });
-  });
+  try {
+    await listen();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
+    if (await socketAnswers(path)) {
+      throw new ControlError('in_use', `a dash already runs at ${path}`);
+    }
+    rmSync(path, { force: true });
+    await listen();
+  }
+  chmodSync(path, 0o600);
+  // Removed on close only while it is still the socket this server made.
+  const made = statSync(path).ino;
+  return {
+    close: () =>
+      new Promise<void>((done) => {
+        for (const socket of sockets) socket.destroy();
+        server.close(() => done());
+        try {
+          if (statSync(path).ino === made) rmSync(path, { force: true });
+        } catch {
+          // Already gone.
+        }
+      }),
+  };
 }
 
 /**
