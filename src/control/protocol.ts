@@ -1,4 +1,12 @@
-import { chmodSync, existsSync, lstatSync, rmSync, statSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { createConnection, createServer, type Socket } from 'node:net';
 
 /** Bumped when a request or answer changes shape; `hello` exchanges it. */
@@ -64,8 +72,41 @@ const write = (socket: Socket, response: Response, then?: () => void) => {
   socket.write(line, () => then?.());
 };
 
+/**
+ * Makes `lock` (with our pid) unless another process holds it. A lock whose
+ * process is gone is taken over.
+ */
+function takeLock(lock: string): boolean {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 });
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      const holder = Number(readFileSync(lock, 'utf8'));
+      let alive = holder > 0;
+      try {
+        if (alive) process.kill(holder, 0);
+      } catch (probe) {
+        alive = (probe as NodeJS.ErrnoException).code === 'EPERM';
+      }
+      if (alive) return false;
+      rmSync(lock, { force: true });
+    }
+  }
+  return false;
+}
+
+/** Whether a dash answers `hello` at `path` in time: a listener that only accepts is not one. */
+export function dashAnswers(path: string, timeoutMs = 1000): Promise<boolean> {
+  return sendCommand(path, 'hello', {}, timeoutMs).then(
+    () => true,
+    () => false,
+  );
+}
+
 /** Whether a server answers at `path` (one that does not answer in time counts as running). */
-export function socketAnswers(path: string): Promise<boolean> {
+function socketAnswers(path: string): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = createConnection(path);
     const done = (answers: boolean) => {
@@ -174,11 +215,19 @@ export async function startControlServer(
     await listen();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
-    if (await socketAnswers(path)) {
-      throw new ControlError('in_use', `a dash already runs at ${path}`);
+    // A socket left by a crash. Two dashes may find it at once: the one that
+    // makes the lock file replaces it, the others are refused.
+    const lock = `${path}.lock`;
+    if (!takeLock(lock)) throw new ControlError('in_use', `a dash is starting at ${path}`);
+    try {
+      if (await socketAnswers(path)) {
+        throw new ControlError('in_use', `a dash already runs at ${path}`);
+      }
+      rmSync(path, { force: true });
+      await listen();
+    } finally {
+      rmSync(lock, { force: true });
     }
-    rmSync(path, { force: true });
-    await listen();
   }
   chmodSync(path, 0o600);
   // Removed on close only while it is still the socket this server made.
@@ -262,7 +311,7 @@ export function sendCommand(
         const shaped =
           typeof response === 'object' &&
           response !== null &&
-          (response.ok === true ||
+          ((response.ok === true && 'result' in response) ||
             (response.ok === false &&
               typeof response.error?.code === 'string' &&
               typeof response.error.message === 'string'));

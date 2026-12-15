@@ -1,14 +1,14 @@
-import { ControlError, socketAnswers } from './protocol.js';
+import { ControlError, dashAnswers } from './protocol.js';
 import { listInstances, socketPath, type Instance } from './registry.js';
 
 /**
- * The registered dashboards that answer on their socket, newest first. A
- * live pid is not enough: after a crash the system may give it to another
- * program.
+ * The registered dashboards that answer `hello` on their socket, newest
+ * first. A live pid is not enough: after a crash the system may give it to
+ * another program.
  */
 export async function answeringInstances(dir: string): Promise<Instance[]> {
   const instances = listInstances(dir);
-  const answers = await Promise.all(instances.map((i) => socketAnswers(socketPath(dir, i.id))));
+  const answers = await Promise.all(instances.map((i) => dashAnswers(socketPath(dir, i.id))));
   return instances.filter((_, n) => answers[n]);
 }
 

@@ -189,6 +189,23 @@ describe('an id already taken', () => {
     await first.close();
   });
 
+  test('two dashes taking over the same crashed socket: one wins, the other is refused', async () => {
+    const dir = fresh();
+    const path = socketPath(dir, 'd-0001');
+    staleSocket(path);
+    const results = await Promise.allSettled(
+      ['a', 'b', 'c', 'd'].map((name) => startControlServer(path, () => name)),
+    );
+    const won = results.filter((r) => r.status === 'fulfilled');
+    expect(won).toHaveLength(1);
+    for (const r of results) {
+      if (r.status === 'rejected') expect(r.reason).toMatchObject({ code: 'in_use' });
+    }
+    const winner = await (won[0] as PromiseFulfilledResult<{ close: () => Promise<void> }>).value;
+    expect(['a', 'b', 'c', 'd']).toContain((await sendCommand(path, 'x')) as string);
+    await winner.close();
+  });
+
   test('a socket left by a crash is taken over', async () => {
     const dir = fresh();
     const path = socketPath(dir, 'd-0001');
@@ -343,6 +360,11 @@ describe('the control socket', () => {
       ['null.sock', 'null'],
       ['early.sock', '{"id":2,"ok":true,"result":"too soon"}'],
       ['other.sock', '{"id":9,"ok":true,"result":{"protocol":1}}'],
+      // A good hello, then a success with no result.
+      [
+        'noresult.sock',
+        `{"id":1,"ok":true,"result":{"protocol":${PROTOCOL_VERSION}}}\n{"id":2,"ok":true}`,
+      ],
     ] as const) {
       const path = join(dir, name);
       const fake = Bun.listen({

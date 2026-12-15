@@ -171,6 +171,13 @@ describe('dash pane', () => {
     expect(calls.some((c) => c.op === 'split')).toBe(true);
   });
 
+  test('a listener that never answers hello is not a dash: not reused', async () => {
+    const { deps } = pane({ registered: [entry()] });
+    const silent = Bun.listen({ unix: socketPath(deps.dir, 'd-0001'), socket: { data() {} } });
+    expect((await runPane({}, deps)).outcome).toBe('opened');
+    silent.stop(true);
+  });
+
   test('with fish as the login shell: its own way to pass the arguments on', async () => {
     const { deps, calls } = pane();
     const herdr = { ...deps.adapter, id: 'herdr' as const };
