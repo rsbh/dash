@@ -217,7 +217,8 @@ frame instead of loading.
 | `r`                     | Reload the focused widget's data.                   |
 | `R`                     | Reload the config file.                             |
 | `T`                     | Next theme, for this session only.                  |
-| `q`, `Esc`, `Ctrl+C`    | Quit.                                               |
+| `z`                     | Zoom the focused widget to the whole body, or back. |
+| `q`, `Esc`, `Ctrl+C`    | Quit (`Esc` unzooms first).                         |
 
 A widget's `actions` keys (`enter`, `space` or one character) run their action while it has
 focus. The keys above belong to dash and cannot be bound. The footer lists the bound keys; one

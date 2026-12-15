@@ -43,11 +43,23 @@ export type OpenTabOptions = {
 
 export type SplitOptions = {
   direction?: SplitDirection;
+  /** The pane to split beside; default the caller's own (the pane this process runs in). */
+  target?: PaneRef;
+  /** The new pane's share of the split, in percent (1-99); default an even split. */
+  size?: number;
+  /**
+   * The new pane's size in cells, as its program sees it. Herdr sizes a pane
+   * by measuring it; without this it asks `hc`, which can lag behind.
+   */
+  measure?: () => Promise<{ columns: number; rows: number }>;
   cwd?: string;
   argv?: readonly string[];
   /** Focus the new pane (default true); false keeps dash focused. */
   focus?: boolean;
 };
+
+/** What a split did: the new pane, and anything it could not do as asked. */
+export type SplitResult = PaneRef & { note?: string };
 
 export type PaneInfo = { ref: PaneRef; cwd?: string; program?: string; agentStatus?: string };
 
@@ -65,8 +77,13 @@ export interface TerminalAdapter {
   /** What this adapter can do; actions needing anything else are disabled. */
   supports: Capabilities;
   openTab(options: OpenTabOptions): Promise<PaneRef>;
-  /** Splits the pane dash runs in. */
-  split(options: SplitOptions): Promise<PaneRef>;
+  /** Splits the pane this process runs in (or `target`). */
+  split(options: SplitOptions): Promise<SplitResult>;
+  /**
+   * The pane this process runs in, with its tab (Herdr) or window (Rex) as
+   * `tab`; undefined outside a terminal dash can drive.
+   */
+  callerPane(): Promise<PaneRef | undefined>;
   /** Types text into a pane and presses Enter. */
   send(ref: PaneRef, text: string): Promise<void>;
   /**

@@ -155,6 +155,21 @@ function List({
   useEffect(() => {
     ctx.setSelection(placeholders(selected));
   }, [ctx, selected]);
+  // `dash ctl select prs acme/api#42`: that PR, with any menu closed.
+  useEffect(
+    () =>
+      ctx.registerSelect((wanted) => {
+        const to = prs.findIndex((pr) => keyOf(pr).toLowerCase() === wanted.toLowerCase());
+        const pr = prs[to];
+        if (!pr) return false;
+        Object.assign(pending.current, { key: keyOf(pr), index: to, menu: undefined });
+        setMenuState(undefined);
+        ctx.setSelection(placeholders(pr));
+        setSelection({ key: keyOf(pr), index: to });
+        return true;
+      }),
+    [ctx, prs],
+  );
   // Gone (an error or empty view took its place): actions have no PR to act on.
   // Gone with the menu open (a refresh came back empty or failed): give the
   // keys back, or the dashboard ignores Tab, r, q and Esc until it returns.

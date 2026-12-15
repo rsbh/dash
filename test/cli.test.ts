@@ -39,7 +39,9 @@ describe('dash CLI', () => {
   });
 
   test('--help lists the commands', () => {
-    expect(run(['--help']).stdout).toMatch(/Commands\n\s+help\s+Show help/);
+    const { stdout } = run(['--help']);
+    expect(stdout).toContain('\nCommands\n');
+    expect(stdout).toMatch(/^ {2}help\s+Show help/m);
   });
 
   test('dash help --json prints one JSON document', () => {

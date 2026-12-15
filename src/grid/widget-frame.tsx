@@ -1,5 +1,5 @@
 import { Box, Text } from 'ink';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useTheme, type UiTheme } from '../theme/context.js';
 import type { BorderStyle } from '../theme/tokens.js';
 import type { Size } from '../widgets/types.js';
@@ -18,8 +18,16 @@ type WidgetFrameProps = {
   focused: boolean;
   rect: Rect;
   minSize?: Size;
+  /** Told when the cell is too small to show the widget (it is not mounted then). */
+  onTooSmall?: () => void;
   children: (size: Size) => ReactNode;
 };
+
+/** Reports, once shown, that the widget did not fit. */
+function TooSmall({ onShown }: { onShown?: () => void }) {
+  useEffect(() => onShown?.(), [onShown]);
+  return null;
+}
 
 type InkBorderStyle = Exclude<BorderStyle, 'none'>;
 
@@ -36,7 +44,14 @@ function frameStyle(ui: UiTheme, focused: boolean): InkBorderStyle | undefined {
 }
 
 /** A titled box at an exact position, drawn in the theme's border style. */
-export function WidgetFrame({ title, focused, rect, minSize, children }: WidgetFrameProps) {
+export function WidgetFrame({
+  title,
+  focused,
+  rect,
+  minSize,
+  onTooSmall,
+  children,
+}: WidgetFrameProps) {
   const ui = useTheme();
   const size = innerSize(rect);
   const place = {
@@ -52,6 +67,7 @@ export function WidgetFrame({ title, focused, rect, minSize, children }: WidgetF
   if (rect.w < 4 || rect.h < 3) {
     return (
       <Box {...place} overflow="hidden">
+        <TooSmall onShown={onTooSmall} />
         <Text {...muted} inverse={focused} wrap="truncate">
           {title}
         </Text>
@@ -82,9 +98,12 @@ export function WidgetFrame({ title, focused, rect, minSize, children }: WidgetF
       </Text>
       <Box width={size.w} height={size.h} flexDirection="column" overflow="hidden">
         {tooSmall ? (
-          <Text {...muted} wrap="truncate">
-            too small
-          </Text>
+          <>
+            <TooSmall onShown={onTooSmall} />
+            <Text {...muted} wrap="truncate">
+              too small
+            </Text>
+          </>
         ) : (
           children(size)
         )}

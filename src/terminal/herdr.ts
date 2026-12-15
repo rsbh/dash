@@ -3,6 +3,7 @@ import {
   allCapabilities,
   TerminalError,
   type OpenTabOptions,
+  type SplitDirection,
   type SplitOptions,
   type TabInfo,
   type TerminalAdapter,
@@ -25,6 +26,19 @@ type HerdrLs = {
   }[];
 };
 type HcLs = { terminals: { address: string; cwd?: string }[] };
+type HcGet = { cols?: number; rows?: number };
+
+/** How far the first resize moves the border, to learn how many pixels a cell is. */
+export const PROBE_PX = 100;
+
+/** The way to move a new pane's border to grow it, by where the pane is. */
+const GROW: Record<SplitDirection, 'left' | 'right' | 'up' | 'down'> = {
+  right: 'left',
+  left: 'right',
+  below: 'up',
+  above: 'down',
+};
+const SHRINK = { left: 'right', right: 'left', up: 'down', down: 'up' } as const;
 
 /** Drops unset values: Herdr treats an explicit null as "use the default" anyway. */
 const payload = (value: Record<string, unknown>) =>
@@ -63,6 +77,9 @@ export const herdrArgs = {
       argv: splitArgv(o.cwd, o.argv),
     }),
   swap: (pane: string, direction: 'left' | 'up') => doArgs('pane.swap', { pane, direction }),
+  resize: (pane: string, direction: 'left' | 'right' | 'up' | 'down', px: number) =>
+    doArgs('pane.resize', { direction, pane, px }),
+  size: (terminal: string) => ['get', terminal, '--json'],
   focusPane: (terminal: string) => doArgs('pane.focus', { terminal }),
   focusTab: (id: string) => doArgs('tab.select', { id }),
   showSpace: (id: string) => doArgs('space.select', { id }),
@@ -108,7 +125,12 @@ type Created = { pane?: string; terminal?: string; tab?: string };
  * Herdr, through `herdr-app do` (the window: tabs, panes) and `hc` (the
  * terminals: typing). Pane refs are terminal addresses such as `t7`.
  */
-export function createHerdrAdapter(exec: Exec, env: Env): TerminalAdapter {
+export function createHerdrAdapter(
+  exec: Exec,
+  env: Env,
+  deps: { sleep?: (ms: number) => Promise<void> } = {},
+): TerminalAdapter {
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const self = () => {
     if (!env.HC_TERMINAL_ID) {
       throw new TerminalError('failed', 'HC_TERMINAL_ID is not set: is dash running in Herdr?');
@@ -117,16 +139,77 @@ export function createHerdrAdapter(exec: Exec, env: Env): TerminalAdapter {
   };
   const ls = async () => exec('herdrApp', herdrArgs.ls());
 
-  /** The pane showing dash's own terminal. */
-  const ownPane = async () => {
-    const terminal = self();
-    const spaces = parseJson<HerdrLs>(await ls(), '`herdr-app ls`').spaces;
-    const pane = spaces
-      .flatMap((s) => s.tabs.flatMap((t) => t.terminals))
-      .find((t) => t.terminal === terminal)?.pane;
-    if (!pane)
-      throw new TerminalError('failed', `dash's terminal ${terminal} is not in the Herdr window`);
-    return pane;
+  /** Where a terminal is shown: its pane and tab, or undefined when no pane shows it. */
+  const locate = async (terminal: string) => {
+    for (const space of parseJson<HerdrLs>(await ls(), '`herdr-app ls`').spaces) {
+      for (const tab of space.tabs) {
+        const found = tab.terminals.find((t) => t.terminal === terminal);
+        if (found) return { pane: found.pane, tab: tab.id, space: space.id };
+      }
+    }
+    return undefined;
+  };
+  const paneOf = async (terminal: string) => {
+    const where = await locate(terminal);
+    if (!where)
+      throw new TerminalError('failed', `terminal ${terminal} is not in the Herdr window`);
+    return where.pane;
+  };
+
+  /** A terminal's size in cells, from `hc` (which may lag behind the window). */
+  const hcSize = async (terminal: string) => {
+    const got = parseJson<HcGet>(await exec('hc', herdrArgs.size(terminal)), '`hc get`');
+    if (typeof got.cols !== 'number' || typeof got.rows !== 'number') {
+      throw new TerminalError('bad_output', '`hc get` gave no size');
+    }
+    return { columns: got.cols, rows: got.rows };
+  };
+
+  /**
+   * Herdr moves a border by pixels, and a split starts even: move the border a
+   * little, see how many cells that was, then move it the rest of the way.
+   * Resolves with a note when the size could not be set.
+   */
+  const resize = async (
+    created: { pane: string; terminal: string },
+    direction: SplitDirection,
+    percent: number,
+    measure: () => Promise<{ columns: number; rows: number }>,
+  ): Promise<string | undefined> => {
+    const across = direction === 'left' || direction === 'right';
+    const cells = async () => {
+      const size = await measure();
+      return across ? size.columns : size.rows;
+    };
+    const start = await cells();
+    // An even split: the two panes share twice the new one's cells.
+    const want = Math.round((start * 2 * percent) / 100);
+    if (want === start) return undefined;
+    const way = want > start ? GROW[direction] : SHRINK[GROW[direction]];
+    await exec('herdrApp', herdrArgs.resize(created.pane, way, PROBE_PX));
+    // The program sees its new size a moment after the border moves.
+    let now = start;
+    for (let i = 0; i < 20 && now === start; i++) {
+      await sleep(100);
+      now = await cells();
+    }
+    if (now === start) return 'Herdr did not resize the pane, so it has an even split';
+    const left = want - now;
+    if (left === 0) return undefined;
+    const px = Math.round((Math.abs(left) * PROBE_PX) / Math.abs(now - start));
+    await exec(
+      'herdrApp',
+      herdrArgs.resize(created.pane, left > 0 ? GROW[direction] : SHRINK[GROW[direction]], px),
+    );
+    // A neighbour at its limit stops the border short, and the probe's scale
+    // with it: check where it ended.
+    let end = now;
+    for (let i = 0; i < 20 && end === now; i++) {
+      await sleep(100);
+      end = await cells();
+    }
+    if (Math.abs(end - want) <= 1) return undefined;
+    return `Herdr stopped the border early: the pane has ${end} of ${start * 2} ${across ? 'columns' : 'rows'}, not ${want}`;
   };
 
   const listTabs = async () => {
@@ -149,24 +232,55 @@ export function createHerdrAdapter(exec: Exec, env: Env): TerminalAdapter {
       return { kind: 'pane', adapter: 'herdr', id: result.terminal, tab: result.tab };
     },
     async split(options) {
+      const beside = options.target?.id ?? self();
+      const direction = options.direction ?? 'right';
       const result = parseJson<Created>(
-        await exec('herdrApp', herdrArgs.split(await ownPane(), options)),
+        await exec('herdrApp', herdrArgs.split(await paneOf(beside), options)),
         '`pane.split`',
       );
       if (!result.terminal || !result.pane) {
         throw new TerminalError('bad_output', '`pane.split` returned no pane');
       }
-      if (options.direction === 'left' || options.direction === 'above') {
+      const created = { pane: result.pane, terminal: result.terminal };
+      const notes: string[] = [];
+      if (direction === 'left' || direction === 'above') {
+        // Herdr splits right or down only: then the new pane trades places.
         await exec(
           'herdrApp',
-          herdrArgs.swap(result.pane, options.direction === 'left' ? 'left' : 'up'),
+          herdrArgs.swap(created.pane, direction === 'left' ? 'left' : 'up'),
+        ).then(
+          () => undefined,
+          () =>
+            notes.push(
+              `Herdr could not move the pane ${direction}, so it is ${direction === 'left' ? 'right' : 'below'}`,
+            ),
         );
       }
+      // Focus first: Herdr resizes only what is on screen.
       await exec(
         'herdrApp',
-        herdrArgs.focusPane(options.focus === false ? self() : result.terminal),
+        herdrArgs.focusPane(options.focus === false ? self() : created.terminal),
       );
-      return { kind: 'pane', adapter: 'herdr', id: result.terminal };
+      if (options.size !== undefined) {
+        const swapped = notes.length === 0 ? direction : direction === 'left' ? 'right' : 'below';
+        const measure = options.measure ?? (() => hcSize(created.terminal));
+        const note = await resize(created, swapped, options.size, measure).catch(
+          (error: Error) => `the size was not set: ${error.message}`,
+        );
+        if (note) notes.push(note);
+      }
+      return {
+        kind: 'pane',
+        adapter: 'herdr',
+        id: created.terminal,
+        ...(notes.length > 0 ? { note: notes.join('; ') } : {}),
+      };
+    },
+    async callerPane() {
+      const terminal = env.HC_TERMINAL_ID;
+      if (!terminal) return undefined;
+      const where = await locate(terminal).catch(() => undefined);
+      return { kind: 'pane', adapter: 'herdr', id: terminal, tab: where?.tab, group: where?.space };
     },
     async send(ref, text) {
       await exec('hc', herdrArgs.send(ref.id, text));

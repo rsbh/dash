@@ -10,6 +10,9 @@ import { fileProjectsStore } from './projects/store.js';
 import { existsSync } from 'node:fs';
 import { commands } from './commands/index.gen.js';
 import { version } from './version.js';
+import { controlStarter } from './control/instance.js';
+import { instanceId } from './control/registry.js';
+import { runtimeDir } from './control/runtime.js';
 
 async function main(): Promise<number> {
   const outcome = await runCli(process.argv.slice(2), {
@@ -53,12 +56,18 @@ async function main(): Promise<number> {
       projects={fileProjectsStore(() =>
         findProjects(location, { explicit: outcome.shared.projects }),
       )}
+      control={controlStarter({ dir: runtimeDir(), id: instanceId(), version })}
     />,
     {
       exitOnCtrlC: true,
       alternateScreen: true,
     },
   );
+  // A closed pane (SIGHUP) or a kill (SIGTERM): unmount, so the dashboard
+  // unregisters and removes its socket before it goes.
+  for (const signal of ['SIGHUP', 'SIGTERM'] as const) {
+    process.once(signal, () => instance.unmount());
+  }
   await instance.waitUntilExit();
   return 0;
 }

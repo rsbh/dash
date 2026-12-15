@@ -108,7 +108,7 @@ export type DashConfig = {
 };
 
 /** Keys dash itself uses, which an action cannot take. */
-const RESERVED_KEYS = new Set(['q', 'r', 'R', 'T']);
+const RESERVED_KEYS = new Set(['q', 'r', 'R', 'T', 'z']);
 const ARROW_KEYS = new Set(['h', 'j', 'k', 'l']);
 
 export function trackCount(spec: GridConfig['columns']): number {

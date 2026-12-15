@@ -11,7 +11,7 @@ import { missingRequirements, type Host } from '../widgets/requirements.js';
 import type { WidgetSystem } from '../system/system.js';
 import type { AnyWidgetDef, DataContext, KeyHint, WidgetCtx } from '../widgets/types.js';
 import { computeLayout, type Rect } from './layout.js';
-import { WidgetBody } from './widget-body.js';
+import { WidgetBody, type WidgetState } from './widget-body.js';
 import { WidgetBoundary } from './widget-boundary.js';
 import { WidgetFrame } from './widget-frame.js';
 
@@ -28,6 +28,12 @@ export type GridProps = {
   /** Opening links and copying, for widgets. */
   system: WidgetSystem;
   registerRefresh: (id: string, reload: () => void) => () => void;
+  /** How `dash ctl select` reaches a widget's rows; see WidgetCtx.registerSelect. */
+  registerSelect?: (id: string, select: (key: string) => boolean) => () => void;
+  /** Told what each widget shows (loading, ready, …), for `dash ctl status`. */
+  reportState?: (id: string, state: WidgetState) => void;
+  /** The widget shown alone over the whole body; the others stay loaded, hidden. */
+  zoomedId?: string;
   setKeyHints: (id: string, hints: readonly KeyHint[]) => void;
   setSelection: (id: string, item: ActionItem | undefined) => void;
   /** The widget taking text, which gets every key; undefined when none is. */
@@ -44,6 +50,8 @@ export type GridProps = {
 };
 
 const noStartWork = () => {};
+const noRegister = () => () => {};
+const noReport = () => {};
 
 type CellProps = {
   widget: WidgetConfig;
@@ -54,6 +62,10 @@ type CellProps = {
   dataContext: DataContext;
   system: WidgetSystem;
   registerRefresh: GridProps['registerRefresh'];
+  registerSelect: NonNullable<GridProps['registerSelect']>;
+  reportState: NonNullable<GridProps['reportState']>;
+  /** Hidden behind a zoomed widget: still mounted, so it keeps its data and selection. */
+  hidden: boolean;
   setKeyHints: GridProps['setKeyHints'];
   setSelection: GridProps['setSelection'];
   capturesText: boolean;
@@ -73,6 +85,9 @@ const Cell = memo(function Cell({
   dataContext,
   system,
   registerRefresh,
+  registerSelect,
+  reportState,
+  hidden,
   setKeyHints,
   setSelection,
   capturesText,
@@ -106,6 +121,7 @@ const Cell = memo(function Cell({
       id: widget.id,
       refreshMs: widget.refreshMs,
       registerRefresh: (reload) => registerRefresh(widget.id, reload),
+      registerSelect: (select) => registerSelect(widget.id, select),
       setKeyHints: (hints) => setKeyHints(widget.id, hints),
       setSelection: (item) => setSelection(widget.id, item),
       setTextEntry: textEntry,
@@ -120,6 +136,7 @@ const Cell = memo(function Cell({
       widget.id,
       widget.refreshMs,
       registerRefresh,
+      registerSelect,
       setKeyHints,
       setSelection,
       textEntry,
@@ -128,6 +145,15 @@ const Cell = memo(function Cell({
       dataContext.projects,
       startWork,
     ],
+  );
+  const onState = useCallback(
+    (state: WidgetState) => reportState(widget.id, state),
+    [widget.id, reportState],
+  );
+  const onCrash = useCallback(() => reportState(widget.id, 'error'), [widget.id, reportState]);
+  const onTooSmall = useCallback(
+    () => reportState(widget.id, 'too_small'),
+    [widget.id, reportState],
   );
   // A widget that goes away (config reload) stops taking text.
   useEffect(() => () => setTextEntry(widget.id, false), [widget.id, setTextEntry]);
@@ -151,30 +177,34 @@ const Cell = memo(function Cell({
     ],
   );
   return (
-    <ThemeOverride overrides={widget.theme}>
-      <WidgetInputContext.Provider value={input}>
-        <WidgetFrame
-          title={widget.title ?? def.title}
-          focused={focused}
-          rect={rect}
-          minSize={def.minSize}
-        >
-          {(size) => (
-            <WidgetBoundary resetKey={resetKey}>
-              <WidgetBody
-                def={def}
-                options={widget.options}
-                focused={focused}
-                size={size}
-                ctx={ctx}
-                missing={missing}
-                dataContext={dataContext}
-              />
-            </WidgetBoundary>
-          )}
-        </WidgetFrame>
-      </WidgetInputContext.Provider>
-    </ThemeOverride>
+    <Box display={hidden ? 'none' : 'flex'}>
+      <ThemeOverride overrides={widget.theme}>
+        <WidgetInputContext.Provider value={input}>
+          <WidgetFrame
+            title={widget.title ?? def.title}
+            focused={focused}
+            rect={rect}
+            minSize={def.minSize}
+            onTooSmall={onTooSmall}
+          >
+            {(size) => (
+              <WidgetBoundary resetKey={resetKey} onError={onCrash}>
+                <WidgetBody
+                  def={def}
+                  options={widget.options}
+                  focused={focused}
+                  size={size}
+                  ctx={ctx}
+                  missing={missing}
+                  dataContext={dataContext}
+                  onState={onState}
+                />
+              </WidgetBoundary>
+            )}
+          </WidgetFrame>
+        </WidgetInputContext.Provider>
+      </ThemeOverride>
+    </Box>
   );
 });
 
@@ -189,6 +219,9 @@ export function Grid({
   dataContext,
   system,
   registerRefresh,
+  registerSelect = noRegister,
+  reportState = noReport,
+  zoomedId,
   setKeyHints,
   setSelection,
   textEntryId,
@@ -198,16 +231,19 @@ export function Grid({
   overlay,
   inputBlocked = false,
 }: GridProps) {
+  const zoomed = config.widgets.some((w) => w.id === zoomedId) ? zoomedId : undefined;
   const layout = useMemo(
     () => computeLayout(config.grid, config.widgets, { width, height }),
     [config, width, height],
   );
+  const full = useMemo(() => ({ x: 0, y: 0, w: width, h: height }), [width, height]);
   return (
     <Box position="relative" width={width} height={height}>
       {config.widgets.map((widget) => {
         const def = widgetTypes.find((w) => w.type === widget.type);
-        const rect = layout.get(widget.id);
-        if (!def || !rect) return null;
+        const placed = layout.get(widget.id);
+        if (!def || !placed) return null;
+        const rect = widget.id === zoomed ? full : placed;
         return (
           <Cell
             key={widget.id}
@@ -219,6 +255,9 @@ export function Grid({
             dataContext={dataContext}
             system={system}
             registerRefresh={registerRefresh}
+            registerSelect={registerSelect}
+            reportState={reportState}
+            hidden={zoomed !== undefined && widget.id !== zoomed}
             setKeyHints={setKeyHints}
             setSelection={setSelection}
             capturesText={widget.id === textEntryId}

@@ -121,6 +121,20 @@ function BoardView({
 
   useEffect(() => ctx.setSelection(placeholders(selected)), [ctx, selected]);
   useEffect(() => () => ctx.setSelection(undefined), [ctx]);
+  // `dash ctl select board ENG-123`: that card, in whichever column it is.
+  useEffect(
+    () =>
+      ctx.registerSelect((wanted) => {
+        const id = wanted.toUpperCase();
+        const to = spotOf(board, id);
+        if (!to) return false;
+        pendingRef.current = { id, ...to };
+        ctx.setSelection(placeholders(cardAt(board, to)));
+        setSelection({ id, ...to });
+        return true;
+      }),
+    [ctx, board, pendingRef, setSelection],
+  );
 
   const report = (work: Promise<void>, done: string) =>
     work.then(

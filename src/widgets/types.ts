@@ -23,6 +23,14 @@ export type WidgetCtx = {
   refreshMs?: number;
   /** Registers the function `r` calls while this widget has focus. Returns an unregister function. */
   registerRefresh: (reload: () => void) => () => void;
+  /**
+   * Registers how `dash ctl select <widget> <key>` selects a row or card by its
+   * key (a Linear id, `owner/repo#42`, a project id): select it and return
+   * true, or return false when no row has that key. Returns an unregister
+   * function. Optional for a widget: without one, `select` says it has nothing
+   * to select.
+   */
+  registerSelect: (select: (key: string) => boolean) => () => void;
   /** Replaces this widget's key hints in the footer while it has focus. */
   setKeyHints: (hints: readonly KeyHint[]) => void;
   /**

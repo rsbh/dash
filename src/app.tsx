@@ -28,6 +28,19 @@ import { startWork as runStartWork, type Decision } from './start-work/flow.js';
 import { runProgram, type Runner } from './start-work/run.js';
 import type { Story } from './start-work/story.js';
 import type { Project } from './projects/load.js';
+import { ControlError, type ControlHandler } from './control/protocol.js';
+import type { ControlStarter } from './control/instance.js';
+import {
+  NOTICE_LEVELS,
+  MAX_NOTICE_TTL_MS,
+  NOTICE_TTL_MS,
+  NoticeBanner,
+  plainNotice,
+  type Notice,
+  type NoticeLevel,
+} from './control/notice.js';
+import type { WidgetState } from './grid/widget-body.js';
+import { parseDuration } from './config/schema.js';
 
 /** Fallbacks for streams that do not report a size (tests, some pipes). */
 const DEFAULT_COLUMNS = 80;
@@ -43,6 +56,27 @@ const GRID_HINTS: readonly KeyHint[] = [
   { key: 'R', label: 'reload config' },
   { key: 'T', label: 'theme' },
 ];
+
+const CONTROL_COMMANDS = [
+  'status',
+  'focus',
+  'zoom',
+  'unzoom',
+  'select',
+  'refresh',
+  'theme',
+  'reload',
+  'notify',
+  'quit',
+] as const;
+
+const stringArg = (args: Record<string, unknown>, name: string): string => {
+  const value = args[name];
+  if (typeof value !== 'string' || value === '') {
+    throw new ControlError('bad_args', `give the ${name}`);
+  }
+  return value;
+};
 
 type ConfigState = {
   /** The layout on screen; undefined when the config never loaded. */
@@ -131,6 +165,8 @@ export type AppProps = {
   projects?: ProjectsStore;
   /** Runs git and the picker agent for start work. Tests pass a fake. */
   run?: Runner;
+  /** Remote control (`dash ctl`); left out, the dashboard has none. */
+  control?: ControlStarter;
 };
 
 const DEFAULT_TERMINAL: TerminalConfig = { adapter: 'auto' };
@@ -146,6 +182,7 @@ export function App({
   system: systemOverride,
   projects: projectsProp,
   run = runProgram,
+  control,
 }: AppProps) {
   const { exit } = useApp();
   const size = useWindowSize();
@@ -203,13 +240,31 @@ export function App({
   );
   const [status, setStatus] = useState<Status | undefined>();
 
+  // A note from `dash ctl notify`, until its time is up.
+  const [notice, setNotice] = useState<Notice & { ttlMs: number }>();
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(
+      () => setNotice((now) => (now === notice ? undefined : now)),
+      notice.ttlMs,
+    );
+    return () => clearTimeout(timer);
+  }, [notice]);
+
   const configBanner = config !== undefined && issues.length > 0;
   const banner = configBanner || (config !== undefined && projectIssues.length > 0);
-  const bodyHeight = Math.max(0, rows - CHROME_ROWS - (banner ? 1 : 0));
+  const bodyHeight = Math.max(0, rows - CHROME_ROWS - (banner ? 1 : 0) - (notice ? 1 : 0));
 
   const [focusedId, setFocusedId] = useState<string | undefined>(config?.widgets[0]?.id);
   const ids = useMemo(() => config?.widgets.map((w) => w.id) ?? [], [config]);
   const focused = focusedId !== undefined && ids.includes(focusedId) ? focusedId : ids[0];
+  // One widget over the whole body (`z`, `dash ctl zoom`); gone with its widget.
+  const [zoomedId, setZoomedId] = useState<string | undefined>();
+  const zoomed = zoomedId !== undefined && ids.includes(zoomedId) ? zoomedId : undefined;
+  // Taken out of the config, it stays unzoomed should it come back.
+  if (zoomedId !== undefined && config !== undefined && !ids.includes(zoomedId)) {
+    setZoomedId(undefined);
+  }
   const focusedDef = widgetTypes.find(
     (w) => w.type === config?.widgets.find((x) => x.id === focused)?.type,
   );
@@ -220,6 +275,17 @@ export function App({
     return () => {
       if (refreshers.current.get(id) === fn) refreshers.current.delete(id);
     };
+  }, []);
+  const selectors = useRef(new Map<string, (key: string) => boolean>());
+  const registerSelect = useCallback((id: string, fn: (key: string) => boolean) => {
+    selectors.current.set(id, fn);
+    return () => {
+      if (selectors.current.get(id) === fn) selectors.current.delete(id);
+    };
+  }, []);
+  const widgetStates = useRef(new Map<string, WidgetState>());
+  const reportState = useCallback((id: string, shown: WidgetState) => {
+    widgetStates.current.set(id, shown);
   }, []);
   const [widgetHints, setWidgetHints] = useState<Record<string, readonly KeyHint[]>>({});
   const setKeyHints = useCallback(
@@ -320,6 +386,7 @@ export function App({
   useInput((input, key) => {
     if (dialog) return;
     if (textEntryNow.current !== undefined && textEntryNow.current === focused) return;
+    if (key.escape && zoomed !== undefined) return setZoomedId(undefined);
     if (input === 'q' || key.escape) return exit();
     if (input === 'R') return reload();
     if (input === 'T') return cycleTheme();
@@ -327,9 +394,12 @@ export function App({
     const name = keyName(input, key);
     const bound = name === undefined ? undefined : focusedWidget?.actions?.[name];
     if (bound !== undefined) return runBound(bound);
-    if (key.tab) return setFocusedId(cycleFocus(ids, focused, key.shift ? -1 : 1));
+    if (input === 'z') return setZoomedId(zoomed === undefined ? focused : undefined);
     if (input === 'r')
       return focused === undefined ? undefined : refreshers.current.get(focused)?.();
+    // Zoomed, the one widget on screen keeps the focus.
+    if (zoomed !== undefined) return;
+    if (key.tab) return setFocusedId(cycleFocus(ids, focused, key.shift ? -1 : 1));
     if (focusedDef?.capturesArrows) return;
     const direction = directionOf(input, key);
     if (direction) {
@@ -340,6 +410,145 @@ export function App({
       setFocusedId(moveFocus(layout, focused, direction));
     }
   });
+
+  /** One `dash ctl` command, through the same state the keys change. */
+  const handleControl: ControlHandler = (cmd, args) => {
+    const widgetArg = (required: boolean): string | undefined => {
+      const id = args.widget;
+      if (id === undefined && !required) return undefined;
+      if (typeof id === 'string' && ids.includes(id)) return id;
+      throw new ControlError(
+        'unknown_widget',
+        `No widget ${typeof id === 'string' ? id : '(none given)'}` +
+          (ids.length > 0 ? `. Widgets: ${ids.join(', ')}` : ': the config has none loaded'),
+      );
+    };
+    switch (cmd) {
+      case 'status':
+        return {
+          theme: themeName,
+          focused: focused ?? null,
+          zoomed: zoomed ?? null,
+          grid: config ? config.grid : null,
+          size: { columns, rows },
+          widgets: (config?.widgets ?? []).map((w) => ({
+            id: w.id,
+            type: w.type,
+            title: w.title ?? widgetTypes.find((d) => d.type === w.type)?.title ?? w.type,
+            state: widgetStates.current.get(w.id) ?? 'loading',
+            position: w.position,
+          })),
+          issues: [...issues, ...projectIssues].map(formatIssue),
+        };
+      case 'focus': {
+        const id = widgetArg(true)!;
+        setFocusedId(id);
+        if (zoomed !== undefined && zoomed !== id) setZoomedId(id);
+        return { focused: id };
+      }
+      case 'zoom': {
+        const id = widgetArg(false) ?? focused;
+        if (id === undefined)
+          throw new ControlError('unknown_widget', 'There is no widget to zoom');
+        setFocusedId(id);
+        setZoomedId(id);
+        return { zoomed: id };
+      }
+      case 'unzoom':
+        setZoomedId(undefined);
+        return { zoomed: null };
+      case 'select': {
+        const id = widgetArg(true)!;
+        const key = stringArg(args, 'key');
+        setFocusedId(id);
+        if (zoomed !== undefined && zoomed !== id) setZoomedId(id);
+        const select = selectors.current.get(id);
+        if (!select) {
+          const shown = widgetStates.current.get(id) ?? 'loading';
+          throw new ControlError(
+            'cannot_select',
+            shown === 'ready'
+              ? `${id} has no rows to select`
+              : `${id} has nothing to select while it is ${shown === 'needs' ? 'missing what it needs' : shown}`,
+          );
+        }
+        if (!select(key)) throw new ControlError('not_found', `${id} has no ${key}`);
+        return { widget: id, selected: key };
+      }
+      case 'refresh': {
+        const id = widgetArg(false);
+        const targets = id === undefined ? ids : [id];
+        const refreshed = targets.filter((t) => {
+          const reloadOne = refreshers.current.get(t);
+          reloadOne?.();
+          return reloadOne !== undefined;
+        });
+        return { refreshed };
+      }
+      case 'theme': {
+        const name = stringArg(args, 'name');
+        if (!themes.themes.has(name)) {
+          throw new ControlError(
+            'unknown_theme',
+            `No theme ${name}. Themes: ${themeNames(themes).join(', ')}`,
+          );
+        }
+        setState((s) => ({ ...s, sessionTheme: name }));
+        return { theme: name };
+      }
+      case 'reload':
+        reload();
+        return { reloaded: true };
+      case 'notify': {
+        const body = plainNotice(stringArg(args, 'text'));
+        if (body === '')
+          throw new ControlError(
+            'bad_args',
+            'the text is empty once control characters are removed',
+          );
+        const level = args.level ?? 'info';
+        if (!NOTICE_LEVELS.includes(level as NoticeLevel)) {
+          throw new ControlError('bad_args', `the level is one of ${NOTICE_LEVELS.join(', ')}`);
+        }
+        const ttl = args.ttl;
+        const ttlMs =
+          ttl === undefined
+            ? NOTICE_TTL_MS
+            : typeof ttl === 'string' || typeof ttl === 'number'
+              ? parseDuration(ttl)
+              : undefined;
+        if (ttlMs === undefined) {
+          throw new ControlError('bad_args', 'the ttl is a duration such as 10s or 2m');
+        }
+        // Timers cut longer waits short (past about 24.8 days they fire at once).
+        if (ttlMs > MAX_NOTICE_TTL_MS) {
+          throw new ControlError('bad_args', 'the ttl is at most 24h');
+        }
+        setNotice({ text: body, level: level as NoticeLevel, ttlMs });
+        return { shown: body, level, ttlMs };
+      }
+      case 'quit':
+        return { quitting: true, afterReply: exit };
+      default:
+        throw new ControlError(
+          'unknown_command',
+          `dash does not know ${cmd}. Commands: ${CONTROL_COMMANDS.join(', ')}`,
+        );
+    }
+  };
+  // The server lives as long as the dashboard; requests use what is on screen now.
+  const controlRef = useRef(handleControl);
+  useEffect(() => {
+    controlRef.current = handleControl;
+  });
+  useEffect(() => {
+    if (!control) return;
+    return control(
+      (cmd, args) => controlRef.current(cmd, args),
+      adapter,
+      (message) => setStatus({ tone: 'error', text: `Remote control is off: ${message}` }),
+    );
+  }, [control, adapter]);
 
   const hints = config
     ? [
@@ -359,6 +568,8 @@ export function App({
           focusedDef?.keyHints ??
           []
         ).filter((hint) => !Object.hasOwn(focusedWidget?.actions ?? {}, hint.key)),
+        // Last: on a narrow screen the widget's own keys matter more.
+        { key: 'z', label: zoomed === undefined ? 'zoom' : 'unzoom' },
       ]
     : [QUIT, { key: 'R', label: 'reload config' }, { key: 'T', label: 'theme' }];
 
@@ -382,6 +593,9 @@ export function App({
             dataContext={dataContext}
             system={system}
             registerRefresh={registerRefresh}
+            registerSelect={registerSelect}
+            reportState={reportState}
+            zoomedId={zoomed}
             setKeyHints={setKeyHints}
             setSelection={setSelection}
             textEntryId={textEntryId}
@@ -401,6 +615,7 @@ export function App({
         ) : (
           <ConfigErrors issues={issues} />
         )}
+        {notice ? <NoticeBanner notice={notice} width={columns} /> : null}
         <StatusLine status={status} width={columns} />
         <Footer hints={hints} width={columns} />
       </Box>
