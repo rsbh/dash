@@ -36,7 +36,7 @@ export type DoctorDeps = {
   version: string;
   running: { path: string; binary: boolean };
   env: Env;
-  /** Node's version, such as 22.11.0. */
+  /** Node's version, such as 24.11.0. */
   nodeVersion: string;
   /** Where a program is on PATH, if anywhere. */
   findProgram: (command: string) => string | undefined;
@@ -53,7 +53,7 @@ export type DoctorDeps = {
   skill?: () => Promise<{ path: string; version?: string } | undefined>;
 };
 
-const MIN_NODE = 22;
+const MIN_NODE = 24;
 
 const issuesText = (issues: readonly ConfigIssue[]) => {
   const shown = issues.slice(0, 3).map(formatIssue);

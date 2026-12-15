@@ -9,7 +9,7 @@ install it. All three keep the system `dash` shell working: shell-style calls (`
 | --------- | ------------------------------------------------------------------------------------------ | ------------------- |
 | Installer | `curl -LsSf https://github.com/rsbh/dash/releases/latest/download/dash-installer.sh \| sh` | curl or wget, tar   |
 | Homebrew  | `brew install rsbh/tap/dash`                                                               | Homebrew            |
-| npm       | `npm i -g @rsbh/dash`, or `npx @rsbh/dash` without installing                              | Node.js 22 or newer |
+| npm       | `npm i -g @rsbh/dash`, or `npx @rsbh/dash` without installing                              | Node.js 24 or newer |
 
 The installer and Homebrew install a standalone build that does not need Node. npm installs the
 JavaScript package, which runs on your Node.
@@ -81,7 +81,7 @@ replacing it. macOS's `/bin/dash` is not from Homebrew and is not affected.
 npm i -g @rsbh/dash
 ```
 
-The package needs Node.js 22 or newer; npm warns on older versions. `npx @rsbh/dash` runs it
+The package needs Node.js 24 or newer; npm warns on older versions. `npx @rsbh/dash` runs it
 without a global install. Shell-style calls go straight to `/bin/dash` without starting Node, so
 they are as fast as calling the shell directly.
 

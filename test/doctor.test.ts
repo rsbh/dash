@@ -32,7 +32,7 @@ function healthy(overrides: Partial<DoctorDeps> = {}): DoctorDeps {
     version: '0.3.0',
     running: { path: '/usr/local/lib/node_modules/@rsbh/dash/dist/cli.js', binary: false },
     env: { PATH: sysBin, LINEAR_API_KEY: 'lin_api_x', GITHUB_TOKEN: 'ghp_x' },
-    nodeVersion: '22.11.0',
+    nodeVersion: '24.11.0',
     findProgram: (command) =>
       command === 'dash' ? '/usr/local/lib/node_modules/@rsbh/dash/bin/dash' : programs[command],
     run: async (_bin, args) => (args[0] === '-c' ? 'dash-guard-ok\n' : ''),
@@ -110,8 +110,8 @@ describe('dash doctor', () => {
     expect(formatDoctor(checks)).toEndWith('All good');
   });
 
-  test('Node older than 22 is an error for npm installs', async () => {
-    const checks = await runDoctor(healthy({ nodeVersion: '20.18.0' }));
+  test('Node older than 24 is an error for npm installs', async () => {
+    const checks = await runDoctor(healthy({ nodeVersion: '22.11.0' }));
     expect(byId(checks, 'node')).toMatchObject({ status: 'error' });
     expect(byId(checks, 'node').fix).toContain('brew install rsbh/tap/dash');
   });

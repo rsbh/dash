@@ -19,7 +19,7 @@ or with Homebrew:
 brew install rsbh/tap/dash
 ```
 
-or with npm, on Node.js 22 or newer:
+or with npm, on Node.js 24 or newer:
 
 ```sh
 npm i -g @rsbh/dash
@@ -32,7 +32,7 @@ its options, updates and uninstalling.
 ## Requirements
 
 - macOS or Linux
-- [Node.js](https://nodejs.org) 22 or newer for the npm package (the installer and Homebrew need none)
+- [Node.js](https://nodejs.org) 24 or newer for the npm package (the installer and Homebrew need none)
 - [Bun](https://bun.com) 1.4.5 or newer to develop it
 
 ## Development

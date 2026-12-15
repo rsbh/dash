@@ -109,7 +109,7 @@ fi
 
 node_bin=${DASH_NODE:-node}
 if ! command -v "$node_bin" >/dev/null 2>&1; then
-  printf 'dash: Node.js 22 or newer is required to run the dashboard (node not found)\n' >&2
+  printf 'dash: Node.js 24 or newer is required to run the dashboard (node not found)\n' >&2
   exit 127
 fi
 exec "$node_bin" "$pkg_dir/dist/cli.js" "$@"

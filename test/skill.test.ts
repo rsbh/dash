@@ -278,7 +278,7 @@ describe('dash doctor: the agent skill', () => {
     version: running,
     running: { path: '/n/node_modules/@rsbh/dash/dist/cli.js', binary: false },
     env: { PATH: '' },
-    nodeVersion: '22.11.0',
+    nodeVersion: '24.11.0',
     findProgram: () => undefined,
     run: async () => '',
     config: {
