@@ -220,20 +220,27 @@ export function App({
   const { config, issues, themes, sessionTheme } = state;
 
   // A newer release, shown in the footer: checked once the config allows it.
+  // The answer is kept even if `updates.check` is turned off meanwhile (the
+  // footer hides it then); only closing the dashboard drops it.
   const [updateHint, setUpdateHint] = useState<string>();
   const updatesOn = config?.updates.check ?? false;
   const updateAsked = useRef(false);
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
   useEffect(() => {
     if (!updatesOn || !checkForUpdate || updateAsked.current) return;
     updateAsked.current = true;
-    let live = true;
     void checkForUpdate().then(
-      (hint) => live && setUpdateHint(hint),
+      (hint) => {
+        if (mounted.current) setUpdateHint(hint);
+      },
       () => undefined,
     );
-    return () => {
-      live = false;
-    };
   }, [updatesOn, checkForUpdate]);
 
   // `T` picks a theme for this session only; see loadState for when it is forgotten.

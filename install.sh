@@ -125,29 +125,41 @@ add_line() {
   say "  added to $1"
 }
 
+# The text, escaped for a double-quoted string in sh (\ " $ `) or fish (\ " $).
+sh_escape() { printf '%s' "$1" | sed 's/[\\"$`]/\\&/g'; }
+fish_escape() { printf '%s' "$1" | sed 's/[\\"$]/\\&/g'; }
+
 # Writes <dir>/env (and env.fish) and sources it from the shells' startup files.
 add_to_path() {
   dir=$1
-  # In the files, $HOME stays a variable when the folder is under it.
+  # In the files, $HOME stays a variable when the folder is under it; the
+  # rest of the path is literal, whatever characters it has.
   case $dir in
-    "$HOME"/*) shown="\$HOME${dir#"$HOME"}" ;;
-    *) shown=$dir ;;
+    "$HOME"/*)
+      rest=${dir#"$HOME"}
+      sh_path="\$HOME$(sh_escape "$rest")"
+      fish_path="\$HOME$(fish_escape "$rest")"
+      ;;
+    *)
+      sh_path=$(sh_escape "$dir")
+      fish_path=$(fish_escape "$dir")
+      ;;
   esac
   cat >"$dir/env" <<EOF
 #!/bin/sh
-# Added by the dash installer: puts $shown on PATH once.
+# Added by the dash installer: puts the dash folder on PATH once.
 case ":\${PATH}:" in
-  *:"$shown":*) ;;
-  *) export PATH="$shown:\$PATH" ;;
+  *:"$sh_path":*) ;;
+  *) export PATH="$sh_path:\$PATH" ;;
 esac
 EOF
   cat >"$dir/env.fish" <<EOF
-# Added by the dash installer: puts $shown on PATH once.
-if not contains "$shown" \$PATH
-  set -x PATH "$shown" \$PATH
+# Added by the dash installer: puts the dash folder on PATH once.
+if not contains "$fish_path" \$PATH
+  set -x PATH "$fish_path" \$PATH
 end
 EOF
-  line=". \"$shown/env\""
+  line=". \"$sh_path/env\""
   say ''
   say "Adding $dir to PATH:"
   add_line "$HOME/.profile" "$line"
@@ -159,7 +171,7 @@ EOF
     add_line "$zdot/.zshrc" "$line"
   fi
   if [ -d "$HOME/.config/fish" ] || [ "$(basename "${SHELL:-}")" = fish ]; then
-    add_line "$HOME/.config/fish/conf.d/dash.env.fish" "source \"$shown/env.fish\""
+    add_line "$HOME/.config/fish/conf.d/dash.env.fish" "source \"$fish_path/env.fish\""
   fi
 }
 
@@ -177,7 +189,6 @@ else
 fi
 
 install_dir=${DASH_INSTALL_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}
-program_dir="$(dirname "$install_dir")/libexec/dash"
 
 tmp=$(mktemp -d 2>/dev/null || mktemp -d -t dash-install)
 trap 'rm -rf "$tmp"' EXIT INT TERM
@@ -200,9 +211,18 @@ tar -xzf "$tmp/$archive" -C "$tmp/unpacked"
 [ -f "$tmp/unpacked/bin/dash" ] && [ -f "$tmp/unpacked/libexec/dash/dash" ] ||
   fail "$archive does not contain bin/dash and libexec/dash/dash"
 
-# Copy next to the destination, then rename over it: never a half-written dash.
 say "Installing to $install_dir"
-mkdir -p "$install_dir" "$program_dir"
+mkdir -p "$install_dir"
+# The launcher finds the program from its own physical path, so the program
+# goes beside the folder the install folder really is (it may be a link).
+real_dir=$(cd -P "$install_dir" && pwd) || fail "cannot open $install_dir"
+program_dir="$(dirname "$real_dir")/libexec/dash"
+for dest in "$install_dir/dash" "$program_dir/dash"; do
+  [ -d "$dest" ] && fail "$dest is a folder: move it away, then run the installer again"
+done
+mkdir -p "$program_dir"
+
+# Copy next to the destination, then rename over it: never a half-written dash.
 cp "$tmp/unpacked/libexec/dash/dash" "$program_dir/.dash.new"
 chmod 755 "$program_dir/.dash.new"
 mv -f "$program_dir/.dash.new" "$program_dir/dash"
@@ -210,8 +230,9 @@ cp "$tmp/unpacked/bin/dash" "$install_dir/.dash.new"
 chmod 755 "$install_dir/.dash.new"
 mv -f "$install_dir/.dash.new" "$install_dir/dash"
 
-installed=$("$install_dir/dash" --version 2>/dev/null || true)
-say "  dash ${installed:-}"
+installed=$("$install_dir/dash" --version 2>&1) ||
+  fail "installed $install_dir/dash, but it does not run: $installed"
+say "  dash $installed"
 say "everything's installed!"
 
 case ":$PATH:" in

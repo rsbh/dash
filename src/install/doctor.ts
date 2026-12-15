@@ -3,11 +3,13 @@
  * fix each problem. Errors make doctor exit 1; warnings and notes do not.
  */
 import { realpath } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { formatIssue, type ConfigIssue } from '../config/load.js';
 import type { ConfigLocation } from '../config/paths.js';
 import { DEFAULT_FALLBACKS, findSystemDash } from '../shell-guard.js';
 import {
+  defaultInstallDir,
+  findLauncher,
   INSTALL_METHOD_NAMES,
   installMethod,
   upgradeCommand,
@@ -48,18 +50,6 @@ export type DoctorDeps = {
 
 const MIN_NODE = 22;
 
-/**
- * The launcher of this install: bin/dash beside dist/ (npm, a checkout), or
- * <prefix>/bin/dash for the binary at <prefix>/libexec/dash/dash. Undefined
- * for a binary on its own (a manual download).
- */
-export function launcherOf(running: { path: string; binary: boolean }): string | undefined {
-  if (!running.binary) return join(dirname(dirname(running.path)), 'bin', 'dash');
-  const program = dirname(running.path);
-  if (!program.endsWith(join('libexec', 'dash'))) return undefined;
-  return join(dirname(dirname(program)), 'bin', 'dash');
-}
-
 const issuesText = (issues: readonly ConfigIssue[]) => {
   const shown = issues.slice(0, 3).map(formatIssue);
   return issues.length > 3
@@ -95,7 +85,11 @@ async function installChecks(deps: DoctorDeps, method: InstallMethod): Promise<C
     );
   }
 
-  const launcher = launcherOf(deps.running);
+  const launcher = await findLauncher(deps.running, deps.findProgram);
+  const reinstall = upgradeCommand(method, {
+    installDir: launcher ? dirname(launcher) : undefined,
+    defaultDir: defaultInstallDir(deps.env),
+  });
   const self = launcher ?? deps.running.path;
   const shell = findSystemDash({
     pathEnv: deps.env.PATH,
@@ -126,13 +120,22 @@ async function installChecks(deps: DoctorDeps, method: InstallMethod): Promise<C
             name: 'Shell guard',
             status: 'error',
             detail: `\`${entry} -c 'echo dash-guard-ok'\` did not print dash-guard-ok`,
-            fix: `reinstall dash: ${upgradeCommand(method)}`,
+            fix: `reinstall dash: ${reinstall}`,
           },
     );
   }
 
   // `dash` on PATH: this install, or something that comes first.
-  if (method !== 'source' && launcher) {
+  if (method !== 'source' && !launcher) {
+    const onPath = deps.findProgram('dash');
+    checks.push({
+      id: 'path',
+      name: 'PATH',
+      status: 'warning',
+      detail: onPath ? `\`dash\` runs ${onPath}, not this install` : '`dash` is not on PATH',
+      fix: 'put the folder you installed dash into on PATH, before other folders',
+    });
+  } else if (method !== 'source' && launcher) {
     const onPath = deps.findProgram('dash');
     const real = onPath ? await realpath(onPath).catch(() => onPath) : undefined;
     const ours = await realpath(launcher).catch(() => launcher);
@@ -154,26 +157,27 @@ async function installChecks(deps: DoctorDeps, method: InstallMethod): Promise<C
 function fileChecks(deps: DoctorDeps): Check[] {
   const checks: Check[] = [];
   const { location } = deps.config;
-  if (location.kind === 'none') {
+  // Loaded either way: the themes are checked even for the default layout.
+  const loaded = deps.config.load();
+  if (!loaded.ok) {
+    const files = [...new Set(loaded.issues.map((issue) => issue.file))];
+    checks.push({
+      id: 'config',
+      name: 'Config',
+      status: 'error',
+      detail: issuesText(loaded.issues),
+      fix: `fix ${files.join(', ')} (see docs/config.md and docs/themes.md)`,
+    });
+  } else {
     checks.push({
       id: 'config',
       name: 'Config',
       status: 'ok',
-      detail: `none yet, so dash shows the default layout (create ${location.suggested})`,
+      detail:
+        location.kind === 'file'
+          ? location.path
+          : `none yet, so dash shows the default layout (create ${location.suggested})`,
     });
-  } else {
-    const loaded = deps.config.load();
-    checks.push(
-      loaded.ok
-        ? { id: 'config', name: 'Config', status: 'ok', detail: location.path }
-        : {
-            id: 'config',
-            name: 'Config',
-            status: 'error',
-            detail: issuesText(loaded.issues),
-            fix: `fix ${location.path} (see docs/config.md)`,
-          },
-    );
   }
   const projects = deps.projects();
   checks.push(

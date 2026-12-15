@@ -1,5 +1,13 @@
-import { describe, expect, test } from 'bun:test';
-import { installMethod, upgradeCommand } from '../src/install/method.js';
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import {
+  defaultInstallDir,
+  findLauncher,
+  installMethod,
+  upgradeCommand,
+} from '../src/install/method.js';
 
 describe('install method', () => {
   test.each([
@@ -37,6 +45,74 @@ describe('install method', () => {
     expect(upgradeCommand('brew')).toBe('brew upgrade rsbh/tap/dash');
     expect(upgradeCommand('binary')).toBe(
       'curl -LsSf https://github.com/rsbh/dash/releases/latest/download/dash-installer.sh | sh',
+    );
+  });
+
+  test('an installer upgrade keeps a custom folder, quoted when it needs it', () => {
+    const url = 'https://github.com/rsbh/dash/releases/latest/download/dash-installer.sh';
+    expect(
+      upgradeCommand('binary', { installDir: '/h/.local/bin', defaultDir: '/h/.local/bin' }),
+    ).toBe(`curl -LsSf ${url} | sh`);
+    expect(
+      upgradeCommand('binary', { installDir: '/opt/tools/bin', defaultDir: '/h/.local/bin' }),
+    ).toBe(`curl -LsSf ${url} | DASH_INSTALL_DIR=/opt/tools/bin sh`);
+    expect(
+      upgradeCommand('binary', { installDir: "/h/Ana's bin", defaultDir: '/h/.local/bin' }),
+    ).toBe(`curl -LsSf ${url} | DASH_INSTALL_DIR='/h/Ana'\\''s bin' sh`);
+  });
+
+  test('the default folder is $XDG_BIN_HOME when set, else ~/.local/bin', () => {
+    expect(defaultInstallDir({}, '/h')).toBe('/h/.local/bin');
+    expect(defaultInstallDir({ XDG_BIN_HOME: '/h/bin' }, '/h')).toBe('/h/bin');
+  });
+});
+
+describe('the launcher of an install', () => {
+  let root: string;
+  beforeAll(async () => {
+    root = await realpath(await mkdtemp(join(tmpdir(), 'dash-launcher-')));
+  });
+  afterAll(() => rm(root, { recursive: true, force: true }));
+
+  const none = () => undefined;
+
+  test('npm and a checkout: bin/dash beside dist/', async () => {
+    expect(
+      await findLauncher({ path: '/n/node_modules/@rsbh/dash/dist/cli.js', binary: false }, none),
+    ).toBe('/n/node_modules/@rsbh/dash/bin/dash');
+  });
+
+  test('a binary on its own has none', async () => {
+    expect(await findLauncher({ path: '/Downloads/dash-linux-x64', binary: true }, none)).toBe(
+      undefined,
+    );
+  });
+
+  test('a binary: <prefix>/bin/dash, or the dash on PATH under the same prefix', async () => {
+    const prefix = join(root, 'p');
+    await mkdir(join(prefix, 'bin'), { recursive: true });
+    await mkdir(join(prefix, 'tools'), { recursive: true });
+    await writeFile(join(prefix, 'bin', 'dash'), '');
+    await writeFile(join(prefix, 'tools', 'dash'), '');
+    const running = { path: join(prefix, 'libexec', 'dash', 'dash'), binary: true };
+    expect(await findLauncher(running, none)).toBe(join(prefix, 'bin', 'dash'));
+    expect(await findLauncher(running, () => join(prefix, 'tools', 'dash'))).toBe(
+      join(prefix, 'tools', 'dash'),
+    );
+    // Another install's dash on PATH is not this one's launcher.
+    expect(await findLauncher(running, () => '/usr/local/bin/dash')).toBe(
+      join(prefix, 'bin', 'dash'),
+    );
+  });
+
+  test('a launcher reached through a linked folder resolves to the real one', async () => {
+    const prefix = join(root, 'q');
+    await mkdir(join(prefix, 'tools'), { recursive: true });
+    await writeFile(join(prefix, 'tools', 'dash'), '');
+    await symlink(join(prefix, 'tools'), join(root, 'q-link'));
+    const running = { path: join(prefix, 'libexec', 'dash', 'dash'), binary: true };
+    expect(await findLauncher(running, () => join(root, 'q-link', 'dash'))).toBe(
+      join(prefix, 'tools', 'dash'),
     );
   });
 });

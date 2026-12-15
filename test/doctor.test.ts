@@ -1,22 +1,16 @@
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { runCli } from '../src/cli/router.js';
 import { defineCommand } from '../src/cli/command.js';
-import {
-  formatDoctor,
-  launcherOf,
-  runDoctor,
-  type Check,
-  type DoctorDeps,
-} from '../src/install/doctor.js';
+import { formatDoctor, runDoctor, type Check, type DoctorDeps } from '../src/install/doctor.js';
 
 let root: string;
 let sysBin: string;
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'dash-doctor-'));
+  root = await realpath(await mkdtemp(join(tmpdir(), 'dash-doctor-')));
   sysBin = join(root, 'sys-bin');
   await mkdir(sysBin);
   await writeFile(join(sysBin, 'dash'), '#!/bin/sh\n');
@@ -156,14 +150,88 @@ describe('dash doctor', () => {
     expect(formatDoctor(checks)).toEndWith('2 errors');
   });
 
-  test('the launcher of each install', () => {
-    expect(launcherOf({ path: '/n/node_modules/@rsbh/dash/dist/cli.js', binary: false })).toBe(
-      '/n/node_modules/@rsbh/dash/bin/dash',
+  test('with no config file, a broken theme is still an error', async () => {
+    const checks = await runDoctor(
+      healthy({
+        config: {
+          location: {
+            kind: 'none',
+            suggested: '/home/ana/.config/dash/config.yaml',
+            dir: '/home/ana/.config/dash',
+          },
+          load: () => ({
+            ok: false,
+            issues: [
+              {
+                file: '/home/ana/.config/dash/themes/night.yaml',
+                path: 'accent',
+                message: 'not a color',
+              },
+            ],
+          }),
+        },
+      }),
     );
-    expect(launcherOf({ path: '/h/.local/libexec/dash/dash', binary: true })).toBe(
-      '/h/.local/bin/dash',
+    expect(byId(checks, 'config')).toMatchObject({ status: 'error' });
+    expect(byId(checks, 'config').fix).toContain('themes/night.yaml');
+  });
+
+  test('with no config file and good themes, the default layout is fine', async () => {
+    const checks = await runDoctor(
+      healthy({
+        config: {
+          location: {
+            kind: 'none',
+            suggested: '/home/ana/.config/dash/config.yaml',
+            dir: '/home/ana/.config/dash',
+          },
+          load: () => ({ ok: true }),
+        },
+      }),
     );
-    expect(launcherOf({ path: '/Downloads/dash-linux-x64', binary: true })).toBeUndefined();
+    expect(byId(checks, 'config')).toMatchObject({ status: 'ok' });
+    expect(byId(checks, 'config').detail).toContain('none yet');
+  });
+
+  test('an installer install in a custom folder checks the launcher that is there', async () => {
+    // DASH_INSTALL_DIR=<prefix>/dashbin: the launcher is not in <prefix>/bin.
+    const prefix = join(root, 'custom');
+    await mkdir(join(prefix, 'dashbin'), { recursive: true });
+    await mkdir(join(prefix, 'libexec', 'dash'), { recursive: true });
+    const launcher = join(prefix, 'dashbin', 'dash');
+    await writeFile(launcher, '#!/bin/sh\n');
+    await writeFile(join(prefix, 'libexec', 'dash', 'dash'), '');
+    const ran: string[] = [];
+    const checks = await runDoctor(
+      healthy({
+        running: { path: join(prefix, 'libexec', 'dash', 'dash'), binary: true },
+        env: { PATH: sysBin, HOME: '/home/ana', LINEAR_API_KEY: 'x' },
+        findProgram: (command) => (command === 'dash' ? launcher : '/usr/local/bin/' + command),
+        run: async (bin, args) => {
+          ran.push(bin);
+          return args[0] === '-c' ? 'dash-guard-ok\n' : '';
+        },
+      }),
+    );
+    expect(ran[0]).toBe(launcher);
+    expect(byId(checks, 'guard')).toMatchObject({ status: 'ok' });
+    expect(byId(checks, 'path')).toMatchObject({ status: 'ok' });
+  });
+
+  test('a broken guard in a custom folder suggests reinstalling into that folder', async () => {
+    const prefix = join(root, 'custom-broken');
+    await mkdir(join(prefix, 'tools'), { recursive: true });
+    const launcher = join(prefix, 'tools', 'dash');
+    await writeFile(launcher, '#!/bin/sh\n');
+    const checks = await runDoctor(
+      healthy({
+        running: { path: join(prefix, 'libexec', 'dash', 'dash'), binary: true },
+        env: { PATH: sysBin, HOME: '/home/ana', LINEAR_API_KEY: 'x' },
+        findProgram: (command) => (command === 'dash' ? launcher : '/usr/local/bin/' + command),
+        run: async () => 'nope',
+      }),
+    );
+    expect(byId(checks, 'guard').fix).toContain(`DASH_INSTALL_DIR=${join(prefix, 'tools')} sh`);
   });
 });
 

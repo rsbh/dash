@@ -13,16 +13,18 @@ import { version } from './version.js';
 import { controlStarter } from './control/instance.js';
 import { instanceId } from './control/registry.js';
 import { runtimeDir } from './control/runtime.js';
-import { installMethod, runningFrom, upgradeCommand } from './install/method.js';
+import { installMethod, runningFrom, upgradeCommandFor } from './install/method.js';
+import { findProgram } from './terminal/exec.js';
 import { checkForUpdate, updateCachePath, updateCheckDisabled } from './install/update.js';
 
 /** The footer hint for a newer release: `0.4.0 available: <upgrade command>`. */
 async function updateHint(): Promise<string | undefined> {
-  const method = installMethod(await runningFrom());
+  const running = await runningFrom();
   // A checkout is updated with git, by the person working on it.
-  if (method === 'source') return undefined;
+  if (installMethod(running) === 'source') return undefined;
   const latest = await checkForUpdate({ current: version, cachePath: updateCachePath() });
-  return latest === undefined ? undefined : `${latest} available: ${upgradeCommand(method)}`;
+  if (latest === undefined) return undefined;
+  return `${latest} available: ${await upgradeCommandFor(running, (command) => findProgram(command))}`;
 }
 
 async function main(): Promise<number> {

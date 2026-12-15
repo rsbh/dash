@@ -52,6 +52,36 @@ describe('update hint', () => {
     expect(frame()).not.toContain('available');
   });
 
+  test('turning updates off while the check runs keeps the answer for when they are back on', async () => {
+    const memory = memorySource(twoByTwo);
+    let answer: (hint: string) => void = () => {};
+    let asked = 0;
+    const instance = render(
+      <App
+        terminal={noTerminal}
+        version="0.3.0"
+        source={memory.source}
+        widgetTypes={testTypes}
+        monochrome
+        checkForUpdate={() => {
+          asked++;
+          return new Promise<string>((resolve) => (answer = resolve));
+        }}
+      />,
+    );
+    const frame = () => instance.lastFrame() ?? '';
+    await tick();
+    memory.save(`updates: { check: false }\n${twoByTwo}`);
+    await tick();
+    answer('0.4.0 available: npm i -g @rsbh/dash');
+    await tick();
+    expect(frame()).not.toContain('available');
+    memory.save(twoByTwo);
+    await tick();
+    expect(frame()).toContain('0.4.0 available');
+    expect(asked).toBe(1);
+  });
+
   test('a failed check shows nothing', async () => {
     const frame = renderWith(twoByTwo, () => Promise.reject(new Error('offline')));
     await tick();

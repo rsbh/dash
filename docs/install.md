@@ -57,9 +57,10 @@ target=darwin-arm64   # or darwin-x64, linux-x64, linux-arm64
 base=https://github.com/rsbh/dash/releases/latest/download
 curl -fsSLO "$base/dash-$target.tar.gz"
 curl -fsSLO "$base/checksums.txt"
-grep " dash-$target.tar.gz\$" checksums.txt | shasum -a 256 -c -   # or: sha256sum -c -
-mkdir -p ~/.local
-tar -xzf "dash-$target.tar.gz" -C ~/.local   # bin/dash and libexec/dash/dash
+# Unpacks only when the checksum matches (use sha256sum -c - on Linux without shasum):
+grep " dash-$target.tar.gz\$" checksums.txt | shasum -a 256 -c - &&
+  mkdir -p ~/.local &&
+  tar -xzf "dash-$target.tar.gz" -C ~/.local   # bin/dash and libexec/dash/dash
 ```
 
 Keep the two files together: `bin/dash` runs `../libexec/dash/dash`.
@@ -136,10 +137,23 @@ To turn it off, set `updates.check: false` in the [config](config.md#updates), o
 
 ## Uninstall
 
-| Installed with | Uninstall                                                                                                           |
-| -------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Homebrew       | `brew uninstall dash`, then `brew untap rsbh/tap` if unused                                                         |
-| Installer      | `rm ~/.local/bin/dash && rm -r ~/.local/libexec/dash`; the `. "$HOME/.local/bin/env"` lines it added can stay or go |
-| npm            | `npm uninstall -g @rsbh/dash`                                                                                       |
+| Installed with | Uninstall                                                                            |
+| -------------- | ------------------------------------------------------------------------------------ |
+| Homebrew       | `brew uninstall dash`, then `brew untap rsbh/tap` if unused                          |
+| Installer      | `rm ~/.local/bin/dash && rm -r ~/.local/libexec/dash` (see below for another folder) |
+| npm            | `npm uninstall -g @rsbh/dash`                                                        |
+
+The installer puts two things side by side: `dash` in the install folder, and the program in
+`libexec/dash` next to that folder (beside its real location, if the folder is a link). If you
+installed with `DASH_INSTALL_DIR` or `XDG_BIN_HOME`, remove those instead, for example for
+`DASH_INSTALL_DIR=/opt/tools/bin`:
+
+```sh
+rm /opt/tools/bin/dash && rm -r /opt/tools/libexec/dash
+```
+
+`dash doctor` shows where yours is. The `. "…/env"` lines the installer added to your shell's
+startup files only add the folder to PATH: delete them, along with `env` and `env.fish` in that
+folder, if nothing else uses them.
 
 Your config and projects stay in `~/.config/dash/`; delete that folder too to remove everything.

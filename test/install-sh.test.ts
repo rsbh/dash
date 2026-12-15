@@ -7,7 +7,17 @@
  */
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { access, chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  access,
+  chmod,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,17 +52,17 @@ async function writeExecutable(path: string, body: string) {
 }
 
 /** dash-<target>.tar.gz with bin/dash (the launcher) and a fake libexec/dash/dash. */
-async function fixtureArchive(target: string): Promise<Uint8Array> {
-  const work = join(root, 'pack', target);
+async function fixtureArchive(
+  target: string,
+  program = `#!/bin/sh\necho "${VERSION}"\n# ${target}\n`,
+): Promise<Uint8Array> {
+  const work = join(root, 'pack', `${target}-${sha256(new TextEncoder().encode(program))}`);
   await mkdir(join(work, 'bin'), { recursive: true });
   await mkdir(join(work, 'libexec', 'dash'), { recursive: true });
   await copyFile(launcher, join(work, 'bin', 'dash'));
   await chmod(join(work, 'bin', 'dash'), 0o755);
-  await writeExecutable(
-    join(work, 'libexec', 'dash', 'dash'),
-    `#!/bin/sh\necho "${VERSION}"\n# ${target}\n`,
-  );
-  const out = join(root, 'pack', `dash-${target}.tar.gz`);
+  await writeExecutable(join(work, 'libexec', 'dash', 'dash'), program);
+  const out = join(work, `dash-${target}.tar.gz`);
   await exec('tar', ['-czf', out, '-C', work, 'bin', 'libexec'], {
     env: { ...process.env, COPYFILE_DISABLE: '1' },
   });
@@ -205,7 +215,43 @@ describe('installer: installing', () => {
   });
 });
 
+describe('installer: where files go', () => {
+  test('an install folder that is a link puts the program where the launcher looks', async () => {
+    const real = join(root, 'linked', 'real', 'bin');
+    await mkdir(real, { recursive: true });
+    await mkdir(join(root, 'linked', 'elsewhere'), { recursive: true });
+    const link = join(root, 'linked', 'elsewhere', 'bin');
+    await symlink(real, link);
+    const result = await install({ env: { DASH_INSTALL_DIR: link }, args: ['--no-modify-path'] });
+    expect(result.code).toBe(0);
+    expect(await exists(join(root, 'linked', 'real', 'libexec', 'dash', 'dash'))).toBe(true);
+    expect((await exec(join(link, 'dash'), ['--version'])).stdout.trim()).toBe(VERSION);
+  });
+
+  test('a folder where dash goes stops the install', async () => {
+    const home = join(root, 'dir-in-the-way');
+    await mkdir(join(home, '.local', 'bin', 'dash'), { recursive: true });
+    const result = await install({ home });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('.local/bin/dash is a folder');
+    expect(await exists(join(home, '.local', 'libexec', 'dash', 'dash'))).toBe(false);
+  });
+});
+
 describe('installer: failures', () => {
+  test('an installed dash that does not run is a failure, not success', async () => {
+    const broken = await fixtureArchive(
+      'linux-x64',
+      '#!/bin/sh\necho "cannot start" >&2\nexit 3\n',
+    );
+    files.set('/download/v6.6.6/dash-linux-x64.tar.gz', broken);
+    files.set('/download/v6.6.6/checksums.txt', `${sha256(broken)}  dash-linux-x64.tar.gz\n`);
+    const result = await install({ env: { DASH_VERSION: '6.6.6' }, args: ['--no-modify-path'] });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('does not run: cannot start');
+    expect(result.stdout).not.toContain("everything's installed!");
+  });
+
   test('a checksum mismatch installs nothing and exits non-zero', async () => {
     const good = files.get('/latest/download/checksums.txt') as string;
     files.set(
@@ -310,6 +356,18 @@ describe('installer: PATH', () => {
     expect(result.code).toBe(0);
     expect(await exists(join(result.home, '.profile'))).toBe(false);
     expect(await exists(join(dir, 'env'))).toBe(false);
+  });
+
+  test('folders with quotes, $ and backticks are written literally', async () => {
+    const home = join(root, 'odd-home');
+    const dir = join(home, 'we"ird $USER `x`', 'bin');
+    const result = await install({ home, env: { DASH_INSTALL_DIR: dir } });
+    expect(result.code).toBe(0);
+    // Sourcing the startup file puts exactly that folder on PATH.
+    const { stdout } = await exec('/bin/sh', ['-c', '. "$HOME/.profile"; printf %s "$PATH"'], {
+      env: { HOME: home, USER: 'someone', PATH: '/usr/bin:/bin' },
+    });
+    expect(stdout).toBe(`${dir}:/usr/bin:/bin`);
   });
 
   test('--quiet prints nothing on success', async () => {

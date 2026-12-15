@@ -39,7 +39,13 @@ that line in the first PR after 0.1.0 is out**, or every later release PR will a
 
 ```sh
 bun scripts/build-binaries.ts                       # all four archives in dist-bin/
-bun scripts/build-binaries.ts --target darwin-arm64 # just one
 python3 -I scripts/smoke-binary.py dist-bin/dash-darwin-arm64.tar.gz "$(node -p "require('./package.json').version")"
 bun scripts/homebrew-formula.ts --version 0.1.0 --checksums dist-bin/checksums.txt
+```
+
+To try one platform quickly, build just its archive. This replaces `dist-bin/`, so the formula
+step above needs a full build again afterwards:
+
+```sh
+bun scripts/build-binaries.ts --target darwin-arm64
 ```
