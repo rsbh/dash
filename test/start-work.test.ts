@@ -230,6 +230,27 @@ describe('the prompt', () => {
   });
 });
 
+describe('running a program', () => {
+  test('a timeout ends on time, even when the program left children holding its output', async () => {
+    const started = Date.now();
+    // The background sleep keeps stdout open after sh itself is stopped.
+    const error = await runProgram(['sh', '-c', 'sleep 5 & sleep 5'], { timeoutMs: 300 }).catch(
+      (e: Error) => e,
+    );
+    expect((error as Error).message).toContain('gave no answer in 0.3 s');
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  test('a program that ends well: its output', async () => {
+    expect(await runProgram(['sh', '-c', 'cat; echo done'], { input: 'in\n' })).toBe('in\ndone\n');
+  });
+
+  test('a failing program: its error output in the message', async () => {
+    const error = await runProgram(['sh', '-c', 'echo broken >&2; exit 3']).catch((e: Error) => e);
+    expect((error as Error).message).toBe('sh failed: broken');
+  });
+});
+
 describe('picking the project', () => {
   const projects = [project('api'), project('web'), project('api-v2', { repo: 'acme/API' })];
 

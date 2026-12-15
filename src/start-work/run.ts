@@ -35,48 +35,60 @@ export const runProgram: Runner = (argv, options = {}) =>
       cwd: options.cwd,
       env: options.env ? { ...process.env, ...options.env } : process.env,
       stdio: ['pipe', 'pipe', 'pipe'],
+      // Its own process group, so a timeout stops what it started too.
+      detached: true,
     });
     let stdout = '';
     let stderr = '';
-    let timedOut = false;
+    let settled = false;
+    const settle = (finish: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      finish();
+    };
     const timer =
       options.timeoutMs === undefined
         ? undefined
         : setTimeout(() => {
-            timedOut = true;
-            child.kill('SIGTERM');
+            try {
+              process.kill(-child.pid!, 'SIGKILL');
+            } catch {
+              child.kill('SIGKILL');
+            }
+            // Now: a child it left behind may hold the output open for long after.
+            settle(() =>
+              reject(
+                new ProgramError(
+                  'timeout',
+                  `${command} gave no answer in ${options.timeoutMs! / 1000} s`,
+                ),
+              ),
+            );
           }, options.timeoutMs);
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
-    child.on('error', (error: NodeJS.ErrnoException) => {
-      clearTimeout(timer);
-      reject(
-        error.code === 'ENOENT'
-          ? new ProgramError('missing', `${command} is not installed (not found on PATH)`)
-          : new ProgramError('failed', `${command}: ${error.message}`),
-      );
-    });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      if (timedOut) {
-        return reject(
-          new ProgramError(
-            'timeout',
-            `${command} gave no answer in ${options.timeoutMs! / 1000} s`,
-          ),
-        );
-      }
-      if (code !== 0) {
+    child.on('error', (error: NodeJS.ErrnoException) =>
+      settle(() =>
+        reject(
+          error.code === 'ENOENT'
+            ? new ProgramError('missing', `${command} is not installed (not found on PATH)`)
+            : new ProgramError('failed', `${command}: ${error.message}`),
+        ),
+      ),
+    );
+    child.on('close', (code) =>
+      settle(() => {
+        if (code === 0) return resolve(stdout);
         const detail = tail(stderr) || tail(stdout);
-        return reject(
+        reject(
           new ProgramError(
             'failed',
             `${command} failed${detail ? `: ${detail}` : ` (exit ${code})`}`,
           ),
         );
-      }
-      resolve(stdout);
-    });
+      }),
+    );
     // A program that never reads stdin closes it early; that is not an error.
     child.stdin.on('error', () => {});
     child.stdin.end(options.input ?? '');
