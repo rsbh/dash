@@ -68,12 +68,16 @@ function defaultColumns(states: readonly WorkflowState[]): string[] {
 
 /** Groups the issues into the board's columns, sorted, with at most `limitPerColumn` cards each. */
 export function buildBoard(answer: BoardAnswer, options: LinearOptions): Board {
-  const known = new Map(answer.states.map((s) => [s.name.toLowerCase(), s.name]));
+  // The states the issues are in count too: the states list can stop at a page.
+  const states = [...answer.states, ...answer.issues.map((issue) => issue.state)];
+  // The first spelling of a name heads its column.
+  const known = new Map(states.toReversed().map((s) => [s.name.toLowerCase(), s.name]));
   const warnings: string[] = [];
   let names: string[];
   if (options.columns) {
     const unknown = options.columns.filter((name) => !known.has(name.toLowerCase()));
-    if (unknown.length > 0) {
+    // With only part of the states, a missing name may still be a state.
+    if (unknown.length > 0 && !answer.statesTruncated) {
       warnings.push(
         `No state named ${unknown.join(', ')} in ${options.teams.length > 0 ? options.teams.join(', ') : 'your teams'}`,
       );
@@ -82,7 +86,7 @@ export function buildBoard(answer: BoardAnswer, options: LinearOptions): Board {
       .filter((name) => known.has(name.toLowerCase()))
       .map((name) => known.get(name.toLowerCase())!);
   } else {
-    names = defaultColumns(answer.states);
+    names = defaultColumns(states);
   }
   const columns = names.map((name) => {
     const cards = answer.issues

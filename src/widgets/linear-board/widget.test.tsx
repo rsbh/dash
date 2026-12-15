@@ -6,7 +6,7 @@ import { renderWidget } from '../../devkit/harness.js';
 import { memorySource, recordingAdapter } from '../../../test/fixtures/widgets.js';
 import { widgetTypes } from '../registry.js';
 import { defineWidget, type DataContext, type WidgetCtx } from '../types.js';
-import { BOARD_QUERY, fetchBoard, issueFilter, LINEAR_URL, type Issue } from './api.js';
+import { BOARD_QUERY, fetchBoard, issueFilter, LINEAR_URL, resetTime, type Issue } from './api.js';
 import { buildBoard, type Board } from './board.js';
 import { createSource } from './data.js';
 import linearBoard from './index.js';
@@ -71,13 +71,16 @@ ${actions ? '    actions: { enter: start }' : ''}
 `;
 
 /** linear-board answering from `answers` in turn, refreshed by `changed`. */
-function live(answers: Board[]) {
+function live(answers: (Board | Error)[]) {
   let at = 0;
   let changed: (() => void) | undefined;
   const def = defineWidget({
     ...linearBoard,
     data: () => ({
-      load: () => Promise.resolve(answers[Math.min(at++, answers.length - 1)]!),
+      load: () => {
+        const answer = answers[Math.min(at++, answers.length - 1)]!;
+        return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+      },
       subscribe: (onChange) => {
         changed = onChange;
         return () => {};
@@ -222,6 +225,43 @@ describe('the Linear client', () => {
   });
 });
 
+describe('the rate-limit wait', () => {
+  const now = 1_000_000;
+  const limited = (headers: Record<string, string>) =>
+    resetTime(new Response('', { status: 429, headers }), now);
+
+  test('the limit that ran out sets the wait, not an earlier reset of the other', () => {
+    expect(
+      limited({
+        'x-ratelimit-requests-remaining': '900',
+        'x-ratelimit-requests-reset': String(now + 5_000),
+        'x-ratelimit-complexity-remaining': '0',
+        'x-ratelimit-complexity-reset': String(now + 60_000),
+      }),
+    ).toBe(now + 60_000);
+  });
+
+  test('never sooner than Retry-After', () => {
+    expect(
+      limited({
+        'x-ratelimit-requests-remaining': '0',
+        'x-ratelimit-requests-reset': String(now + 5_000),
+        'retry-after': '120',
+      }),
+    ).toBe(now + 120_000);
+  });
+
+  test('neither says which: the later reset; nothing at all: no time', () => {
+    expect(
+      limited({
+        'x-ratelimit-requests-reset': String(now + 5_000),
+        'x-ratelimit-complexity-reset': String(now + 9_000),
+      }),
+    ).toBe(now + 9_000);
+    expect(limited({})).toBeUndefined();
+  });
+});
+
 describe('grouping into columns', () => {
   const issues = [
     issue('ENG-1', 'Todo', 0, '2026-12-14T00:00:00Z'),
@@ -253,6 +293,19 @@ describe('grouping into columns', () => {
     ]);
   });
 
+  test('states past the first page: issues in them still show, and no false warning', () => {
+    // The states list stopped before In Progress and Todo; the issues carry them.
+    const partial = { issues, states: [states[2]!], statesTruncated: true };
+    const named = buildBoard(partial, options({ columns: ['Todo', 'In Progress', 'Doing'] }));
+    expect(named.columns.map((c) => [c.name, c.total])).toEqual([
+      ['Todo', 5],
+      ['In Progress', 1],
+    ]);
+    expect(named.warnings).toEqual([]);
+    const plain = buildBoard(partial, options());
+    expect(plain.columns.map((c) => c.total).reduce((a, b) => a + b)).toBe(issues.length);
+  });
+
   test('configured columns in their order; more than the limit shows as hidden; unknown names warn', () => {
     const board = buildBoard(
       { issues, states },
@@ -260,7 +313,7 @@ describe('grouping into columns', () => {
     );
     expect(board.columns.map((c) => [c.name, c.total, c.cards.length])).toEqual([
       ['In Progress', 1, 1],
-      ['todo', 5, 2],
+      ['Todo', 5, 2],
     ]);
     expect(board.warnings).toEqual(['No state named Doing in your teams']);
   });
@@ -353,6 +406,41 @@ describe('keys', () => {
   });
 });
 
+/** A one-card column's card. */
+const wideCard = (n: number) => ({
+  identifier: `A-${n}`,
+  title: `Issue ${n}`,
+  url: `https://linear.app/acme/issue/a-${n}`,
+  branch: `me/a-${n}`,
+  state: `S${n}`,
+  team: 'A',
+  priority: 0,
+  updatedAt: '2026-12-14T00:00:00Z',
+});
+
+describe('more columns than fit', () => {
+  test('the board scrolls sideways so the selected column is always on screen', async () => {
+    const columns = Array.from({ length: 13 }, (_, i) => ({
+      name: `S${i + 1}`,
+      total: 1,
+      cards: [wideCard(i + 1)],
+    }));
+    const wide = { ...fixture('default'), name: 'wide', data: { columns, warnings: [] } };
+    const { ctx, copied } = recording();
+    const ui = renderWidget(linearBoard, { fixture: wide, ctx, size: { w: 26, h: 6 } });
+    await tick();
+    expect(ui.lastFrame()).toContain('S1 1');
+    for (let i = 0; i < 12; i++) ui.stdin.write('l');
+    ui.stdin.write('y');
+    await tick();
+    expect(copied).toEqual(['A-13']);
+    const frame = ui.lastFrame() ?? '';
+    expect(frame).toContain('S13 1');
+    expect(frame).toContain('A-13');
+    expect(frame).toContain('‹');
+  });
+});
+
 describe('the board in dash', () => {
   test('Enter runs the bound action with the selected issue; keys faster than redraws act on the right one', async () => {
     const actions = `actions:
@@ -418,6 +506,76 @@ describe('the board in dash', () => {
     await tick(150);
     ui.stdin.write('j');
     await tick();
+    refresh();
+    await tick(150);
+    ui.stdin.write('\r');
+    await tick(150);
+    expect(calls.find((c) => c.op === 'openTab')?.args[0]).toMatchObject({ name: 'ENG-131' });
+  });
+
+  test('keys follow the issue that took the place of one a refresh removed', async () => {
+    const board = fixture('default').data as Board;
+    const [todo, ...rest] = board.columns as [Board['columns'][0], ...Board['columns']];
+    const without: Board = {
+      ...board,
+      columns: [{ ...todo, cards: todo.cards.filter((c) => c.identifier !== 'ENG-131') }, ...rest],
+    };
+    // ENG-131 goes away, then comes back.
+    const { types, refresh } = live([board, without, board]);
+    const copied: string[] = [];
+    const ui = render(
+      <App
+        version="0.1.0"
+        source={memorySource(yaml(), types).source}
+        widgetTypes={types}
+        monochrome
+        system={{
+          openUrl: () => Promise.resolve(),
+          copy: (text: string) => {
+            copied.push(text);
+            return Promise.resolve();
+          },
+        }}
+        env={{ LINEAR_API_KEY: 'x' }}
+      />,
+    );
+    await tick(150);
+    ui.stdin.write('j');
+    await tick();
+    refresh();
+    await tick(150);
+    refresh();
+    await tick(150);
+    // The screen moved on to ENG-140 when ENG-131 went; y copies what it shows.
+    ui.stdin.write('y');
+    await tick();
+    expect(copied).toEqual(['ENG-140']);
+    expect(ui.lastFrame()).toContain('Copied ENG-140');
+  });
+
+  test('a failed refresh in between keeps the selection', async () => {
+    const board = fixture('default').data as Board;
+    const { types, refresh } = live([board, new Error('Could not reach Linear'), board]);
+    const { adapter, calls } = recordingAdapter();
+    const ui = render(
+      <App
+        version="0.1.0"
+        source={
+          memorySource(yaml(`actions:\n  start: { kind: tab, name: '{{identifier}}' }\n`), types)
+            .source
+        }
+        widgetTypes={types}
+        monochrome
+        terminal={() => adapter}
+        env={{ LINEAR_API_KEY: 'x' }}
+      />,
+    );
+    await tick(150);
+    ui.stdin.write('j');
+    await tick();
+    refresh();
+    await tick(150);
+    expect(ui.lastFrame()).toContain('Could not reach Linear');
     refresh();
     await tick(150);
     ui.stdin.write('\r');

@@ -15,6 +15,19 @@ export const BOARD_HINTS: readonly KeyHint[] = [
 
 /** Below this width a column shows identifiers only. */
 export const NARROW = 16;
+/** The narrowest a column gets; with more columns than fit, the board scrolls sideways. */
+export const MIN_COLUMN = 10;
+
+/** How many columns fit in `width`, and the first one to show so `selected` is in view. */
+export function columnWindow(
+  count: number,
+  width: number,
+  selected: number,
+): { first: number; shown: number } {
+  const shown = Math.max(1, Math.min(count, Math.floor((width + 1) / (MIN_COLUMN + 1))));
+  const first = Math.min(Math.max(0, selected - shown + 1), Math.max(0, count - shown));
+  return { first, shown };
+}
 
 type Marker = { text: string; color: string | undefined };
 
@@ -63,31 +76,46 @@ const cardAt = (board: Board, spot: Spot | undefined): Card | undefined =>
 
 type Selection = { id?: string } & Spot;
 
+type Held = {
+  selection: Selection;
+  setSelection: (selection: Selection) => void;
+  /**
+   * What keys build on, ahead of the next redraw. Keys write it; so does a
+   * refresh that took its issue away, and only then.
+   */
+  pendingRef: { current: Selection };
+};
+
 function BoardView({
   board,
   ctx,
   focused,
   size,
-}: Omit<WidgetProps<LinearOptions, Board>, 'data' | 'reload' | 'options'> & { board: Board }) {
+  held: { selection, setSelection, pendingRef },
+}: Omit<WidgetProps<LinearOptions, Board>, 'data' | 'reload' | 'options'> & {
+  board: Board;
+  held: Held;
+}) {
   const ui = useTheme();
-  const first = clampSpot(board, { col: 0, row: 0 });
-  const [selection, setSelection] = useState<Selection>(() => ({
-    id: cardAt(board, first)?.identifier,
-    col: first?.col ?? 0,
-    row: 0,
-  }));
   const [notice, setNotice] = useState<{ text: string; error: boolean }>();
 
   // The selection follows its issue across refreshes; if it went away, the nearest card.
   const spot = spotOf(board, selection.id) ?? clampSpot(board, selection);
   const selected = cardAt(board, spot);
-  // Its issue went away: what took its place is the selection now.
-  if (selected && selection.id !== selected.identifier && !spotOf(board, selection.id)) {
-    setSelection({ id: selected.identifier, ...spot! });
-  }
-  // What keys build on, ahead of the next redraw. Only keys write it; when its
-  // issue is gone (a refresh), keys use what the screen selected instead.
-  const pending = useRef<Selection>({ ...selection });
+  // After a redraw: if a refresh took the selected issue away, what took its place
+  // is the selection now, so the old issue coming back later does not take it
+  // back. Keys go on from it too; an issue keys chose that is still here stays
+  // theirs (the redraw may simply be behind them).
+  const replaced =
+    !!selected && selection.id !== selected.identifier && !spotOf(board, selection.id);
+  useEffect(() => {
+    if (!selected || !spot) return;
+    if (replaced) setSelection({ id: selected.identifier, ...spot });
+    if (!spotOf(board, pendingRef.current.id)) {
+      pendingRef.current = { id: selected.identifier, ...spot };
+    }
+    // After every redraw: cheap, and nothing to keep in step.
+  });
 
   useEffect(() => ctx.setSelection(placeholders(selected)), [ctx, selected]);
   useEffect(() => () => ctx.setSelection(undefined), [ctx]);
@@ -101,7 +129,7 @@ function BoardView({
 
   useWidgetInput((input, key) => {
     setNotice(undefined);
-    const now = pending.current;
+    const now = pendingRef.current;
     const at = spotOf(board, now.id) ?? spotOf(board, selection.id) ?? clampSpot(board, now);
     if (!at) return;
     const go = (to: Spot) => {
@@ -130,8 +158,11 @@ function BoardView({
     if (input === 'y') return void report(ctx.copy(card.identifier), `Copied ${card.identifier}`);
   });
 
-  const count = Math.max(1, board.columns.length);
+  const view = columnWindow(board.columns.length, size.w, spot?.col ?? 0);
+  const count = view.shown;
   const width = Math.max(1, Math.floor((size.w - (count - 1)) / count));
+  const before = view.first;
+  const after = board.columns.length - view.first - view.shown;
   const narrow = width < NARROW;
   const lines = Math.max(0, size.h - board.warnings.length - (notice ? 1 : 0) - 1);
   const muted = { color: ui.color.muted, dimColor: ui.monochrome };
@@ -145,7 +176,10 @@ function BoardView({
         </Text>
       ))}
       <Box flexDirection="row" gap={1}>
-        {board.columns.map((column, col) => {
+        {board.columns.slice(view.first, view.first + view.shown).map((column, at) => {
+          const col = view.first + at;
+          const edge = `${at === 0 && before > 0 ? '‹ ' : ''}`;
+          const more = at === view.shown - 1 && after > 0 ? ' ›' : '';
           const hidden = column.total - column.cards.length;
           const rows = Math.max(0, lines - (hidden > 0 ? 1 : 0));
           const active = spot?.col === col ? spot.row : -1;
@@ -157,7 +191,9 @@ function BoardView({
           return (
             <Box key={column.name} flexDirection="column" width={width} flexShrink={0}>
               <Text bold color={ui.color.accent} wrap="truncate-end">
+                {edge}
                 {column.name} <Text {...muted}>{column.total}</Text>
+                {more}
               </Text>
               {column.cards.slice(top, top + rows).map((card) => {
                 const on = focused && card.identifier === selected?.identifier;
@@ -196,9 +232,14 @@ function BoardView({
 
 /** Linear issues as a board: one column per workflow state, cards most urgent first. */
 export function LinearBoard({ data, ...props }: WidgetProps<LinearOptions, Board>) {
+  // Held here, not in the board: a failed refresh replaces the board with its
+  // error, and the selection must still be there when the board comes back.
+  const [selection, setSelection] = useState<Selection>({ col: 0, row: 0 });
+  const pendingRef = useRef<Selection>({ col: 0, row: 0 });
+  const held = { selection, setSelection, pendingRef };
   return (
     <ResourceView resource={data} empty="No issues match">
-      {(board) => <BoardView {...props} board={board} />}
+      {(board) => <BoardView {...props} board={board} held={held} />}
     </ResourceView>
   );
 }

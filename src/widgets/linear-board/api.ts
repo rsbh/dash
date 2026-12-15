@@ -50,6 +50,7 @@ export const BOARD_QUERY = `query DashBoard($issues: IssueFilter!, $states: Work
   }
   workflowStates(filter: $states, first: 250) {
     nodes { name type position }
+    pageInfo { hasNextPage }
   }
 }`;
 
@@ -68,7 +69,10 @@ const answerSchema = z.object({
   data: z
     .object({
       issues: z.object({ nodes: z.array(issueSchema) }),
-      workflowStates: z.object({ nodes: z.array(stateSchema) }),
+      workflowStates: z.object({
+        nodes: z.array(stateSchema),
+        pageInfo: z.object({ hasNextPage: z.boolean() }).optional(),
+      }),
     })
     .nullable()
     .optional(),
@@ -86,7 +90,12 @@ const answerSchema = z.object({
 
 export type Issue = z.infer<typeof issueSchema>;
 export type WorkflowState = z.infer<typeof stateSchema>;
-export type BoardAnswer = { issues: Issue[]; states: WorkflowState[] };
+export type BoardAnswer = {
+  issues: Issue[];
+  states: WorkflowState[];
+  /** More states than one page: a name missing from `states` may still exist. */
+  statesTruncated?: boolean;
+};
 
 /** An error from Linear; a rate limit says when to ask again. */
 export class LinearError extends Error {
@@ -112,13 +121,28 @@ function rateLimited(retryAt: number | undefined): LinearError {
   );
 }
 
-/** When Linear says the limit resets (a ms timestamp header), if it says. */
-function resetTime(response: Response): number | undefined {
-  const reset = Number(
-    response.headers.get('x-ratelimit-requests-reset') ??
-      response.headers.get('x-ratelimit-complexity-reset'),
-  );
-  return Number.isFinite(reset) && reset > 0 ? reset : undefined;
+/** A positive number from a header, if it holds one. */
+function time(value: string | null): number | undefined {
+  const n = Number(value);
+  return value !== null && Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+/**
+ * When to ask again (ms since the epoch), if Linear says. Linear limits requests
+ * and complexity separately, each with its own reset; the one that ran out
+ * counts (both, when neither says), and never sooner than Retry-After.
+ */
+export function resetTime(response: Response, now = Date.now()): number | undefined {
+  const header = (name: string) => response.headers.get(name);
+  const limits = ['requests', 'complexity'].map((kind) => ({
+    reset: time(header(`x-ratelimit-${kind}-reset`)),
+    out: header(`x-ratelimit-${kind}-remaining`) === '0',
+  }));
+  const spent = limits.some((l) => l.out) ? limits.filter((l) => l.out) : limits;
+  const times = spent.map((l) => l.reset).filter((t) => t !== undefined);
+  const after = time(header('retry-after'));
+  if (after !== undefined) times.push(now + after * 1000);
+  return times.length > 0 ? Math.max(...times) : undefined;
 }
 
 const hintFor = (name: string) => KEY_HINT.replace('LINEAR_API_KEY', name);
@@ -188,5 +212,9 @@ export async function fetchBoard(
     throw new Error(`Linear: ${scrub(errors[0]!.message)}`);
   }
   if (!response.ok || !data) throw new Error(`Linear answered ${response.status}`);
-  return { issues: data.issues.nodes, states: data.workflowStates.nodes };
+  return {
+    issues: data.issues.nodes,
+    states: data.workflowStates.nodes,
+    statesTruncated: data.workflowStates.pageInfo?.hasNextPage ?? false,
+  };
 }
