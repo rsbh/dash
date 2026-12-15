@@ -9,6 +9,7 @@ export function defaultConfig(suggestedPath: string, home?: string): DashConfig 
     terminal: { adapter: 'auto' },
     actions: {},
     startWork: defaultStartWork(),
+    updates: { check: true },
     grid: { columns: [1, 2], rows: 1, gap: 0 },
     widgets: [
       {

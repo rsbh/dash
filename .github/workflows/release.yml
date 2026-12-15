@@ -1,0 +1,159 @@
+name: Release
+
+# release-please keeps a release PR open with the next version and changelog,
+# from the Conventional Commit titles of merged PRs. Merging that PR tags
+# vX.Y.Z and creates the GitHub Release; then this workflow builds the four
+# archives, smoke-tests each on its platform, and only then publishes:
+# the archives, dash-installer.sh and checksums.txt on the release, the npm package, and the
+# Homebrew formula in rsbh/homebrew-tap.
+#
+# Secrets: NPM_TOKEN (unless npm trusted publishing is set up for this
+# workflow), HOMEBREW_TAP_TOKEN (contents: write on rsbh/homebrew-tap).
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  build:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Build the archives (Bun cross-compiles all four here)
+        run: bun scripts/build-binaries.ts --out dist-bin
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-archives
+          path: dist-bin/
+          if-no-files-found: error
+
+  smoke:
+    name: smoke (${{ matrix.target }})
+    needs: [release-please, build]
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-latest }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: darwin-arm64, runner: macos-latest }
+          - { target: darwin-x64, runner: macos-26-intel }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-archives
+          path: dist-bin
+      - name: Install the system dash shell (for the -c check)
+        if: runner.os == 'Linux'
+        run: command -v dash >/dev/null || sudo apt-get install -y dash
+      - name: Smoke test
+        run: python3 -I scripts/smoke-binary.py dist-bin/dash-${{ matrix.target }}.tar.gz "${{ needs.release-please.outputs.version }}"
+
+  upload:
+    needs: [release-please, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-archives
+          path: dist-bin
+      - name: Attach the archives and checksums to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: |
+          cd dist-bin
+          sha256sum -c checksums.txt
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dash-*.tar.gz dash-installer.sh checksums.txt
+
+  npm:
+    needs: [release-please, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm provenance, and trusted publishing when set up
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: bun install --frozen-lockfile
+      # prepack builds dist/ (bun run build).
+      - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  homebrew:
+    needs: [release-please, upload]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-archives
+          path: dist-bin
+      - uses: actions/checkout@v7
+        with:
+          repository: rsbh/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+      - name: Write Formula/dash.rb and push it to the tap
+        env:
+          VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          mkdir -p tap/Formula
+          bun scripts/homebrew-formula.ts --version "$VERSION" --checksums dist-bin/checksums.txt --out tap/Formula/dash.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/dash.rb
+          git diff --cached --quiet && { echo "Formula already up to date"; exit 0; }
+          git commit -m "dash $VERSION"
+          git push

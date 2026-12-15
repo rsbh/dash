@@ -1,0 +1,303 @@
+/**
+ * `dash doctor`: checks the install and what dash works with, and says how to
+ * fix each problem. Errors make doctor exit 1; warnings and notes do not.
+ */
+import { realpath } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { formatIssue, type ConfigIssue } from '../config/load.js';
+import type { ConfigLocation } from '../config/paths.js';
+import { DEFAULT_FALLBACKS, findSystemDash } from '../shell-guard.js';
+import {
+  INSTALL_METHOD_NAMES,
+  installMethod,
+  upgradeCommand,
+  type InstallMethod,
+} from './method.js';
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+export type CheckStatus = 'ok' | 'note' | 'warning' | 'error';
+
+export type Check = {
+  /** Short and stable, for scripts: `install`, `node`, `github`, … */
+  id: string;
+  name: string;
+  status: CheckStatus;
+  detail: string;
+  fix?: string;
+};
+
+export type DoctorDeps = {
+  version: string;
+  running: { path: string; binary: boolean };
+  env: Env;
+  /** Node's version, such as 22.11.0. */
+  nodeVersion: string;
+  /** Where a program is on PATH, if anywhere. */
+  findProgram: (command: string) => string | undefined;
+  /** Runs a program; resolves with its stdout, rejects when it fails or exits non-zero. */
+  run: (bin: string, args: readonly string[]) => Promise<string>;
+  config: {
+    location: ConfigLocation;
+    load: () => { ok: true } | { ok: false; issues: ConfigIssue[] };
+  };
+  projects: () => { ok: true; count: number; path?: string } | { ok: false; issues: ConfigIssue[] };
+  /** Where to look for the system dash after PATH (default /bin/dash, /usr/bin/dash). */
+  shellFallbacks?: readonly string[];
+};
+
+const MIN_NODE = 22;
+
+/**
+ * The launcher of this install: bin/dash beside dist/ (npm, a checkout), or
+ * <prefix>/bin/dash for the binary at <prefix>/libexec/dash/dash. Undefined
+ * for a binary on its own (a manual download).
+ */
+export function launcherOf(running: { path: string; binary: boolean }): string | undefined {
+  if (!running.binary) return join(dirname(dirname(running.path)), 'bin', 'dash');
+  const program = dirname(running.path);
+  if (!program.endsWith(join('libexec', 'dash'))) return undefined;
+  return join(dirname(dirname(program)), 'bin', 'dash');
+}
+
+const issuesText = (issues: readonly ConfigIssue[]) => {
+  const shown = issues.slice(0, 3).map(formatIssue);
+  return issues.length > 3
+    ? [...shown, `and ${issues.length - 3} more`].join('; ')
+    : shown.join('; ');
+};
+
+async function installChecks(deps: DoctorDeps, method: InstallMethod): Promise<Check[]> {
+  const checks: Check[] = [
+    {
+      id: 'install',
+      name: 'dash',
+      status: 'ok',
+      detail: `${deps.version}, installed with ${INSTALL_METHOD_NAMES[method]} (${deps.running.path})`,
+    },
+  ];
+
+  if (!deps.running.binary) {
+    const major = Number(deps.nodeVersion.split('.')[0]);
+    checks.push(
+      major >= MIN_NODE
+        ? { id: 'node', name: 'Node', status: 'ok', detail: deps.nodeVersion }
+        : {
+            id: 'node',
+            name: 'Node',
+            status: 'error',
+            detail: `${deps.nodeVersion}: dash needs Node ${MIN_NODE} or newer`,
+            fix:
+              method === 'npm'
+                ? `install Node ${MIN_NODE}+, or switch to the standalone build: brew install rsbh/tap/dash`
+                : `install Node ${MIN_NODE} or newer`,
+          },
+    );
+  }
+
+  const launcher = launcherOf(deps.running);
+  const self = launcher ?? deps.running.path;
+  const shell = findSystemDash({
+    pathEnv: deps.env.PATH,
+    self,
+    fallbacks: deps.shellFallbacks ?? DEFAULT_FALLBACKS,
+  });
+  if (!shell) {
+    checks.push({
+      id: 'system-dash',
+      name: 'System dash',
+      status: 'warning',
+      detail: 'no dash shell found: shell-style calls (dash -c …, dash script.sh) will fail',
+      fix: 'install the dash shell if your scripts use it (apt install dash, brew install dash-shell)',
+    });
+  } else {
+    checks.push({ id: 'system-dash', name: 'System dash', status: 'ok', detail: shell });
+    // The guard: a shell-style call through this install reaches that shell.
+    const entry = launcher ?? deps.running.path;
+    const answer = await deps.run(entry, ['-c', 'echo dash-guard-ok']).then(
+      (out) => out.trim(),
+      () => undefined,
+    );
+    checks.push(
+      answer === 'dash-guard-ok'
+        ? { id: 'guard', name: 'Shell guard', status: 'ok', detail: `dash -c … runs ${shell}` }
+        : {
+            id: 'guard',
+            name: 'Shell guard',
+            status: 'error',
+            detail: `\`${entry} -c 'echo dash-guard-ok'\` did not print dash-guard-ok`,
+            fix: `reinstall dash: ${upgradeCommand(method)}`,
+          },
+    );
+  }
+
+  // `dash` on PATH: this install, or something that comes first.
+  if (method !== 'source' && launcher) {
+    const onPath = deps.findProgram('dash');
+    const real = onPath ? await realpath(onPath).catch(() => onPath) : undefined;
+    const ours = await realpath(launcher).catch(() => launcher);
+    if (real !== ours) {
+      checks.push({
+        id: 'path',
+        name: 'PATH',
+        status: 'warning',
+        detail: onPath ? `\`dash\` runs ${onPath}, not this install` : '`dash` is not on PATH',
+        fix: `put ${dirname(ours)} before other folders on PATH`,
+      });
+    } else {
+      checks.push({ id: 'path', name: 'PATH', status: 'ok', detail: `\`dash\` runs ${onPath}` });
+    }
+  }
+  return checks;
+}
+
+function fileChecks(deps: DoctorDeps): Check[] {
+  const checks: Check[] = [];
+  const { location } = deps.config;
+  if (location.kind === 'none') {
+    checks.push({
+      id: 'config',
+      name: 'Config',
+      status: 'ok',
+      detail: `none yet, so dash shows the default layout (create ${location.suggested})`,
+    });
+  } else {
+    const loaded = deps.config.load();
+    checks.push(
+      loaded.ok
+        ? { id: 'config', name: 'Config', status: 'ok', detail: location.path }
+        : {
+            id: 'config',
+            name: 'Config',
+            status: 'error',
+            detail: issuesText(loaded.issues),
+            fix: `fix ${location.path} (see docs/config.md)`,
+          },
+    );
+  }
+  const projects = deps.projects();
+  checks.push(
+    projects.ok
+      ? {
+          id: 'projects',
+          name: 'Projects',
+          status: 'ok',
+          detail: projects.path
+            ? `${projects.count} in ${projects.path}`
+            : 'no projects file (dash projects add creates one)',
+        }
+      : {
+          id: 'projects',
+          name: 'Projects',
+          status: 'error',
+          detail: issuesText(projects.issues),
+          fix: 'fix the projects file (see docs/projects.md)',
+        },
+  );
+  return checks;
+}
+
+async function integrationChecks(deps: DoctorDeps): Promise<Check[]> {
+  const checks: Check[] = [];
+  const program = (id: string, name: string, command: string, without: string, fix: string) => {
+    const path = deps.findProgram(command);
+    checks.push(
+      path
+        ? { id, name, status: 'ok', detail: path }
+        : { id, name, status: 'note', detail: `${command} not found: ${without}`, fix },
+    );
+    return path;
+  };
+
+  program(
+    'rex',
+    'Rex',
+    'rex',
+    'dash cannot drive Rex',
+    'install Rex to open tabs and panes from dash',
+  );
+  const herdr = program(
+    'herdr',
+    'Herdr',
+    'herdr-app',
+    'dash cannot drive Herdr',
+    'install Herdr to open tabs and panes from dash',
+  );
+  if (herdr) {
+    program('hc', 'Herdr hc', 'hc', 'dash cannot type into Herdr panes', 'install Herdr’s hc CLI');
+  }
+
+  const gh = deps.findProgram('gh');
+  if (!gh) {
+    checks.push({
+      id: 'github',
+      name: 'GitHub',
+      status: 'note',
+      detail: 'gh not found: the PR widgets need it',
+      fix: 'brew install gh, then gh auth login',
+    });
+  } else {
+    const loggedIn = await deps.run(gh, ['auth', 'status']).then(
+      () => true,
+      () => false,
+    );
+    checks.push(
+      loggedIn
+        ? { id: 'github', name: 'GitHub', status: 'ok', detail: `${gh}, logged in` }
+        : {
+            id: 'github',
+            name: 'GitHub',
+            status: 'warning',
+            detail: 'gh is not logged in: the PR widgets cannot load',
+            fix: 'gh auth login',
+          },
+    );
+  }
+
+  program('claude', 'Claude Code', 'claude', 'start work cannot use it', 'install Claude Code');
+  program('codex', 'Codex', 'codex', 'start work cannot use it', 'install Codex');
+  checks.push(
+    deps.env.LINEAR_API_KEY
+      ? { id: 'linear', name: 'Linear', status: 'ok', detail: 'LINEAR_API_KEY is set' }
+      : {
+          id: 'linear',
+          name: 'Linear',
+          status: 'note',
+          detail: 'LINEAR_API_KEY is not set: the Linear board needs it',
+          fix: 'create a personal API key in Linear (Settings → API) and export LINEAR_API_KEY',
+        },
+  );
+  return checks;
+}
+
+/** Every check, in the order doctor prints them. */
+export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
+  const method = installMethod(deps.running);
+  return [
+    ...(await installChecks(deps, method)),
+    ...fileChecks(deps),
+    ...(await integrationChecks(deps)),
+  ];
+}
+
+const MARKS: Record<CheckStatus, string> = { ok: '✓', note: '·', warning: '!', error: '✗' };
+
+/** The report: one line per check, and its fix under any that is not ok. */
+export function formatDoctor(checks: readonly Check[]): string {
+  const width = Math.max(...checks.map((c) => c.name.length));
+  const lines = checks.flatMap((c) => [
+    `${MARKS[c.status]} ${c.name.padEnd(width)}  ${c.detail}`,
+    ...(c.fix && c.status !== 'ok' ? [`  ${' '.repeat(width)}  → ${c.fix}`] : []),
+  ]);
+  const errors = checks.filter((c) => c.status === 'error').length;
+  const warnings = checks.filter((c) => c.status === 'warning').length;
+  lines.push(
+    '',
+    errors > 0
+      ? `${errors} error${errors === 1 ? '' : 's'}${warnings > 0 ? `, ${warnings} warning${warnings === 1 ? '' : 's'}` : ''}`
+      : warnings > 0
+        ? `No errors, ${warnings} warning${warnings === 1 ? '' : 's'}`
+        : 'All good',
+  );
+  return lines.join('\n');
+}

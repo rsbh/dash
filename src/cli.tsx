@@ -13,6 +13,17 @@ import { version } from './version.js';
 import { controlStarter } from './control/instance.js';
 import { instanceId } from './control/registry.js';
 import { runtimeDir } from './control/runtime.js';
+import { installMethod, runningFrom, upgradeCommand } from './install/method.js';
+import { checkForUpdate, updateCachePath, updateCheckDisabled } from './install/update.js';
+
+/** The footer hint for a newer release: `0.4.0 available: <upgrade command>`. */
+async function updateHint(): Promise<string | undefined> {
+  const method = installMethod(await runningFrom());
+  // A checkout is updated with git, by the person working on it.
+  if (method === 'source') return undefined;
+  const latest = await checkForUpdate({ current: version, cachePath: updateCachePath() });
+  return latest === undefined ? undefined : `${latest} available: ${upgradeCommand(method)}`;
+}
 
 async function main(): Promise<number> {
   const outcome = await runCli(process.argv.slice(2), {
@@ -57,6 +68,7 @@ async function main(): Promise<number> {
         findProjects(location, { explicit: outcome.shared.projects }),
       )}
       control={controlStarter({ dir: runtimeDir(), id: instanceId(), version })}
+      checkForUpdate={updateCheckDisabled() ? undefined : updateHint}
     />,
     {
       exitOnCtrlC: true,

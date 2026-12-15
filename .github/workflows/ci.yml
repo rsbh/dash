@@ -8,12 +8,18 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
+    name: check (${{ matrix.os }}, Node ${{ matrix.node }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        node: [22, 24]
     runs-on: ${{ matrix.os }}
     steps:
       # v6.0.3+ supports this repository's SHA-256 object IDs.
@@ -23,7 +29,7 @@ jobs:
           bun-version-file: package.json
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
       - run: bun install --frozen-lockfile
 
       # The widget registry, subcommand lists and widget docs. Must run before
@@ -38,9 +44,41 @@ jobs:
       - run: bun run typecheck
       - run: bun run lint
       - run: bun run format:check
-      - name: shellcheck bin/dash
+      - name: shellcheck
         run: |
           command -v shellcheck >/dev/null || brew install shellcheck
-          shellcheck bin/dash
-      # Includes the widget contract checks (test/contract) for every widget folder.
+          shellcheck bin/dash install.sh
+      # Includes the widget contract checks (test/contract), the shell-guard
+      # table against bin/dash and a built binary, and install.sh against a
+      # local release server.
       - run: bun run test
+      - name: Build the npm package, and run it on this Node
+        run: |
+          bun run build
+          node dist/cli.js --version
+
+  # One release archive per target, built and smoke-tested on that platform:
+  # --version, -c 'echo ok', and the first frame in a pty, quit with q.
+  binary:
+    name: binary (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-latest }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: darwin-arm64, runner: macos-latest }
+          - { target: darwin-x64, runner: macos-26-intel }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Install the system dash shell (for the -c check)
+        if: runner.os == 'Linux'
+        run: command -v dash >/dev/null || sudo apt-get install -y dash
+      - run: bun scripts/build-binaries.ts --target ${{ matrix.target }} --out dist-bin
+      - name: Smoke test
+        run: python3 -I scripts/smoke-binary.py dist-bin/dash-${{ matrix.target }}.tar.gz "$(node -p "require('./package.json').version")"

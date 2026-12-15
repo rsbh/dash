@@ -5,7 +5,19 @@ import type { KeyHint } from '../widgets/types.js';
 
 export type { KeyHint };
 
-export function Footer({ hints, width }: { hints: readonly KeyHint[]; width: number }) {
+/**
+ * The key hints, under a border. `aside` (a newer release, say) sits at the
+ * right end; hints that do not fit are cut off before it.
+ */
+export function Footer({
+  hints,
+  width,
+  aside,
+}: {
+  hints: readonly KeyHint[];
+  width: number;
+  aside?: string;
+}) {
   const ui = useTheme();
   return (
     // One line under the border: hints that do not fit are cut off rather than wrapped,
@@ -14,38 +26,46 @@ export function Footer({ hints, width }: { hints: readonly KeyHint[]; width: num
       width={width}
       height={2}
       overflow="hidden"
-      gap={2}
       borderStyle="single"
       borderColor={ui.color.border}
       borderBottom={false}
       borderLeft={false}
       borderRight={false}
     >
-      {hints.map((hint) =>
-        hint.disabled === undefined ? (
-          <Box key={hint.key} flexShrink={0}>
-            <Text>
-              <Text bold color={ui.color.accent}>
-                {hint.key}
+      <Box flexGrow={1} flexShrink={1} overflow="hidden" gap={2}>
+        {hints.map((hint) =>
+          hint.disabled === undefined ? (
+            <Box key={hint.key} flexShrink={0}>
+              <Text>
+                <Text bold color={ui.color.accent}>
+                  {hint.key}
+                </Text>
+                <Text color={ui.color.muted} dimColor={ui.monochrome}>
+                  {' '}
+                  {hint.label}
+                </Text>
               </Text>
-              <Text color={ui.color.muted} dimColor={ui.monochrome}>
-                {' '}
-                {hint.label}
+            </Box>
+          ) : (
+            // A key that does nothing here: dimmed and struck through, with the reason.
+            <Box key={hint.key} flexShrink={0}>
+              <Text color={ui.color.muted} dimColor>
+                <Text strikethrough>
+                  {hint.key} {hint.label}
+                </Text>{' '}
+                ({hint.disabled})
               </Text>
-            </Text>
-          </Box>
-        ) : (
-          // A key that does nothing here: dimmed and struck through, with the reason.
-          <Box key={hint.key} flexShrink={0}>
-            <Text color={ui.color.muted} dimColor>
-              <Text strikethrough>
-                {hint.key} {hint.label}
-              </Text>{' '}
-              ({hint.disabled})
-            </Text>
-          </Box>
-        ),
-      )}
+            </Box>
+          ),
+        )}
+      </Box>
+      {aside ? (
+        <Box flexShrink={0} marginLeft={2}>
+          <Text color={ui.color.info} wrap="truncate">
+            {aside.slice(0, Math.max(0, width - 2))}
+          </Text>
+        </Box>
+      ) : null}
     </Box>
   );
 }

@@ -35,10 +35,10 @@ function copyRepo(name: string) {
 const fixtureCommand = `import { defineCommand } from '../cli/command.js';
 
 export default defineCommand({
-  name: 'doctor',
+  name: 'sample',
   summary: 'Check the setup',
-  usage: 'dash doctor',
-  examples: ['dash doctor'],
+  usage: 'dash sample',
+  examples: ['dash sample'],
   run: () => ({ text: 'ok' }),
 });
 `;
@@ -62,7 +62,7 @@ describe('generated subcommand lists', () => {
 
   test('adding a command without regenerating fails the check with the fix', () => {
     const root = copyRepo('drift');
-    writeFileSync(join(root, 'src/commands/doctor.ts'), fixtureCommand);
+    writeFileSync(join(root, 'src/commands/sample.ts'), fixtureCommand);
     const check = spawnSync(process.execPath, [join(repo, 'scripts/generate.ts'), '--check'], {
       env: { ...process.env, DASH_GEN_ROOT: root },
       encoding: 'utf8',
@@ -75,18 +75,18 @@ describe('generated subcommand lists', () => {
 
   test('regenerating adds the command everywhere', async () => {
     const root = copyRepo('regen');
-    writeFileSync(join(root, 'src/commands/doctor.ts'), fixtureCommand);
+    writeFileSync(join(root, 'src/commands/sample.ts'), fixtureCommand);
     const files = Object.fromEntries((await generate(root)).map((f) => [f.path, f.content]));
-    // Every command there is, with doctor added, in order.
-    const names = [...commands.map((c) => c.name), 'doctor'].toSorted();
+    // Every command there is, with sample added, in order.
+    const names = [...commands.map((c) => c.name), 'sample'].toSorted();
     expect(files['bin/dash']).toContain(`SUBCOMMANDS='${names.join(' ')}'`);
     // The formatter may wrap the array, so look for each name in order.
     expect(files['src/shell-guard.ts']).toMatch(
       new RegExp(names.map((name) => `'${name}'`).join(',\\s*')),
     );
     expect(files['src/commands/index.gen.ts']).toContain(
-      "import doctorCommand from './doctor.js';",
+      "import sampleCommand from './sample.js';",
     );
-    expect(files['docs/cli.md']).toContain('### `dash doctor`');
+    expect(files['docs/cli.md']).toContain('### `dash sample`');
   });
 });

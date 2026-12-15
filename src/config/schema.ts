@@ -105,7 +105,16 @@ export type DashConfig = {
   widgets: WidgetConfig[];
   /** Coding agents and the start-work flow, with defaults filled in. */
   startWork: StartWorkConfig;
+  /** Whether dash looks for a newer release once a day. */
+  updates: UpdatesConfig;
 };
+
+export type UpdatesConfig = { check: boolean };
+
+/** `updates.check: false` turns the daily check for a newer release off. */
+export const updatesSchema = z
+  .strictObject({ check: z.boolean().default(true) })
+  .default({ check: true });
 
 /** Keys dash itself uses, which an action cannot take. */
 const RESERVED_KEYS = new Set(['q', 'r', 'R', 'T', 'z']);
@@ -141,6 +150,7 @@ export function buildConfigSchema(
       widgets: z.array(widgetSchema).default([]),
       agents: agentsSchema.optional(),
       startWork: startWorkSchema.optional(),
+      updates: updatesSchema,
     })
     .superRefine((config, ctx) => {
       resolveStartWork(config.agents, config.startWork, (path, message) =>
@@ -254,6 +264,7 @@ export function buildConfigSchema(
     })
     .transform((config): DashConfig => ({
       startWork: resolveStartWork(config.agents, config.startWork),
+      updates: config.updates,
       theme: config.theme,
       terminal: config.terminal,
       actions: config.actions,

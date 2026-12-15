@@ -4,14 +4,15 @@
 # This command shares its name with the system shell /bin/dash. Calls that
 # look like a shell invocation (dash -c '...', dash script.sh, piped stdin)
 # are handed to the real system dash unchanged, so scripts keep working.
-# Everything else starts the dash TUI on Node.
+# Everything else starts the dash TUI: the standalone binary installed beside
+# this launcher (Homebrew, the installer), else Node (npm).
 #
 # Keep the decision rules in sync with src/shell-guard.ts; both are tested
 # against test/shell-guard.cases.ts.
 
 # Subcommands of the TUI. A first argument listed here is never treated as a
 # script file, even when a file with that name exists in the current folder.
-SUBCOMMANDS='ctl help open pane projects start themes widgets'
+SUBCOMMANDS='ctl doctor help open pane projects start themes widgets'
 
 # Fallback locations of the system shell, after searching PATH.
 DASH_SHELL_FALLBACKS=${DASH_SHELL_FALLBACKS-/bin/dash /usr/bin/dash}
@@ -98,6 +99,14 @@ if is_shell_call "$@"; then
 fi
 
 pkg_dir=$(dirname "$(dirname "$self")")
+
+# Homebrew and the installer put a standalone binary beside this launcher, at
+# <prefix>/libexec/dash/dash: it needs no Node. npm installs have none.
+binary=$pkg_dir/libexec/dash/dash
+if [ -f "$binary" ] && [ -x "$binary" ]; then
+  exec "$binary" "$@"
+fi
+
 node_bin=${DASH_NODE:-node}
 if ! command -v "$node_bin" >/dev/null 2>&1; then
   printf 'dash: Node.js 22 or newer is required to run the dashboard (node not found)\n' >&2

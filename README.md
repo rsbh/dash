@@ -5,10 +5,34 @@ Rex and Herdr: open tabs, split panes and start coding agents.
 
 > **Status:** early. This first version is the app shell; widgets come next.
 
+## Install
+
+On macOS or Linux, with the installer (no Node needed):
+
+```sh
+curl -LsSf https://github.com/rsbh/dash/releases/latest/download/dash-installer.sh | sh
+```
+
+or with Homebrew:
+
+```sh
+brew install rsbh/tap/dash
+```
+
+or with npm, on Node.js 22 or newer:
+
+```sh
+npm i -g @rsbh/dash
+```
+
+Then `dash doctor` checks the install and the tools dash works with. The installer is a short
+shell script: [read it](install.sh) first if you like. See [docs/install.md](docs/install.md) for
+its options, updates and uninstalling.
+
 ## Requirements
 
 - macOS or Linux
-- [Node.js](https://nodejs.org) 22 or newer to run dash
+- [Node.js](https://nodejs.org) 22 or newer for the npm package (the installer and Homebrew need none)
 - [Bun](https://bun.com) 1.4.5 or newer to develop it
 
 ## Development

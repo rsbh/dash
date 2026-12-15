@@ -167,6 +167,12 @@ export type AppProps = {
   run?: Runner;
   /** Remote control (`dash ctl`); left out, the dashboard has none. */
   control?: ControlStarter;
+  /**
+   * Looks for a newer dash and resolves with the footer hint (`0.4.0
+   * available: npm i -g @rsbh/dash`), or undefined. Asked once, in the
+   * background, unless the config says `updates.check: false`.
+   */
+  checkForUpdate?: () => Promise<string | undefined>;
 };
 
 const DEFAULT_TERMINAL: TerminalConfig = { adapter: 'auto' };
@@ -183,6 +189,7 @@ export function App({
   projects: projectsProp,
   run = runProgram,
   control,
+  checkForUpdate,
 }: AppProps) {
   const { exit } = useApp();
   const size = useWindowSize();
@@ -211,6 +218,23 @@ export function App({
   }, [reloadConfig, projects]);
 
   const { config, issues, themes, sessionTheme } = state;
+
+  // A newer release, shown in the footer: checked once the config allows it.
+  const [updateHint, setUpdateHint] = useState<string>();
+  const updatesOn = config?.updates.check ?? false;
+  const updateAsked = useRef(false);
+  useEffect(() => {
+    if (!updatesOn || !checkForUpdate || updateAsked.current) return;
+    updateAsked.current = true;
+    let live = true;
+    void checkForUpdate().then(
+      (hint) => live && setUpdateHint(hint),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [updatesOn, checkForUpdate]);
 
   // `T` picks a theme for this session only; see loadState for when it is forgotten.
   const configTheme = config?.theme ?? DEFAULT_THEME;
@@ -617,7 +641,7 @@ export function App({
         )}
         {notice ? <NoticeBanner notice={notice} width={columns} /> : null}
         <StatusLine status={status} width={columns} />
-        <Footer hints={hints} width={columns} />
+        <Footer hints={hints} width={columns} aside={updatesOn ? updateHint : undefined} />
       </Box>
     </ThemeProvider>
   );
