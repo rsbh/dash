@@ -83,8 +83,10 @@ export function starterLayout(
   const board: Candidate = {
     id: 'board',
     type: 'linear-board',
-    options: { cycle: 'current', columns: ['Todo', 'In Progress', 'In Review'] },
-    comment: 'Your Linear issues in the current cycle.',
+    // No columns: the board makes one per unstarted and started state of your
+    // workspace, whatever they are called.
+    options: { cycle: 'current' },
+    comment: 'Your Linear issues in the current cycle, a column per state.',
   };
   const projects: Candidate = {
     id: 'projects',

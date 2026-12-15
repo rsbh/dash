@@ -7,16 +7,21 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { defaultAgent, detectEnvironment, detectTokens, detectTools } from '../src/env/detect.js';
 import { systemGit } from '../src/projects/git.js';
 import {
+  backUp,
   backupName,
   checkFiles,
+  commitFile,
   renderConfig,
   renderProjects,
   writeFileSafely,
 } from '../src/onboarding/files.js';
 import { starterLayout } from '../src/onboarding/layout.js';
+import { targets, writeFiles, type Plan } from '../src/onboarding/init.js';
 import {
+  githubHosts,
   languageTags,
   readRepoInfos,
+  remoteHost,
   scanRepos,
   suggestProjects,
   type RepoInfo,
@@ -146,6 +151,32 @@ describe('finding repositories', () => {
     const [api, none] = await readRepoInfos([repo, plain], systemGit(process.env));
     expect(api).toMatchObject({ folderName: 'api', repo: 'acme/api', defaultBranch: 'trunk' });
     expect(none).toMatchObject({ repo: undefined, defaultBranch: undefined });
+  });
+
+  test('only an origin on GitHub (or GH_HOST) is a project', async () => {
+    const lab = join(root, 'hosts', 'lab');
+    await gitRepo(lab, 'git@gitlab.com:acme/api.git');
+    const ent = join(root, 'hosts', 'ent');
+    await gitRepo(ent, 'https://git.acme.com/team/app.git');
+    const git = systemGit(process.env);
+    const [labInfo, entInfo] = await readRepoInfos([lab, ent], git);
+    expect(labInfo).toMatchObject({ host: 'gitlab.com', repo: undefined });
+    expect(entInfo!.repo).toBeUndefined();
+    const { skipped } = suggestProjects([labInfo!]);
+    expect(skipped[0]!.reason).toContain('origin is on gitlab.com, not GitHub');
+
+    const hosts = githubHosts({ GH_HOST: 'git.acme.com' });
+    expect(hosts).toEqual(['github.com', 'git.acme.com']);
+    const [, withHost] = await readRepoInfos([lab, ent], git, hosts);
+    expect(withHost!.repo).toBe('team/app');
+  });
+
+  test('the host of each kind of remote', () => {
+    expect(remoteHost('git@github.com:a/b.git')).toBe('github.com');
+    expect(remoteHost('https://GitHub.com/a/b')).toBe('github.com');
+    expect(remoteHost('ssh://git@github.com:22/a/b.git')).toBe('github.com');
+    expect(remoteHost('https://user@gitlab.com/a/b')).toBe('gitlab.com');
+    expect(remoteHost('/srv/git/b.git')).toBeUndefined();
   });
 });
 
@@ -320,6 +351,69 @@ describe('the files', () => {
     expect(await readFile(outcome.backup!, 'utf8')).toBe('mine: true\n');
     expect(await readFile(path, 'utf8')).toBe('a: 1\n');
     expect(backupName('/x/config.yaml', date)).toBe('/x/config.yaml.bak-20261215-143005');
+  });
+
+  test('two backups in the same second never overwrite each other', async () => {
+    const path = join(root, 'write-twice', 'config.yaml');
+    await touch(path, 'first\n');
+    const date = new Date('2026-12-15T14:30:05Z');
+    await writeFileSafely(path, 'second\n', () => true, { date });
+    await writeFileSafely(path, 'third\n', () => true, { date });
+    const backups = (await readdir(join(root, 'write-twice'))).filter((f) => f.includes('.bak-'));
+    expect(backups.toSorted()).toEqual([
+      'config.yaml.bak-20261215-143005',
+      'config.yaml.bak-20261215-143005-2',
+    ]);
+    expect(await readFile(`${path}.bak-20261215-143005`, 'utf8')).toBe('first\n');
+    expect(await readFile(`${path}.bak-20261215-143005-2`, 'utf8')).toBe('second\n');
+    expect(await backUp(path, date)).toBe(`${path}.bak-20261215-143005-3`);
+  });
+
+  test('a failed write leaves the old file where it was', async () => {
+    const dir = join(root, 'write-fail');
+    await touch(join(dir, 'config.json'), '{}');
+    await mkdir(join(dir, 'config.yaml', 'blocker'), { recursive: true }); // rename onto a folder fails
+    const error = await commitFile({
+      path: join(dir, 'config.yaml'),
+      text: 'a: 1\n',
+      existing: join(dir, 'config.json'),
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(await readFile(join(dir, 'config.json'), 'utf8')).toBe('{}');
+    expect((await readdir(dir)).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+  });
+
+  test('both files are asked about before either is written', async () => {
+    const dir = join(root, 'write-both');
+    await touch(join(dir, 'config.yaml'), 'old config\n');
+    await touch(join(dir, 'projects.yaml'), 'old projects\n');
+    const where = targets(
+      { kind: 'file', path: join(dir, 'config.yaml'), explicit: false },
+      { kind: 'file', path: join(dir, 'projects.yaml'), explicit: false },
+    );
+    const plan = { config: 'new config\n', projects: 'new projects\n' } as Plan;
+    const seen: string[] = [];
+    const stopped = await writeFiles(plan, where, async (path) => {
+      seen.push(await readFile(join(dir, 'config.yaml'), 'utf8'));
+      if (path.endsWith('projects.yaml')) throw new Error('stopped');
+      return true;
+    }).catch((e: Error) => e.message);
+    expect(stopped).toBe('stopped');
+    expect(seen).toEqual(['old config\n', 'old config\n']);
+    expect(await readFile(join(dir, 'config.yaml'), 'utf8')).toBe('old config\n');
+  });
+
+  test('a path given with --config is written as given, and must be YAML', () => {
+    const none = { kind: 'none', suggested: '/c/projects.yaml', dir: '/c' } as const;
+    expect(() => targets({ kind: 'file', path: '/tmp/x/new.json', explicit: true }, none)).toThrow(
+      'give --config a .yaml file',
+    );
+    expect(targets({ kind: 'file', path: '/tmp/x/mine.yml', explicit: true }, none).config).toEqual(
+      { path: '/tmp/x/mine.yml', existing: '/tmp/x/mine.yml' },
+    );
+    expect(targets({ kind: 'file', path: '/c/config.json', explicit: false }, none).config).toEqual(
+      { path: '/c/config.yaml', existing: '/c/config.json' },
+    );
   });
 
   test('a config.json being replaced by config.yaml is moved to its backup', async () => {

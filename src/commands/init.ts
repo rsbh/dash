@@ -11,6 +11,7 @@ import {
   targets,
   writeFiles,
 } from '../onboarding/init.js';
+import { githubHosts } from '../onboarding/repos.js';
 import { systemGit } from '../projects/git.js';
 import { findProjects } from '../projects/load.js';
 import { findProgram } from '../terminal/exec.js';
@@ -84,7 +85,7 @@ export default defineCommand({
         ? `Looking for repositories in ${dirs.map((d) => displayPath(d, home)).join(', ')}…`
         : 'No ~/code, ~/projects or ~/src to look in for repositories (--scan names others).',
     );
-    const found = await discoverProjects(dirs, systemGit(env));
+    const found = await discoverProjects(dirs, systemGit(env), { hosts: githubHosts(env) });
     const plan = planFiles(
       environment,
       { projects: found.projects, theme: flags.theme, agent: flags.agent },

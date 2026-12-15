@@ -24,7 +24,10 @@ import {
   type Targets,
   type Written,
 } from './init.js';
-import type { Suggestions } from './repos.js';
+import { githubHosts, type Suggestions } from './repos.js';
+
+/** The flags of dash init the wizard uses. */
+export type InitFlags = { scan?: string; theme?: string; agent?: string; force?: boolean };
 
 export type WizardDeps = {
   environment: Environment;
@@ -32,9 +35,14 @@ export type WizardDeps = {
   home: string;
   /** The folders offered at first, comma-separated. */
   initialDirs: string;
+  /** --theme and --agent: the choices selected at first. */
+  theme?: string;
+  agent?: string;
+  /** --force: replace existing files (with backups) without asking. */
+  force?: boolean;
   discover: (dirs: string, onFolder: (dir: string) => void) => Promise<Suggestions>;
   plan: (choices: { projects: Suggestions['projects']; theme: string; agent?: string }) => Plan;
-  write: (plan: Plan, replace: (path: string) => Promise<boolean>) => Promise<Written>;
+  write: (plan: Plan, replace: (path: string) => Promise<boolean> | boolean) => Promise<Written>;
   themes: readonly string[];
 };
 
@@ -79,13 +87,21 @@ export function InitWizard({
   const [found, setFound] = useState<Suggestions>({ projects: [], skipped: [] });
   const [chosen, setChosen] = useState<boolean[]>([]);
   const [cursor, setCursor] = useState(0);
-  const [theme, setTheme] = useState(Math.max(0, deps.themes.indexOf('default')));
+  const [theme, setTheme] = useState(Math.max(0, deps.themes.indexOf(deps.theme ?? 'default')));
   const installed = AGENTS.filter((a) => deps.environment.tools.agents[a]);
   const agents = installed.length > 0 ? installed : [...AGENTS];
   const [agent, setAgent] = useState(
-    Math.max(0, agents.indexOf(defaultAgent(deps.environment.tools) ?? agents[0]!)),
+    Math.max(
+      0,
+      (agents as readonly string[]).indexOf(
+        deps.agent ?? defaultAgent(deps.environment.tools) ?? agents[0]!,
+      ),
+    ),
   );
-  const [answer, setAnswer] = useState<((yes: boolean) => void) | undefined>();
+  // The open replace question: answered with y/n, or stopped with Esc.
+  const [question, setQuestion] = useState<
+    { answer: (yes: boolean) => void; stop: () => void } | undefined
+  >();
   const [error, setError] = useState<string>();
   const [result, setResult] = useState<WizardResult>();
 
@@ -124,24 +140,43 @@ export function InitWizard({
 
   const write = (plan: Plan) => {
     setStep({ name: 'writing' });
-    void deps
-      .write(
-        plan,
-        (path) =>
-          new Promise<boolean>((resolve) => {
-            setAnswer(() => resolve);
+    // Every question comes before any file is written (see writeFiles), so
+    // Esc at one stops with nothing written.
+    let stopped = false;
+    const ask = (path: string) =>
+      deps.force
+        ? true
+        : new Promise<boolean>((resolve, reject) => {
+            setQuestion({
+              answer: resolve,
+              stop: () => {
+                stopped = true;
+                reject(new Error('stopped'));
+              },
+            });
             setStep({ name: 'replace', plan, path });
-          }),
-      )
-      .then(
-        (written) => finish({ kind: 'written', found, plan, written }),
-        (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
-      );
+          });
+    void deps.write(plan, ask).then(
+      (written) => finish({ kind: 'written', found, plan, written }),
+      (e: unknown) => {
+        if (stopped) finish({ kind: 'cancelled' });
+        else setError(e instanceof Error ? e.message : String(e));
+      },
+    );
   };
 
   useInput((input, key) => {
     if (result) return;
-    if (key.escape) return finish({ kind: 'cancelled' });
+    if (key.escape) {
+      // Once writing has started, it finishes: the summary says what was written.
+      if (step.name === 'writing') return;
+      if (step.name === 'replace') {
+        question?.stop();
+        setQuestion(undefined);
+        return;
+      }
+      return finish({ kind: 'cancelled' });
+    }
     switch (step.name) {
       case 'folders':
         if (key.return) return scan();
@@ -171,8 +206,8 @@ export function InitWizard({
       case 'replace': {
         const lower = input.toLowerCase();
         if (lower === 'y' || lower === 'n' || key.return) {
-          answer?.(lower === 'y');
-          setAnswer(undefined);
+          question?.answer(lower === 'y');
+          setQuestion(undefined);
           setStep({ name: 'writing' });
         }
         return;
@@ -297,16 +332,23 @@ export async function wizardDeps(options: {
   where: Targets;
   env: Record<string, string | undefined>;
   home: string;
-  scan?: string;
+  flags: InitFlags;
 }): Promise<WizardDeps> {
-  const initial = await scanDirs(options.scan, options.home);
+  const { flags } = options;
+  const initial = await scanDirs(flags.scan, options.home);
   return {
     environment: options.environment,
     where: options.where,
     home: options.home,
     initialDirs: initial.map((d) => displayPath(d, options.home)).join(', '),
+    theme: flags.theme,
+    agent: flags.agent,
+    force: flags.force,
     discover: async (dirs, onFolder) =>
-      discoverProjects(await scanDirs(dirs, options.home), systemGit(options.env), onFolder),
+      discoverProjects(await scanDirs(dirs, options.home), systemGit(options.env), {
+        hosts: githubHosts(options.env),
+        onFolder,
+      }),
     plan: (choices) => planFiles(options.environment, choices, widgetTypes, options.home),
     write: (plan, replace) => writeFiles(plan, options.where, replace),
     themes: themeNames(builtinCatalog),
@@ -319,9 +361,9 @@ export async function runWizard(options: {
   where: Targets;
   env: Record<string, string | undefined>;
   home: string;
-  flags: { scan?: string };
+  flags: InitFlags;
 }): Promise<CommandResult> {
-  const deps = await wizardDeps({ ...options, scan: options.flags.scan });
+  const deps = await wizardDeps(options);
   let outcome: WizardResult = { kind: 'cancelled' };
   const instance = render(<InitWizard deps={deps} onDone={(r) => (outcome = r)} />, {
     stdout: process.stderr,

@@ -4,9 +4,10 @@
  * loaders before anything is written. Existing files are replaced only when
  * the caller says so, and then a timestamped copy is kept first.
  */
-import { copyFile, mkdir, rename, stat, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { copyFile, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { Document, isMap, isScalar, isSeq, type Node, type Pair, type YAMLMap } from 'yaml';
 import { formatIssue, parseConfig, parseDataFile, validateData } from '../config/load.js';
 import { displayPath } from '../config/paths.js';
@@ -157,31 +158,71 @@ export function backupName(path: string, date = new Date()): string {
   return `${path}.bak-${stamp}`;
 }
 
+/** Copies `path` to a backup beside it, never over an earlier one: `…bak-<time>`, then `-2`, `-3`. */
+export async function backUp(path: string, date = new Date()): Promise<string> {
+  const base = backupName(path, date);
+  for (let n = 1; ; n++) {
+    const candidate = n === 1 ? base : `${base}-${n}`;
+    try {
+      await copyFile(path, candidate, constants.COPYFILE_EXCL);
+      return candidate;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+}
+
+/** A file to write, and whether the file it replaces may go. */
+export type FileWrite = {
+  path: string;
+  text: string;
+  /** The file it replaces: `path`, or a config.json that config.yaml takes over from. */
+  existing: string;
+};
+
+/** Whether each file may be written: there is none yet, or `replace` said yes. Asks before anything is written. */
+export async function decide(
+  writes: readonly FileWrite[],
+  replace: (path: string) => Promise<boolean> | boolean,
+): Promise<boolean[]> {
+  const answers: boolean[] = [];
+  for (const write of writes) {
+    answers.push(!(await exists(write.existing)) || (await replace(write.existing)));
+  }
+  return answers;
+}
+
 /**
- * Writes `text` to `path`. An existing file is replaced only when `replace`
- * says so (it gets that file's path), and is first kept as a backup beside
- * it. `existing` is the file being replaced when it has another name, such as
- * config.json for config.yaml: it is moved to its backup, since config.yaml
- * would hide it anyway. Written to a temporary file and renamed, so a file
- * is never half written.
+ * Writes one file: the new text goes to a temporary file first, then the old
+ * file is backed up, then the new one is renamed into place. A failure before
+ * the rename leaves the old file where it was. A config.json being replaced
+ * by config.yaml is removed last (its backup stays).
  */
+export async function commitFile(write: FileWrite, date = new Date()): Promise<WriteOutcome> {
+  const { path, text, existing } = write;
+  await mkdir(dirname(path), { recursive: true });
+  const temporary = join(dirname(path), `.${basename(path)}.${process.pid}.tmp`);
+  await writeFile(temporary, text);
+  try {
+    const backup = (await exists(existing)) ? await backUp(existing, date) : undefined;
+    await rename(temporary, path);
+    if (existing !== path) await rm(existing, { force: true });
+    return backup ? { path, action: 'replaced', backup } : { path, action: 'created' };
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
+}
+
+/** Asks about the file if it exists, then writes it (see decide and commitFile). */
 export async function writeFileSafely(
   path: string,
   text: string,
   replace: (path: string) => Promise<boolean> | boolean,
   options: { date?: Date; existing?: string } = {},
 ): Promise<WriteOutcome> {
-  const existing = options.existing ?? path;
-  let backup: string | undefined;
-  if (await exists(existing)) {
-    if (!(await replace(existing))) return { path: existing, action: 'kept' };
-    backup = backupName(existing, options.date);
-    if (existing === path) await copyFile(existing, backup);
-    else await rename(existing, backup);
-  }
-  await mkdir(dirname(path), { recursive: true });
-  const temporary = join(dirname(path), `.${process.pid}.dash-init.tmp`);
-  await writeFile(temporary, text);
-  await rename(temporary, path);
-  return backup ? { path, action: 'replaced', backup } : { path, action: 'created' };
+  const write = { path, text, existing: options.existing ?? path };
+  const [yes] = await decide([write], replace);
+  if (!yes) return { path: write.existing, action: 'kept' };
+  return commitFile(write, options.date);
 }

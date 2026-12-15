@@ -4,8 +4,8 @@
  */
 import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { CliError } from '../cli/errors.js';
+import { dirname, join, resolve } from 'node:path';
+import { CliError, UsageError } from '../cli/errors.js';
 import type { ConfigLocation } from '../config/paths.js';
 import { displayPath } from '../config/paths.js';
 import { defaultAgent, type Environment } from '../env/detect.js';
@@ -16,8 +16,10 @@ import type { AnyWidgetDef } from '../widgets/types.js';
 import {
   checkFiles,
   renderConfig,
+  commitFile,
+  decide,
   renderProjects,
-  writeFileSafely,
+  type FileWrite,
   type WriteOutcome,
 } from './files.js';
 import { starterLayout, type StarterLayout } from './layout.js';
@@ -61,10 +63,10 @@ export async function scanDirs(given: string | undefined, home = homedir()): Pro
 export async function discoverProjects(
   dirs: readonly string[],
   git: Git,
-  onFolder?: (dir: string) => void,
+  options: { hosts?: readonly string[]; onFolder?: (dir: string) => void } = {},
 ): Promise<Suggestions> {
-  const repos = await scanRepos(dirs, { onFolder });
-  return suggestProjects(await readRepoInfos(repos, git));
+  const repos = await scanRepos(dirs, { onFolder: options.onFolder });
+  return suggestProjects(await readRepoInfos(repos, git, options.hosts));
 }
 
 /** Where init writes: config.yaml and projects.yaml, and the files they replace. */
@@ -73,21 +75,35 @@ export type Targets = {
   projects: { path: string; existing: string };
 };
 
-function target(location: ConfigLocation | ProjectsLocation, name: string) {
+function target(location: ConfigLocation | ProjectsLocation, name: string, flag: string) {
   if (location.kind === 'none') return { path: location.suggested, existing: location.suggested };
   const yaml = /\.ya?ml$/.test(location.path);
+  if (location.explicit) {
+    // A path the person named is written as named, never a file beside it.
+    if (!yaml) {
+      throw new UsageError(
+        `dash init writes YAML: give ${flag} a .yaml file, not ${location.path}.`,
+      );
+    }
+    return { path: location.path, existing: location.path };
+  }
+  // Found by dash: config.json is replaced by config.yaml beside it.
   return {
-    path: yaml ? location.path : join(location.path, '..', name),
+    path: yaml ? location.path : join(dirname(location.path), name),
     existing: location.path,
   };
 }
 
 /**
- * Always YAML. An existing config.yml is written in place; a config.json is
- * what config.yaml replaces (the same for projects).
+ * Always YAML. An existing config.yml is written in place; a config.json that
+ * dash found is what config.yaml replaces (the same for projects). A path
+ * given with --config or --projects is used as is, and must be YAML.
  */
 export function targets(config: ConfigLocation, projects: ProjectsLocation): Targets {
-  return { config: target(config, 'config.yaml'), projects: target(projects, 'projects.yaml') };
+  return {
+    config: target(config, 'config.yaml', '--config'),
+    projects: target(projects, 'projects.yaml', '--projects'),
+  };
 }
 
 export type Choices = {
@@ -131,22 +147,27 @@ export function planFiles(
 
 export type Written = { config: WriteOutcome; projects?: WriteOutcome };
 
-/** Writes the plan. `replace` decides about each file that is already there. */
+/**
+ * Writes the plan. `replace` decides about each file that is already there,
+ * and is asked about every file before any is written, so stopping at a
+ * question leaves both as they were.
+ */
 export async function writeFiles(
   plan: Plan,
   where: Targets,
   replace: (path: string) => Promise<boolean> | boolean,
+  date = new Date(),
 ): Promise<Written> {
-  const config = await writeFileSafely(where.config.path, plan.config, replace, {
-    existing: where.config.existing,
-  });
-  const projects =
-    plan.projects === undefined
-      ? undefined
-      : await writeFileSafely(where.projects.path, plan.projects, replace, {
-          existing: where.projects.existing,
-        });
-  return { config, projects };
+  const writes: FileWrite[] = [{ ...where.config, text: plan.config }];
+  if (plan.projects !== undefined) writes.push({ ...where.projects, text: plan.projects });
+  const answers = await decide(writes, replace);
+  const outcomes: WriteOutcome[] = [];
+  for (const [i, write] of writes.entries()) {
+    outcomes.push(
+      answers[i] ? await commitFile(write, date) : { path: write.existing, action: 'kept' },
+    );
+  }
+  return { config: outcomes[0]!, projects: outcomes[1] };
 }
 
 const TERMINALS = { rex: 'Rex', herdr: 'Herdr', none: 'no Rex or Herdr' } as const;

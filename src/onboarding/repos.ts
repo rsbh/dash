@@ -140,30 +140,60 @@ export async function languageTags(repo: string): Promise<string[]> {
 export type RepoInfo = {
   path: string;
   folderName: string;
-  /** `owner/name`, from the origin remote. */
+  /** Where origin is: github.com, or another host. */
+  host?: string;
+  /** `owner/name`, from an origin on GitHub. */
   repo?: string;
   /** origin's default branch, as git last saw it. */
   defaultBranch?: string;
   tags: string[];
 };
 
-/** What git knows locally about one repository: no fetch, no network. */
-export async function readRepoInfo(path: string, git: Git): Promise<RepoInfo> {
-  const origin = await git(path, ['remote', 'get-url', 'origin']).catch(() => '');
+/** The host of a remote URL (https, ssh or scp form); undefined for a local path. */
+export function remoteHost(url: string): string | undefined {
+  const trimmed = url.trim();
+  const host =
+    /^[a-z+]+:\/\/(?:[^@/]+@)?([^/:]+)/i.exec(trimmed)?.[1] ??
+    /^[^@/:]+@([^:/]+):/.exec(trimmed)?.[1];
+  return host?.toLowerCase();
+}
+
+/** github.com, and the GitHub Enterprise host GH_HOST names. */
+export function githubHosts(env: Readonly<Record<string, string | undefined>>): string[] {
+  const host = env.GH_HOST?.trim().toLowerCase();
+  return host && host !== 'github.com' ? ['github.com', host] : ['github.com'];
+}
+
+/**
+ * What git knows locally about one repository: no fetch, no network. `repo`
+ * is set only for an origin on one of `hosts`: a project is a GitHub repository.
+ */
+export async function readRepoInfo(
+  path: string,
+  git: Git,
+  hosts: readonly string[] = ['github.com'],
+): Promise<RepoInfo> {
+  const origin = (await git(path, ['remote', 'get-url', 'origin']).catch(() => '')).trim();
+  const host = origin ? remoteHost(origin) : undefined;
   const head = origin
     ? await git(path, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).catch(() => '')
     : '';
   return {
     path,
     folderName: basename(path),
-    repo: origin ? repoFromRemote(origin) : undefined,
+    host,
+    repo: host && hosts.includes(host) ? repoFromRemote(origin) : undefined,
     defaultBranch: head.trim().replace(/^origin\//, '') || undefined,
     tags: await languageTags(path),
   };
 }
 
-export function readRepoInfos(paths: readonly string[], git: Git): Promise<RepoInfo[]> {
-  return mapLimit(paths, CONCURRENCY, (path) => readRepoInfo(path, git));
+export function readRepoInfos(
+  paths: readonly string[],
+  git: Git,
+  hosts?: readonly string[],
+): Promise<RepoInfo[]> {
+  return mapLimit(paths, CONCURRENCY, (path) => readRepoInfo(path, git, hosts));
 }
 
 export type SuggestedProject = {
@@ -196,7 +226,10 @@ export function suggestProjects(
     if (!info.repo || !REPO.test(info.repo)) {
       result.skipped.push({
         path: info.path,
-        reason: 'no origin remote on GitHub (owner/name), which a project needs',
+        reason:
+          info.host && !info.repo
+            ? `origin is on ${info.host}, not GitHub, which a project needs`
+            : 'no origin remote on GitHub (owner/name), which a project needs',
       });
       continue;
     }

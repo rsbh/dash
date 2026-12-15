@@ -176,8 +176,8 @@ function fakeDeps(overrides: Partial<WizardDeps> = {}) {
       } satisfies Plan;
     },
     write: async (_plan, replace): Promise<Written> => {
-      calls.written++;
       const yes = await replace('/h/.config/dash/config.yaml');
+      calls.written++;
       return {
         config: yes
           ? { path: '/h/.config/dash/config.yaml', action: 'replaced', backup: '/h/b' }
@@ -198,7 +198,12 @@ function start(deps: WizardDeps) {
       await tick();
     }
   };
-  return { ui, results, press };
+  /** The result, which comes through a promise when files are written: a render later than a key. */
+  const done = async () => {
+    for (let i = 0; i < 100 && results.length === 0; i++) await tick(20);
+    return results[0]!;
+  };
+  return { ui, results, press, done };
 }
 
 const ENTER = '\r';
@@ -208,7 +213,7 @@ const DOWN = '\u001B[B';
 describe('the wizard', () => {
   test('folders → projects → theme → agent → preview → write, replacing after y', async () => {
     const { deps, calls } = fakeDeps();
-    const { ui, results, press } = start(deps);
+    const { ui, press, done } = start(deps);
     await tick();
     expect(ui.lastFrame()).toContain('✓ GitHub: GITHUB_TOKEN is set');
     expect(ui.lastFrame()).toContain('Look for repositories in: ~/code');
@@ -235,17 +240,17 @@ describe('the wizard', () => {
     await press(ENTER);
     expect(ui.lastFrame()).toContain('~/.config/dash/config.yaml exists. Replace it');
     await press('y');
-    expect(results).toHaveLength(1);
-    expect(results[0]!.kind).toBe('written');
-    expect((results[0] as { written: Written }).written.config.action).toBe('replaced');
+    const result = await done();
+    expect(result.kind).toBe('written');
+    expect((result as { written: Written }).written.config.action).toBe('replaced');
   });
 
   test('n at the replace question keeps the file', async () => {
     const { deps } = fakeDeps();
-    const { results, press } = start(deps);
+    const { press, done } = start(deps);
     await tick();
     await press(ENTER, ENTER, ENTER, ENTER, ENTER, 'n');
-    expect((results[0] as { written: Written }).written.config.action).toBe('kept');
+    expect(((await done()) as { written: Written }).written.config.action).toBe('kept');
   });
 
   test('Esc quits at any step and writes nothing', async () => {
@@ -271,6 +276,26 @@ describe('the wizard', () => {
     expect(wizardResult(results[0]!, deps).text).toContain(
       '# ~/.config/dash/config.yaml\ntheme: x',
     );
+  });
+
+  test('Esc at a replace question stops, and nothing is written', async () => {
+    const { deps, calls } = fakeDeps();
+    const { ui, press, done } = start(deps);
+    await tick();
+    await press(ENTER, ENTER, ENTER, ENTER, ENTER);
+    expect(ui.lastFrame()).toContain('exists. Replace it');
+    await press(ESC);
+    expect(await done()).toEqual({ kind: 'cancelled' });
+    expect(calls.written).toBe(0);
+  });
+
+  test('--force replaces without asking; --theme and --agent are the first choices', async () => {
+    const { deps, calls } = fakeDeps({ force: true, theme: 'nord', agent: 'codex' });
+    const { press, done } = start(deps);
+    await tick();
+    await press(ENTER, ENTER, ENTER, ENTER, ENTER);
+    expect(calls.plans.at(-1)).toMatchObject({ theme: 'nord', agent: 'codex' });
+    expect(((await done()) as { written: Written }).written.config.action).toBe('replaced');
   });
 
   test('with one agent installed, the agent step is skipped', async () => {
