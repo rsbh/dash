@@ -2,12 +2,15 @@
 
 `dash pane` opens dash in a pane next to the one you (or your AI agent) run it
 from, and `dash ctl` drives a running dash: focus or zoom a widget, select a
-story or PR, refresh, switch theme, show a note, or quit. Both need
-[Rex or Herdr](terminal-adapters.md).
+story or PR, refresh, switch theme, show a note, or quit. `dash pane` needs
+[Rex or Herdr](terminal-adapters.md). `dash ctl` works in any terminal: outside
+them it drives the dash named with `--instance`, or the one started last.
 
 ## An agent's walkthrough
 
-From a coding agent's pane, the agent runs:
+From a coding agent's pane, the agent runs the commands below. They assume a
+config with a Linear board widget whose `id` is `board`, showing a story
+`ENG-123`; with your own config, use the ids `dash ctl status` lists.
 
 ```sh
 dash pane                                  # dash opens on the right; the keyboard stays with the agent
@@ -69,7 +72,7 @@ dash ctl <command> [args] [--instance <id>] [--json]
 | `refresh [widget]`      | Reload one widget's data, or every widget's.                                                                                                                                             |
 | `theme <name>`          | Switch the theme for this session, as `T` does.                                                                                                                                          |
 | `reload`                | Read the config, projects and themes again, as `R` does.                                                                                                                                 |
-| `notify <text>`         | A note above the status line. `--level info                                                                                                                                              | success | warning | error`(default`info`), `--ttl 30s` (default 10 s). |
+| `notify <text>`         | A note above the status line. `--level` is `info` (the default), `success`, `warning` or `error`; `--ttl 30s` sets how long it shows (default 10 s, at most 24 h).                       |
 | `quit`                  | Quit, as `q` does. In Rex and Herdr the pane closes.                                                                                                                                     |
 
 `dash ctl` talks to the dash in your window (Rex) or tab (Herdr), else the one
@@ -89,6 +92,8 @@ on loading, hidden.
 Each dash listens on a Unix socket in a folder only you can open (mode 0700):
 `$XDG_RUNTIME_DIR/dash`, or `~/.cache/dash/run` on macOS (`DASH_RUNTIME_DIR`
 picks another; `dash pane` sets it for the dash it opens). It never opens a
-network port. A command can change only what dash shows: it cannot run
-programs or change files. Notes are shown as plain text, with escape sequences
+network port. A command cannot name a program to run or a file to change: it
+can only do what dash's keys do. That includes what a widget does to load
+its data, so `refresh` may run the same queries as `r` (such as `git` in the
+projects widget's folders). Notes are shown as plain text, with escape sequences
 and other control characters removed, and at most 500 characters.

@@ -91,7 +91,11 @@ export function listInstances(dir: string, alive: (pid: number) => boolean = pid
     }
     if (`${entry.id}.json` !== name) continue;
     if (!alive(entry.pid)) {
-      unregister(dir, entry.id);
+      try {
+        unregister(dir, entry.id);
+      } catch {
+        // Cleaning up is a courtesy: a folder we cannot change still lists.
+      }
       continue;
     }
     found.push(entry);

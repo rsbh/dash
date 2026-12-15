@@ -201,7 +201,15 @@ export function createHerdrAdapter(
       'herdrApp',
       herdrArgs.resize(created.pane, left > 0 ? GROW[direction] : SHRINK[GROW[direction]], px),
     );
-    return undefined;
+    // A neighbour at its limit stops the border short, and the probe's scale
+    // with it: check where it ended.
+    let end = now;
+    for (let i = 0; i < 20 && end === now; i++) {
+      await sleep(100);
+      end = await cells();
+    }
+    if (Math.abs(end - want) <= 1) return undefined;
+    return `Herdr stopped the border early: the pane has ${end} of ${start * 2} ${across ? 'columns' : 'rows'}, not ${want}`;
   };
 
   const listTabs = async () => {

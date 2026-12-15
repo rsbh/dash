@@ -28,7 +28,8 @@ export function runtimeDir(env: Env = process.env, home = homedir()): string {
 /**
  * Makes the runtime folder (mode 0700) and checks it before use: a real folder,
  * not a link, owned by this user, and closed to everyone else. A folder of
- * ours that others can open is closed again; anything else is refused.
+ * ours that others can open, or that we cannot write in, is set to 0700
+ * again; anything else is refused.
  */
 export function ensureRuntimeDir(dir: string, uid = process.getuid?.()): string {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -39,6 +40,7 @@ export function ensureRuntimeDir(dir: string, uid = process.getuid?.()): string 
   if (uid !== undefined && stat.uid !== uid) {
     throw new RuntimeDirError(`${dir} belongs to another user`);
   }
-  if ((stat.mode & 0o077) !== 0) chmodSync(dir, 0o700);
+  // Ours: open to us (we make the socket there) and closed to everyone else.
+  if ((stat.mode & 0o777) !== 0o700) chmodSync(dir, 0o700);
   return dir;
 }

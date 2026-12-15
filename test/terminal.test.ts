@@ -658,6 +658,7 @@ describe('herdr adapter', () => {
         { cols: 50, rows: 30 },
         { cols: 50, rows: 30 },
         { cols: 46, rows: 30 },
+        { cols: 30, rows: 30 },
       ],
     });
     const pane = await herdr.split({ direction: 'right', size: 30, focus: false });
@@ -681,6 +682,20 @@ describe('herdr adapter', () => {
     expect(pane.note).toBeUndefined();
     // 36 rows, 40% is 14: the probe (shrinking, so down) moved it 4 rows, which was enough.
     expect(done('pane.resize')).toEqual([{ direction: 'down', pane: 'p50', px: 100 }]);
+  });
+
+  test('a border that stops short (a neighbour at its limit) is measured again, with a note', async () => {
+    // 20 rows, 60% is 12. The probe stops after 8 rows, so 100 px looks like
+    // 8 rows and the correction misses: the pane ends at 10 rows.
+    const { herdr, done } = herdrFake();
+    const seen = [10, 18, 18, 10];
+    const pane = await herdr.split({
+      direction: 'below',
+      size: 60,
+      measure: () => Promise.resolve({ columns: 80, rows: seen.shift() ?? 10 }),
+    });
+    expect(done('pane.resize')).toHaveLength(2);
+    expect(pane.note).toBe('Herdr stopped the border early: the pane has 10 of 20 rows, not 12');
   });
 
   test('a size below grows the pane upward; one already right takes no resize', async () => {

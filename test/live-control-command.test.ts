@@ -147,6 +147,7 @@ describe('dash pane', () => {
   test('dash already in the same window: reused, not opened again (focused with --focus); --new opens one', async () => {
     const here = entry();
     const { deps, calls } = pane({ registered: [here] });
+    const server = await startControlServer(socketPath(deps.dir, here.id), () => 'up');
     expect(await runPane({}, deps)).toEqual({
       outcome: 'reused',
       instance: 'd-0001',
@@ -161,6 +162,27 @@ describe('dash pane', () => {
       id: 'block:2',
     });
     expect((await runPane({ new: true }, deps)).outcome).toBe('opened');
+    await server.close();
+  });
+
+  test('an entry whose dash does not answer (its pid now another program) is not reused', async () => {
+    const { deps, calls } = pane({ registered: [entry()] });
+    expect((await runPane({}, deps)).outcome).toBe('opened');
+    expect(calls.some((c) => c.op === 'split')).toBe(true);
+  });
+
+  test('with fish as the login shell: its own way to pass the arguments on', async () => {
+    const { deps, calls } = pane();
+    const herdr = { ...deps.adapter, id: 'herdr' as const };
+    await runPane({}, { ...deps, adapter: herdr, shell: '/opt/homebrew/bin/fish' });
+    const split = calls.find((c) => c.op === 'split')!.args[0] as { argv: string[] };
+    expect(split.argv.slice(0, 5)).toEqual([
+      '/opt/homebrew/bin/fish',
+      '-l',
+      '-c',
+      'exec $argv',
+      '/usr/bin/env',
+    ]);
   });
 
   test('dash in another window does not count', async () => {
@@ -293,6 +315,13 @@ describe('dash ctl: sending', () => {
     });
     const elsewhere = { ...deps, caller: () => Promise.resolve(undefined) };
     expect((await runCtl(['unzoom'], {}, elsewhere)).data).toMatchObject({ from: 'd-0002' });
+    // A newer entry whose dash does not answer is passed over, and not listed.
+    register(
+      dir,
+      entry({ id: 'd-0003', group: 'window:9', startedAt: '2026-12-15T12:00:00.000Z' }),
+    );
+    expect((await runCtl(['unzoom'], {}, elsewhere)).data).toMatchObject({ from: 'd-0002' });
+    expect((await runCtl(['list'], {}, elsewhere)).text).not.toContain('d-0003');
     await close();
   });
 

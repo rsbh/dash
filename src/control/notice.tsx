@@ -6,6 +6,8 @@ export type NoticeLevel = (typeof NOTICE_LEVELS)[number];
 export type Notice = { text: string; level: NoticeLevel };
 
 export const NOTICE_LIMIT = 500;
+/** The longest a note stays: a day. */
+export const MAX_NOTICE_TTL_MS = 24 * 3_600_000;
 export const NOTICE_TTL_MS = 10_000;
 
 // Escape sequences whole (CSI, OSC, and two-byte ones), then any control character left.

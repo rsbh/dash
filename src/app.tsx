@@ -32,6 +32,7 @@ import { ControlError, type ControlHandler } from './control/protocol.js';
 import type { ControlStarter } from './control/instance.js';
 import {
   NOTICE_LEVELS,
+  MAX_NOTICE_TTL_MS,
   NOTICE_TTL_MS,
   NoticeBanner,
   plainNotice,
@@ -260,6 +261,10 @@ export function App({
   // One widget over the whole body (`z`, `dash ctl zoom`); gone with its widget.
   const [zoomedId, setZoomedId] = useState<string | undefined>();
   const zoomed = zoomedId !== undefined && ids.includes(zoomedId) ? zoomedId : undefined;
+  // Taken out of the config, it stays unzoomed should it come back.
+  if (zoomedId !== undefined && config !== undefined && !ids.includes(zoomedId)) {
+    setZoomedId(undefined);
+  }
   const focusedDef = widgetTypes.find(
     (w) => w.type === config?.widgets.find((x) => x.id === focused)?.type,
   );
@@ -514,6 +519,10 @@ export function App({
               : undefined;
         if (ttlMs === undefined) {
           throw new ControlError('bad_args', 'the ttl is a duration such as 10s or 2m');
+        }
+        // Timers cut longer waits short (past about 24.8 days they fire at once).
+        if (ttlMs > MAX_NOTICE_TTL_MS) {
+          throw new ControlError('bad_args', 'the ttl is at most 24h');
         }
         setNotice({ text: body, level: level as NoticeLevel, ttlMs });
         return { shown: body, level, ttlMs };

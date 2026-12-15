@@ -54,13 +54,14 @@ let n = 0;
 async function dash(config = CONFIG) {
   const dir = join(temp, String(n++));
   const id = 'd-00aa';
+  const memory = memorySource(config, types);
   const { adapter, calls } = recordingAdapter({
     caller: { kind: 'pane', adapter: 'rex', id: 'block:5', tab: 'window:2' },
   });
   const ui = render(
     <App
       version="0.1.0"
-      source={memorySource(config, types).source}
+      source={memory.source}
       widgetTypes={types}
       monochrome
       terminal={() => adapter}
@@ -85,7 +86,7 @@ async function dash(config = CONFIG) {
   const ctl = (cmd: string, args: Record<string, unknown> = {}) =>
     sendCommand(socketPath(dir, id), cmd, args);
   const frame = () => ui.lastFrame() ?? '';
-  return { ui, ctl, dir, id, frame, calls };
+  return { ui, ctl, dir, id, frame, calls, save: memory.save };
 }
 
 describe('remote control of a running dashboard', () => {
@@ -161,6 +162,30 @@ widgets:
     await ctl('unzoom');
     await tick();
     expect(await stateOf()).toBe('too_small');
+  });
+
+  test('a zoomed widget taken out of the config is unzoomed for good, even if it comes back', async () => {
+    const { ctl, save } = await dash();
+    await ctl('zoom', { widget: 'prs' });
+    const without = CONFIG.replace(/  - id: prs\n[^\n]*\n[^\n]*\n/, '');
+    expect(without).not.toContain('prs');
+    save(without);
+    await tick(150);
+    await ctl('focus', { widget: 'notes' });
+    save(CONFIG);
+    await tick(150);
+    const status = (await ctl('status')) as { focused: string; zoomed: string | null };
+    expect(status).toMatchObject({ focused: 'notes', zoomed: null });
+  });
+
+  test('notify: a ttl longer than a day is refused, not cut short by the timer limit', async () => {
+    const { ctl } = await dash();
+    await expect(ctl('notify', { text: 'hello', ttl: '720h' })).rejects.toMatchObject({
+      code: 'bad_args',
+    });
+    expect(await ctl('notify', { text: 'hello', ttl: '24h' })).toMatchObject({
+      ttlMs: 86_400_000,
+    });
   });
 
   test('focus and an unknown widget, which lists the ids', async () => {

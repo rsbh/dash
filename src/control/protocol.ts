@@ -52,11 +52,20 @@ function lineReader(socket: Socket, onLine: (line: string) => void, onTooLong: (
 
 const write = (socket: Socket, response: Response, then?: () => void) => {
   if (!socket.writable) return then?.();
-  socket.write(`${JSON.stringify(response)}\n`, () => then?.());
+  let line = `${JSON.stringify(response)}\n`;
+  // Too long for the client to read: a short error in its place.
+  if (Buffer.byteLength(line) > MAX_MESSAGE) {
+    line = `${JSON.stringify({
+      id: response.id,
+      ok: false,
+      error: { code: 'too_large', message: `the answer is over ${MAX_MESSAGE / 1024} kB` },
+    } satisfies Response)}\n`;
+  }
+  socket.write(line, () => then?.());
 };
 
 /** Whether a server answers at `path` (one that does not answer in time counts as running). */
-function socketAnswers(path: string): Promise<boolean> {
+export function socketAnswers(path: string): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = createConnection(path);
     const done = (answers: boolean) => {
@@ -206,6 +215,7 @@ export function sendCommand(
       return reject(new ControlError('too_large', `a request is at most ${MAX_MESSAGE / 1024} kB`));
     }
     let settled = false;
+    let helloDone = false;
     const socket = createConnection(path);
     const finish = (fn: () => void) => {
       if (settled) return;
@@ -247,12 +257,32 @@ export function sendCommand(
             reject(new ControlError('protocol', 'dash answered with something that is not JSON')),
           );
         }
+        // One answer at a time, to the request sent: hello (1), then the command (2).
+        const expected = helloDone ? 2 : 1;
+        const shaped =
+          typeof response === 'object' &&
+          response !== null &&
+          (response.ok === true ||
+            (response.ok === false &&
+              typeof response.error?.code === 'string' &&
+              typeof response.error.message === 'string'));
+        if (
+          !shaped ||
+          (response.id !== expected && !(response.ok === false && response.id === null))
+        ) {
+          return finish(() =>
+            reject(
+              new ControlError('protocol', 'dash answered out of turn or in an unknown shape'),
+            ),
+          );
+        }
         if (!response.ok) {
           return finish(() =>
             reject(new ControlError(response.error.code, response.error.message)),
           );
         }
-        if (response.id === 1) {
+        if (!helloDone) {
+          helloDone = true;
           const version = (response.result as { protocol?: unknown } | null)?.protocol;
           if (version !== PROTOCOL_VERSION) {
             return finish(() =>

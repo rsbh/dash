@@ -2,9 +2,9 @@ import { defineCommand } from '../cli/command.js';
 import { CliError, UsageError } from '../cli/errors.js';
 import { NOTICE_LEVELS } from '../control/notice.js';
 import { ControlError, sendCommand } from '../control/protocol.js';
-import { listInstances, socketPath, type Instance } from '../control/registry.js';
+import { socketPath, type Instance } from '../control/registry.js';
 import { runtimeDir } from '../control/runtime.js';
-import { pickInstance } from '../control/target.js';
+import { answeringInstances, pickInstance } from '../control/target.js';
 import { terminalAdapter } from '../terminal/index.js';
 import type { PaneRef } from '../terminal/types.js';
 import { terminalSettings } from './open.js';
@@ -154,7 +154,7 @@ export async function runCtl(
   deps: CtlDeps,
 ): Promise<{ text: string; data: unknown }> {
   const request = requestOf(args, flags);
-  const instances = listInstances(deps.dir);
+  const instances = await answeringInstances(deps.dir);
   if (request.cmd === 'list') {
     return {
       data: instances,

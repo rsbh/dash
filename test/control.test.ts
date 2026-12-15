@@ -80,6 +80,13 @@ describe('the runtime folder', () => {
     );
   });
 
+  test('a folder of ours we cannot write in (0500) is opened to us again', () => {
+    const dir = join(fresh(), 'dash');
+    mkdirSync(dir, { mode: 0o500 });
+    ensureRuntimeDir(dir);
+    expect(statSync(dir).mode & 0o777).toBe(0o700);
+  });
+
   test('made with mode 0700; a folder of ours open to others is closed again', () => {
     const dir = join(fresh(), 'a', 'dash');
     ensureRuntimeDir(dir);
@@ -121,6 +128,18 @@ describe('the instance registry', () => {
     expect(() => statSync(socketPath(dir, 'd-dead'))).toThrow();
   });
 
+  test('a crashed entry that cannot be removed does not hide the running ones', () => {
+    const dir = fresh();
+    register(dir, instance({ id: 'd-dead', pid: 999_999 }));
+    register(dir, instance({ id: 'd-0001' }));
+    chmodSync(join(dir, 'instances'), 0o500);
+    try {
+      expect(listInstances(dir, (pid) => pid !== 999_999).map((i) => i.id)).toEqual(['d-0001']);
+    } finally {
+      chmodSync(join(dir, 'instances'), 0o700);
+    }
+  });
+
   test('unreadable or misnamed entries are skipped; no folder is no instances', () => {
     const dir = fresh();
     register(dir, instance());
@@ -141,14 +160,13 @@ describe('the instance registry', () => {
   });
 });
 
-/** A socket file whose server is gone, as a crashed process leaves it. */
+/** A socket file whose server is gone, as a crashed process leaves it: killed while listening. */
 function staleSocket(path: string) {
-  const made = spawnSync('python3', [
-    '-c',
-    'import socket,sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])',
-    path,
+  spawnSync(process.execPath, [
+    '-e',
+    `require('net').createServer().listen(${JSON.stringify(path)}, () => process.kill(process.pid, 'SIGKILL'))`,
   ]);
-  if (made.status !== 0) throw new Error(made.stderr.toString());
+  if (!statSync(path).isSocket()) throw new Error(`no socket left at ${path}`);
 }
 
 describe('an id already taken', () => {
@@ -178,6 +196,24 @@ describe('an id already taken', () => {
     const server = await startControlServer(path, () => 'ok');
     expect(await sendCommand(path, 'x')).toBe('ok');
     await server.close();
+  });
+
+  test('a dash that cannot register stops listening too: remote control is off, not half on', async () => {
+    const dir = fresh();
+    writeFileSync(join(dir, 'instances'), 'not a folder');
+    const errors: string[] = [];
+    const stop = controlStarter({ dir, id: 'd-0001', version: '1' })(
+      () => 'up',
+      adapter,
+      (message) => errors.push(message),
+    );
+    await until(() => errors.length > 0);
+    expect(errors).toHaveLength(1);
+    await new Promise((r) => setTimeout(r, 50));
+    await expect(sendCommand(socketPath(dir, 'd-0001'), 'x')).rejects.toMatchObject({
+      code: 'not_running',
+    });
+    stop();
   });
 
   test("a second dash with the same id stays off, and stopping it leaves the first one's files", async () => {
@@ -277,7 +313,51 @@ describe('the control socket', () => {
     });
     const raw = await rawExchange(path, 'y'.repeat(MAX_MESSAGE + 10));
     expect(JSON.parse(raw).error.code).toBe('too_large');
+    // The client stays: the server is the one to close.
+    const closed = await new Promise<boolean>((resolve) => {
+      const socket = createConnection(path, () => socket.write('y'.repeat(MAX_MESSAGE + 10)));
+      socket.on('data', () => {});
+      socket.on('close', () => resolve(true));
+      socket.on('error', () => {});
+      setTimeout(() => {
+        socket.destroy();
+        resolve(false);
+      }, 1000);
+    });
+    expect(closed).toBe(true);
     await server.close();
+  });
+
+  test('an answer over 64 kB is not sent: a short too_large error with the request id instead', async () => {
+    const { path, server } = await echo(fresh(), () => ({ title: 't'.repeat(MAX_MESSAGE) }));
+    const raw = await rawExchange(path, '{"id":7,"cmd":"status"}\n');
+    expect(Buffer.byteLength(raw)).toBeLessThan(MAX_MESSAGE);
+    expect(JSON.parse(raw)).toMatchObject({ id: 7, ok: false, error: { code: 'too_large' } });
+    await expect(sendCommand(path, 'status')).rejects.toMatchObject({ code: 'too_large' });
+    await server.close();
+  });
+
+  test('an answer of the wrong shape, or for the command before hello: protocol errors', async () => {
+    const dir = fresh();
+    for (const [name, answer] of [
+      ['null.sock', 'null'],
+      ['early.sock', '{"id":2,"ok":true,"result":"too soon"}'],
+      ['other.sock', '{"id":9,"ok":true,"result":{"protocol":1}}'],
+    ] as const) {
+      const path = join(dir, name);
+      const fake = Bun.listen({
+        unix: path,
+        socket: {
+          data(socket) {
+            socket.write(`${answer}\n`);
+          },
+        },
+      });
+      await expect(sendCommand(path, 'status', {}, 1000)).rejects.toMatchObject({
+        code: 'protocol',
+      });
+      fake.stop(true);
+    }
   });
 
   test('a line that is not a request: bad_request, and the connection stays usable', async () => {

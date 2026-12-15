@@ -1,10 +1,10 @@
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { defineCommand, type SharedOptions } from '../cli/command.js';
 import { CliError, UsageError } from '../cli/errors.js';
 import { sendCommand } from '../control/protocol.js';
 import { listInstances, newInstanceId, socketPath } from '../control/registry.js';
 import { runtimeDir } from '../control/runtime.js';
-import { instanceHere } from '../control/target.js';
+import { answeringInstances, instanceHere } from '../control/target.js';
 import { terminalAdapter } from '../terminal/index.js';
 import type { SplitDirection, TerminalAdapter } from '../terminal/types.js';
 import { terminalSettings } from './open.js';
@@ -106,7 +106,7 @@ export async function runPane(flags: PaneFlags, deps: PaneDeps): Promise<PaneOut
   const where = adapter.id === 'rex' ? 'window' : 'tab';
   const caller = await adapter.callerPane();
   if (!flags.new) {
-    const running = instanceHere(listInstances(deps.dir), {
+    const running = instanceHere(await answeringInstances(deps.dir), {
       group: caller?.tab,
       adapter: adapter.id,
     });
@@ -135,10 +135,14 @@ export async function runPane(flags: PaneFlags, deps: PaneDeps): Promise<PaneOut
   // A Herdr pane starts with Herdr's environment, not the user's: a login
   // shell reads their startup files (API keys set in ~/.zshenv, say). Rex
   // already runs commands in the login shell's environment.
+  const shell = deps.shell || '/bin/sh';
+  // fish has no "$@": its -c command gets the arguments as $argv.
   const argv =
-    adapter.id === 'herdr'
-      ? [deps.shell || '/bin/sh', '-l', '-c', 'exec "$@"', 'dash', ...program]
-      : program;
+    adapter.id !== 'herdr'
+      ? program
+      : basename(shell) === 'fish'
+        ? [shell, '-l', '-c', 'exec $argv', ...program]
+        : [shell, '-l', '-c', 'exec "$@"', 'dash', ...program];
   const focus = flags.focus ?? false;
   const waitFor = deps.waitFor ?? waitForInstance(deps.dir);
   // Herdr sizes the pane by measuring it: the new dashboard knows its size.
