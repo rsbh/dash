@@ -90,9 +90,11 @@ passed as an argument.
 ### Worktree mode
 
 With `branchMode: worktree`, the repository you have open is left alone: the
-branch gets its own folder, `<repo>/../.worktrees/<project id>/<branch>` (a `/` in the branch is written `%2F`, so every branch gets its own folder) (or
-under `worktreeDir`), made with `git worktree add` and reused next time. Use it
-when you keep uncommitted work around, or run several agents at once.
+branch gets its own folder, `<repo>/../.worktrees/<project id>/<branch>` (or
+under `worktreeDir`), made with `git worktree add` and reused next time. A `/`
+in the branch name is written `%2F` in the folder name, so `feat/example` and
+`feat-example` get different folders. Use it when you keep uncommitted work
+around, or run several agents at once.
 
 ## From the shell
 
