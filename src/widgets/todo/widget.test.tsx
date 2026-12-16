@@ -448,6 +448,8 @@ describe('todo in dash', () => {
     const file = freshFile();
     const { type, frame } = start(file);
     await eventually(() => expect(frame()).toContain('Press a to add an item'));
+    // Ink starts listening for keys just after the first paint.
+    await tick(100);
 
     // q and Tab while typing are text, not quit and focus.
     await type('a', 'Buy milk', ' ', 'q', '\t', '\r');
@@ -483,6 +485,8 @@ describe('todo in dash', () => {
     );
     const { ui, frame } = start(file);
     await eventually(() => expect(frame()).toContain('[ ] C'));
+    // Ink starts listening for keys just after the first paint.
+    await tick(100);
     // Delete A; B takes its place; j moves to C; delete C. All before any write ends.
     for (const key of ['d', 'd', 'j', 'd', 'd']) ui.stdin.write(key);
     await eventually(() => expect(items(file).map((i) => i.text)).toEqual(['B']));
@@ -492,6 +496,8 @@ describe('todo in dash', () => {
     const file = freshFile();
     const { ui, type, frame } = start(file);
     await eventually(() => expect(frame()).toContain('Press a to add an item'));
+    // Ink starts listening for keys just after the first paint.
+    await tick(100);
     await type('a', 'X');
     ui.stdin.write('\r');
     ui.stdin.write('\r');
@@ -507,6 +513,8 @@ describe('todo in dash', () => {
     );
     const { type, frame } = start(file);
     await eventually(() => expect(frame()).toContain('[ ] D'));
+    // Ink starts listening for keys just after the first paint.
+    await tick(100);
     await type('j', 'j', 'd', 'd');
     await eventually(() => expect(items(file).map((i) => i.text)).toEqual(['A', 'B', 'D']));
     // D is selected now, not A: space advances D.
@@ -521,6 +529,8 @@ describe('todo in dash', () => {
     await updateTodos(file, () => []);
     const { type, frame } = start(file);
     await eventually(() => expect(frame()).toContain('Press a to add an item'));
+    // Ink starts listening for keys just after the first paint.
+    await tick(100);
     chmodSync(dirname(file), 0o555);
     try {
       await type('a', 'Keep me', '\r');

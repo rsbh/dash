@@ -145,6 +145,8 @@ widgets:
       />,
     );
     await eventually(() => expect(ui.lastFrame()).toContain('API'));
+    // Ink starts listening for keys just after the first paint.
+    await tick(100);
     ui.stdin.write('\r');
     await eventually(() =>
       expect(calls.find((c) => c.op === 'openTab')?.args[0]).toMatchObject({
@@ -206,6 +208,8 @@ widgets:
       />,
     );
     await eventually(() => expect(ui.lastFrame()).toContain('WEB'));
+    // Ink starts listening for keys just after the first paint.
+    await tick(100);
     const opened = () =>
       calls.filter((c) => c.op === 'openTab').map((c) => (c.args[0] as { name: string }).name);
 

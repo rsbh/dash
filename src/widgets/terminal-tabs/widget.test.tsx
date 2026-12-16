@@ -263,6 +263,8 @@ widgets:
       />,
     );
     await eventually(() => expect(ui.lastFrame()).toContain('ENG-123'));
+    // Ink starts listening for keys just after the first paint.
+    await tick(100);
     ui.stdin.write('\r');
     await eventually(() =>
       expect(
