@@ -2,15 +2,18 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { cleanup, render } from 'ink-testing-library';
 import { App } from '../../app.js';
 import { readFixtures } from '../../devkit/fixtures.js';
-import { renderWidget } from '../../devkit/harness.js';
+import { previewCtx, renderWidget, WidgetPreview } from '../../devkit/harness.js';
 import { createNoneAdapter } from '../../terminal/none.js';
 import type { PaneInfo, TabInfo, TabRef } from '../../terminal/types.js';
 import { memorySource, recordingAdapter } from '../../../test/fixtures/widgets.js';
+import { builtinThemes } from '../../theme/builtins.js';
+import { ThemeProvider } from '../../theme/context.js';
+import { WidgetInputContext } from '../input.js';
 import { widgetTypes } from '../registry.js';
 import type { WidgetCtx } from '../types.js';
 import { createSource } from './data.js';
 import terminalTabs from './index.js';
-import { filterRows, isSelf, statusKind, toLines, toRow } from './model.js';
+import { filterRows, inDisplayOrder, isSelf, statusKind, toLines, toRow } from './model.js';
 
 afterEach(() => cleanup());
 const fixtures = readFixtures(import.meta.dir);
@@ -59,6 +62,10 @@ describe('the model', () => {
     expect(statusKind('idle')).toBe('idle');
     expect(statusKind('done')).toBe('done');
     expect(statusKind('waiting')).toBe('needs-input');
+    // No guessing at other names: an unknown status asks for a look.
+    for (const other of ['running', 'busy', 'finished', 'complete']) {
+      expect(statusKind(other)).toBe('needs-input');
+    }
     expect(statusKind(undefined)).toBeUndefined();
   });
 
@@ -96,6 +103,31 @@ describe('the model', () => {
       'review',
     ]);
     expect(toLines(herdrTabs.map(toRow), 'none').every((l) => l.kind === 'tab')).toBe(true);
+  });
+
+  test('spaces that share a name stay apart, and keys move in the order drawn', () => {
+    // ~/work/api and ~/oss/api are both "api"; the terminal lists s1's tabs apart.
+    const rows = [
+      tab('a', 'A', 'api', []),
+      tab('b', 'B', 'web', []),
+      tab('c', 'C', 'api', []),
+      tab('d', 'D', 'api', []),
+    ].map(toRow);
+    rows[2]!.ref.group = 's3';
+    rows[3]!.ref.group = 'a';
+    rows[0]!.ref.group = 'a';
+    const lines = toLines(rows, 'session');
+    expect(lines.map((l) => (l.kind === 'group' ? `[${l.name} ${l.count}]` : l.row.name))).toEqual([
+      '[api 2]',
+      'A',
+      'D',
+      '[web 1]',
+      'B',
+      '[api 1]',
+      'C',
+    ]);
+    expect(inDisplayOrder(rows, 'session').map((r) => r.name)).toEqual(['A', 'D', 'B', 'C']);
+    expect(inDisplayOrder(rows, 'none').map((r) => r.name)).toEqual(['A', 'B', 'C', 'D']);
   });
 
   test('the filter matches tab name, group or program', () => {
@@ -220,6 +252,76 @@ describe('the widget', () => {
     expect(frame()).toContain('server');
     await press('\r');
     await eventually(() => expect(calls.map((c) => c.ref.id)).toEqual(['tab-2']));
+  });
+
+  test('Esc at the close prompt keeps the tab, and does not quit dash', async () => {
+    const { calls, press, frame } = start();
+    await press('x');
+    expect(frame()).toContain('Close ENG-123?');
+    await press('\u001B', 'y');
+    await tick(100);
+    expect(frame()).not.toContain('Close ENG-123?');
+    expect(calls).toEqual([]);
+  });
+
+  test('a filter that hides the selected tab moves Enter with the highlight', async () => {
+    const { calls, press } = start();
+    // ENG-123 is selected; the filter leaves only server, then Esc clears it.
+    await press('/', 'n', 'o', 'd', 'e', '\u001B');
+    await tick(100);
+    await press('\r');
+    await eventually(() => expect(calls.map((c) => c.ref.id)).toEqual(['tab-2']));
+  });
+
+  test('at its 16-column minimum, the tab names still show', () => {
+    const frame = renderWidget(terminalTabs, {
+      fixture: fixture('default'),
+      // 16 inside the frame's borders.
+      size: { w: 18, h: 8 },
+    }).lastFrame();
+    expect(frame).toContain('ENG-123');
+    expect(frame).toContain('server');
+  });
+
+  test('after refreshes close tabs above and then the selected one, the next tab down is selected', async () => {
+    const rows = ['A', 'B', 'C', 'D', 'E'].map((name) => toRow(tab(name, name, 'api', [])));
+    const calls: string[] = [];
+    const ctx = {
+      ...previewCtx(),
+      tabs: {
+        focus: (ref: TabRef) => {
+          calls.push(ref.id);
+          return Promise.resolve(true);
+        },
+        rename: () => Promise.resolve(),
+        close: () => Promise.resolve(),
+      },
+    };
+    const view = (shown: typeof rows) => (
+      <ThemeProvider name="default" theme={builtinThemes.get('default')!}>
+        <WidgetInputContext.Provider value={{ focused: true, capturesArrows: true }}>
+          <WidgetPreview
+            def={terminalTabs}
+            options={{ group: 'session', hideSelf: true }}
+            data={{ status: 'ready', data: { rows: shown }, refreshing: false }}
+            size={{ w: 40, h: 10 }}
+            ctx={ctx}
+          />
+        </WidgetInputContext.Provider>
+      </ThemeProvider>
+    );
+    const ui = render(view(rows));
+    await tick(100);
+    for (const key of ['j', 'j']) {
+      ui.stdin.write(key);
+      await tick();
+    }
+    ui.rerender(view(rows.filter((r) => r.name !== 'A')));
+    await tick();
+    ui.rerender(view(rows.filter((r) => r.name !== 'A' && r.name !== 'C')));
+    await tick();
+    ui.stdin.write('\r');
+    await eventually(() => expect(calls).toEqual(['D']));
   });
 
   test("a failure shows the terminal's message", async () => {

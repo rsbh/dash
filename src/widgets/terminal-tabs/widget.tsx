@@ -1,11 +1,11 @@
 import { Box, Text } from 'ink';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme, type UiTheme } from '../../theme/context.js';
 import { useWidgetInput } from '../input.js';
 import type { KeyHint, WidgetProps } from '../types.js';
 import { ResourceView } from '../use-resource.js';
 import type { TerminalTabsData } from './data.js';
-import { filterRows, toLines, type StatusKind, type TabRow } from './model.js';
+import { filterRows, inDisplayOrder, toLines, type StatusKind, type TabRow } from './model.js';
 import type { TerminalTabsOptions } from './options.js';
 
 export const LIST_HINTS: readonly KeyHint[] = [
@@ -57,7 +57,7 @@ const itemOf = (row: TabRow) => ({
 });
 
 function List({
-  rows: all,
+  rows: listed,
   options,
   ctx,
   focused,
@@ -65,6 +65,8 @@ function List({
   reload,
 }: Omit<WidgetProps<TerminalTabsOptions, TerminalTabsData>, 'data'> & { rows: TabRow[] }) {
   const ui = useTheme();
+  // In the order drawn, so j and k move down the screen.
+  const all = useMemo(() => inDisplayOrder(listed, options.group), [listed, options.group]);
   const [filter, setFilterState] = useState('');
   const [mode, setModeState] = useState<Mode>({ kind: 'list' });
   const rows = filterRows(all, filter);
@@ -78,7 +80,9 @@ function List({
   const found = rows.findIndex((r) => r.key === selection.key);
   const index = found === -1 ? Math.max(0, Math.min(selection.index, rows.length - 1)) : found;
   const selected = rows[index];
-  if (found === -1 && selected && selection.key !== selected.key) {
+  // Its tab moved or closed: note where it is now, so the next close picks the
+  // tab that took its place on screen, not one from where it used to be.
+  if (selected && (selection.key !== selected.key || selection.index !== index)) {
     setSelection({ key: selected.key, index });
   }
   // What keys build on, ahead of the next redraw (keys can come faster). Only keys write it.
@@ -88,9 +92,10 @@ function List({
   const setMode = (next: Mode) => {
     pending.current.mode = next;
     setModeState(next);
-    // On at once, so the next key is text; off after the render (below), so
-    // the Enter that ends typing never reaches a bound action.
-    if (next.kind === 'filter' || next.kind === 'rename') ctx.setTextEntry(true);
+    // On at once, so the next key is text (or, at the close prompt, Esc is not
+    // quit); off after the render (below), so the Enter that ends it never
+    // reaches a bound action.
+    if (next.kind !== 'list') ctx.setTextEntry(true);
   };
   const setFilter = (next: string) => {
     const now = pending.current;
@@ -98,11 +103,20 @@ function List({
     setFilterState(next);
     const list = filterRows(all, next);
     const byKey = list.findIndex((r) => r.key === now.key);
-    publish(list[byKey === -1 ? 0 : byKey]);
+    const row = list[byKey === -1 ? 0 : byKey];
+    // The highlight, the key's target and the action's item stay on one tab.
+    if (byKey === -1) {
+      now.key = row?.key;
+      now.index = 0;
+      setSelection({ key: row?.key, index: 0 });
+    }
+    publish(row);
   };
   const typing = mode.kind === 'filter' || mode.kind === 'rename';
 
-  useEffect(() => ctx.setTextEntry(typing), [ctx, typing]);
+  // The close prompt takes every key too, so Esc cancels it rather than quitting.
+  const capturing = mode.kind !== 'list';
+  useEffect(() => ctx.setTextEntry(capturing), [ctx, capturing]);
   useEffect(
     () =>
       ctx.setKeyHints(typing ? TYPING_HINTS : mode.kind === 'close' ? CONFIRM_HINTS : LIST_HINTS),
@@ -272,7 +286,8 @@ function List({
                 {row.status ? MARKS[row.status] : ' '}{' '}
               </Text>
             </Box>
-            <Box flexGrow={1} flexShrink={1}>
+            {/* Room for some of the name, however narrow: what runs gives way first. */}
+            <Box flexGrow={1} flexShrink={1} minWidth={Math.min(row.name.length, 8)}>
               <Text
                 wrap="truncate-end"
                 color={active ? ui.color.selectionFg : ui.color.text}
@@ -282,7 +297,7 @@ function List({
                 {row.name}
               </Text>
             </Box>
-            <Box flexShrink={0} marginLeft={1}>
+            <Box flexShrink={1} marginLeft={1}>
               <Text {...muted} wrap="truncate">
                 {[row.program, row.statusText].filter(Boolean).join(' · ')}
               </Text>
