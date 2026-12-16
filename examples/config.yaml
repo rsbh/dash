@@ -58,11 +58,17 @@ widgets:
   - id: notes
     type: text
     title: Notes
-    position: { col: 0, row: 1, colSpan: 2 }
+    position: { col: 0, row: 1 }
     options:
       text: Tab or h/j/k/l moves between widgets. Here, Enter opens a shell tab and s splits top.
       align: center
     actions: { enter: shell, s: top }
+
+  # Every tab in Rex or Herdr, by session or space, with its agent's status in
+  # Herdr: Enter shows a tab, n renames it, x closes it, / filters.
+  - id: tabs
+    type: terminal-tabs
+    position: { col: 1, row: 1 }
 
   # A to-do list kept in ~/.config/dash/todo.json: a to add, space for the next status.
   - id: todo

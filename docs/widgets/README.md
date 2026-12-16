@@ -6,12 +6,13 @@ Every widget dash ships with. Add one to `widgets:` in the config (see [config.m
 run `dash widgets` to see which ones this machine can run. To write a widget, see
 [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
-| Type                                  | Description                                                                     | Needs            |
-| ------------------------------------- | ------------------------------------------------------------------------------- | ---------------- |
-| [`clock`](clock.md)                   | The time and date, in any time zone                                             |                  |
-| [`github-prs`](github-prs.md)         | Your open pull requests, with their checks and review state                     | `GITHUB_TOKEN`   |
-| [`github-reviews`](github-reviews.md) | Open pull requests waiting for your review                                      | `GITHUB_TOKEN`   |
-| [`linear-board`](linear-board.md)     | Your Linear issues as a board: a column per state, such as Todo and In Progress | `LINEAR_API_KEY` |
-| [`projects`](projects.md)             | Your projects with their git branch; Enter opens or shows a tab in one          | `git`            |
-| [`text`](text.md)                     | A note: any text you write in the config                                        |                  |
-| [`todo`](todo.md)                     | A to-do list with todo, doing and done, kept in a local JSON file               |                  |
+| Type                                  | Description                                                                                                  | Needs            |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------- |
+| [`clock`](clock.md)                   | The time and date, in any time zone                                                                          |                  |
+| [`github-prs`](github-prs.md)         | Your open pull requests, with their checks and review state                                                  | `GITHUB_TOKEN`   |
+| [`github-reviews`](github-reviews.md) | Open pull requests waiting for your review                                                                   | `GITHUB_TOKEN`   |
+| [`linear-board`](linear-board.md)     | Your Linear issues as a board: a column per state, such as Todo and In Progress                              | `LINEAR_API_KEY` |
+| [`projects`](projects.md)             | Your projects with their git branch; Enter opens or shows a tab in one                                       | `git`            |
+| [`terminal-tabs`](terminal-tabs.md)   | Every tab in Rex or Herdr, by session or space, with its program and agent status; show, rename or close one | `Rex`, `Herdr`   |
+| [`text`](text.md)                     | A note: any text you write in the config                                                                     |                  |
+| [`todo`](todo.md)                     | A to-do list with todo, doing and done, kept in a local JSON file                                            |                  |

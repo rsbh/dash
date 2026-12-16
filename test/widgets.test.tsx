@@ -1,3 +1,4 @@
+import { previewCtx } from '../src/devkit/harness.js';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { Box, Text } from 'ink';
 import type { ReactNode } from 'react';
@@ -28,6 +29,7 @@ function fakeCtx(refreshMs?: number) {
     copy: () => Promise.resolve(),
     openTab: (tab) => Promise.resolve(`opened tab ${tab.name}`),
     tabsUnavailable: () => undefined,
+    tabs: previewCtx().tabs,
     findProject: () => undefined,
     startWork: () => {},
   };

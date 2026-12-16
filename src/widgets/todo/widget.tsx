@@ -88,8 +88,9 @@ function TodoList({
     draft: string;
     submitting: boolean;
   }>({ id: selected?.id, index, seq: 0, mode, draft, submitting: false });
+  // mode and draft are not copied back here: setMode and setDraft keep them, and a
+  // redraw that ran before a key (a reload, say) would undo it, as with the selection.
   useEffect(() => {
-    Object.assign(pending.current, { mode, draft });
     // A redraw from before the latest move (a reload, say) must not undo it:
     // the next key would then move from the old row.
     if (selection.seq === pending.current.seq) {

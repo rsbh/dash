@@ -5,6 +5,7 @@ import github_prsWidget from './github-prs/index.js';
 import github_reviewsWidget from './github-reviews/index.js';
 import linear_boardWidget from './linear-board/index.js';
 import projectsWidget from './projects/index.js';
+import terminal_tabsWidget from './terminal-tabs/index.js';
 import textWidget from './text/index.js';
 import todoWidget from './todo/index.js';
 
@@ -15,6 +16,7 @@ export const widgetTypes: readonly AnyWidgetDef[] = [
   github_reviewsWidget,
   linear_boardWidget,
   projectsWidget,
+  terminal_tabsWidget,
   textWidget,
   todoWidget,
 ];
