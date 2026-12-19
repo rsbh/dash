@@ -48,7 +48,7 @@ bun run start        # run the built app with Node
 | ---------------------- | --------------------------------------------------------- |
 | `bun test`             | run the tests                                             |
 | `bun run typecheck`    | type-check with `bun check`                               |
-| `bun run lint`         | lint with [oxlint](https://oxc.rs)                        |
+| `bun run lint`         | lint with `bun lint`                                      |
 | `bun run format`       | format with `bun fmt`                                     |
 | `bun run format:check` | check formatting without writing                          |
 | `bun run generate`     | regenerate the widget registry, subcommand lists and docs |

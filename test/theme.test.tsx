@@ -611,8 +611,11 @@ describe('lint rule', () => {
     );
     const result = spawnSync(
       process.execPath,
-      ['x', 'oxlint', '-c', join(repo, '.oxlintrc.json'), file],
-      { cwd: repo, encoding: 'utf8' },
+      ['lint', '--no-script', '-c', join(repo, '.oxlintrc.json'), file],
+      {
+        cwd: repo,
+        encoding: 'utf8',
+      },
     );
     expect(result.status).not.toBe(0);
     expect(result.stdout + result.stderr).toContain('no-literal-colors');

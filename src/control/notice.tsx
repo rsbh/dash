@@ -12,9 +12,9 @@ export const NOTICE_TTL_MS = 10_000;
 
 // Escape sequences whole (CSI, OSC, and two-byte ones), then any control character left.
 const SEQUENCES =
-  // oxlint-disable-next-line no-control-regex -- removing control characters is the point
+  // eslint-disable-next-line no-control-regex -- removing control characters is the point
   /\u001B\[[0-?]*[ -/]*[@-~]|\u001B\][^\u0007\u001B]*(?:\u0007|\u001B\\)?|\u001B[@-_]/g;
-// oxlint-disable-next-line no-control-regex -- removing control characters is the point
+// eslint-disable-next-line no-control-regex -- removing control characters is the point
 const CONTROLS = /[\u0000-\u001F\u007F-\u009F]/g;
 
 /**

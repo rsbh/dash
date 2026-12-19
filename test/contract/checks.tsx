@@ -288,7 +288,7 @@ export function renderSizes(def: AnyWidgetDef): Size[] {
 
 /** A color escape: foreground or background, basic, bright, 256 or truecolor. */
 function hasColor(frame: string): boolean {
-  // oxlint-disable-next-line no-control-regex -- matching escape codes is the point
+  // eslint-disable-next-line no-control-regex -- matching escape codes is the point
   for (const [, params] of frame.matchAll(/\u001B\[([\d;]*)m/g)) {
     const codes = (params ?? '').split(';').map(Number);
     if (

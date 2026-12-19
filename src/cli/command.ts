@@ -84,7 +84,7 @@ export type Command<F extends FlagSpecs = FlagSpecs> = {
   run: (ctx: CommandContext<F>) => Promise<CommandResult> | CommandResult;
 };
 
-// oxlint-disable-next-line typescript/no-explicit-any -- commands differ only in their flag types
+// eslint-disable-next-line typescript/no-explicit-any -- commands differ only in their flag types
 export type AnyCommand = Command<any>;
 
 export function defineCommand<F extends FlagSpecs = Record<never, FlagSpec>>(
