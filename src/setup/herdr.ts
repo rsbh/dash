@@ -145,7 +145,12 @@ export async function setupHerdr(
   if ((await layoutExists(target)) && !options.force) {
     const address = await ensureDashTerminal(runner, exec, deps);
     const shown = dashTerminalIn(await readLayout(target).catch((): LayoutNode => ({})));
-    if (shown !== undefined && shown !== address && !options.print) {
+    if (shown === undefined) {
+      // A setup cut short (layout.clone ran, layout.set did not) leaves a copy without dash.
+      runner.note(
+        `${target} has no dash in it (an earlier setup did not finish): run again with --force to rebuild it`,
+      );
+    } else if (shown !== address && !options.print) {
       runner.note(
         `${target} shows terminal ${shown}, not the dash terminal (${address}): run again with --force to rebuild it`,
       );
@@ -209,6 +214,17 @@ export async function setupHerdr(
     );
   }
   const where = mode.kind === 'panel' ? `docked ${mode.side}` : 'in a stack with the tabs';
+  // layout.set changes whichever layout is shown: make sure it is still ours. (Herdr has no
+  // way to name the layout, so a switch in between this check and the set can still slip by.)
+  if (!options.print) {
+    const now = (await reachHerdr(exec)).layout;
+    if (now !== target) {
+      throw new CliError(
+        'layout_switched',
+        `Herdr now shows ${now ?? 'another layout'}, not ${target}, so setup stopped before changing it: run setup again`,
+      );
+    }
+  }
   await runner.run(
     `Put dash (${address}) ${where} in ${target}`,
     'herdrApp',

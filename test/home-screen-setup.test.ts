@@ -97,6 +97,39 @@ describe('layout transforms', () => {
     expect(byId(out.tree, 'dash-home-stack')!.active).toBe('dash-tabs');
   });
 
+  test('a stack showing the tab area keeps showing it, through the wrapper', () => {
+    const tree: LayoutNode = {
+      id: 'root',
+      type: 'stack',
+      active: 'main',
+      children: [
+        { id: 'other', type: 'block', content: { mod: 'x' } },
+        { id: 'main', type: 'block', content: { tab: 'active' } },
+      ],
+    };
+    expect(dockPanel(tree, 'left', 't1').active).toBe('dash-dock');
+    expect(homeStack(tree, 't1').tree.active).toBe('dash-home-stack');
+    // A stack showing something else is left as it was.
+    expect(dockPanel({ ...tree, active: 'other' }, 'left', 't1').active).toBe('other');
+  });
+
+  test('the fallback id for an idless tab area must be free', () => {
+    const tree: LayoutNode = {
+      type: 'row',
+      children: [
+        { id: 'dash-tabs', type: 'block', content: { mod: 'x' } },
+        { type: 'block', content: { tab: 'active' } },
+      ],
+    };
+    expect(() => homeStack(tree, 't1')).toThrow(/already has a node with id "dash-tabs"/);
+    // A tab area that is itself called dash-tabs is fine.
+    const own: LayoutNode = {
+      type: 'row',
+      children: [{ id: 'dash-tabs', type: 'block', content: { tab: 'active' } }],
+    };
+    expect(homeStack(own, 't1').tabs).toBe('dash-tabs');
+  });
+
   test('a layout without a tab area is refused, not guessed at', () => {
     const tree: LayoutNode = { id: 'root', type: 'row', children: [] };
     expect(() => dockPanel(tree, 'left', 't1')).toThrow(LayoutError);
@@ -168,9 +201,7 @@ function fakeExec(answers: Answers) {
 
 /** The commands that change something: everything but the reads. */
 const changes = (calls: readonly string[]) =>
-  calls.filter(
-    (c) => !/^(herdrApp status|hc ls|rex window ls|rex --autostart=false whoami)/.test(c),
-  );
+  calls.filter((c) => !/^(herdrApp status|hc ls|rex window ls|rex whoami|rex do )/.test(c));
 
 const LIVE_DASH = JSON.stringify({
   terminals: [
@@ -181,7 +212,21 @@ const LIVE_DASH = JSON.stringify({
 const NO_DASH = JSON.stringify({ terminals: [{ address: 't3', state: 'live' }] });
 
 function herdrDeps(answers: Answers, existing: Record<string, LayoutNode> = {}) {
-  const fake = fakeExec({ 'herdrApp status': '{"layout":"my-main"}', ...answers });
+  const inner = fakeExec(answers);
+  // Herdr shows my-main until a clone or switch shows another layout.
+  let shown = 'my-main';
+  const exec: Exec = (key, args) => {
+    if (key === 'herdrApp' && args[0] === 'status' && answers['herdrApp status'] === undefined) {
+      inner.calls.push('herdrApp status');
+      return Promise.resolve(JSON.stringify({ layout: shown }));
+    }
+    if (key === 'herdrApp' && args[0] === 'do' && /^layout\.(clone|switch)$/.test(args[1]!)) {
+      const given = JSON.parse(args[2]!) as { name: string; as?: string };
+      shown = given.as ?? given.name;
+    }
+    return inner.exec(key, args);
+  };
+  const fake = { exec, calls: inner.calls };
   const layouts: Record<string, LayoutNode> = { 'my-main': MAIN, ...existing };
   const deps: SetupDeps & {
     readLayout: (name: string) => Promise<LayoutNode>;
@@ -251,6 +296,32 @@ describe('dash setup herdr', () => {
     expect(runner.steps.map((s) => s.describe).join('\n')).toContain(
       'dash-panel shows terminal t2, not the dash terminal (t8): run again with --force',
     );
+  });
+
+  test('an existing layout with no dash in it (a setup cut short) says to rebuild it', async () => {
+    const { deps, calls } = herdrDeps({ 'hc ls': LIVE_DASH }, { 'dash-panel': MAIN });
+    const { runner } = await runSetup('herdr', { panel: 'left' }, deps);
+    expect(runner.steps.map((s) => s.describe).join('\n')).toContain(
+      'dash-panel has no dash in it (an earlier setup did not finish): run again with --force',
+    );
+    expect(changes(calls)).toEqual(['herdrApp do layout.switch {"name":"dash-panel"}']);
+  });
+
+  test('a switch away before layout.set stops setup instead of changing that layout', async () => {
+    const { deps, calls } = herdrDeps({ 'hc ls': LIVE_DASH });
+    const exec = deps.exec;
+    let statuses = 0;
+    deps.exec = (key, args) => {
+      // The second status (just before layout.set) sees the user's own layout again.
+      if (key === 'herdrApp' && args[0] === 'status' && ++statuses === 2) {
+        return Promise.resolve('{"layout":"my-main"}');
+      }
+      return exec(key, args);
+    };
+    const error = await runSetup('herdr', { panel: 'left' }, deps).catch((e: unknown) => e);
+    expect((error as CliError).code).toBe('layout_switched');
+    expect((error as CliError).message).toContain('Herdr now shows my-main, not dash-panel');
+    expect(calls.some((c) => c.startsWith('herdrApp do layout.set'))).toBe(false);
   });
 
   test('--force rebuilds the existing layout from the one shown', async () => {
@@ -346,12 +417,26 @@ const SESSION = 'session:1';
 const windows = (...labels: string[]) =>
   JSON.stringify({
     session_id: SESSION,
-    windows: labels.map((label, i) => ({ window_id: `window:${i + 1}`, label })),
+    windows: labels.map((label, i) => ({
+      window_id: `window:${i + 1}`,
+      label,
+      layers: [{ blocks: [{ block_id: `block:${i + 1}` }] }],
+    })),
   });
+const runs = (name: string, path = `/usr/bin/${name}`) =>
+  JSON.stringify({ foreground: { name, path } });
 
+/**
+ * A fake Rex. Every call must pass --autostart=false (setup never starts a server); calls
+ * are recorded without it.
+ */
 function rexDeps(answers: Answers) {
   const fake = fakeExec(answers);
-  const deps: SetupDeps = { exec: fake.exec, env: {}, dashArgv: ['/bin/dash'], home: '/home/me' };
+  const exec: Exec = (key, args) =>
+    args[0] === '--autostart=false'
+      ? fake.exec(key, args.slice(1))
+      : Promise.reject(new Error(`rex ${args.join(' ')}: no --autostart=false`));
+  const deps: SetupDeps = { exec, env: {}, dashArgv: ['/bin/dash'], home: '/home/me' };
   return { ...fake, deps };
 }
 
@@ -377,13 +462,20 @@ describe('dash setup rex', () => {
   });
 
   test('a home tab already there is reused and moved to the front', async () => {
-    const { deps, calls } = rexDeps({ 'rex window ls': windows('code', 'home') });
+    const { deps, calls } = rexDeps({
+      'rex window ls': windows('code', 'home'),
+      'rex do --block=block:2 --json com.superlogical.terminal.process': runs('dash', '/bin/dash'),
+    });
     await runSetup('rex', {}, deps);
     expect(changes(calls)).toEqual([`rex window move --session=${SESSION} --index=1 -- window:2`]);
   });
 
   test('a home tab already first: nothing to run', async () => {
-    const { deps, calls } = rexDeps({ 'rex window ls': windows('home', 'code') });
+    const { deps, calls } = rexDeps({
+      'rex window ls': windows('home', 'code'),
+      'rex do --block=block:1': runs('node'),
+    });
+    deps.dashArgv = ['/usr/bin/node', '/opt/dash/dist/cli.js'];
     const { runner } = await runSetup('rex', {}, deps);
     expect(changes(calls)).toEqual([]);
     expect(runner.steps.map((s) => s.describe)).toContain('The home tab is already first');
@@ -394,17 +486,38 @@ describe('dash setup rex', () => {
     const { runner } = await runSetup('rex', { print: true }, deps);
     expect(changes(calls)).toEqual([]);
     const text = formatSteps(runner.steps, true);
-    expect(text).toContain('rex window new');
-    expect(text).toContain('rex window move --session=session:1 --index=1 -- home');
+    expect(text).toContain('rex --autostart=false window new');
+    expect(text).toContain(
+      'rex --autostart=false window move --session=session:1 --index=1 -- home',
+    );
     expect(text).toContain('client.tab.goto');
   });
 
+  test('a home tab running something else is not taken over', async () => {
+    const { deps, calls } = rexDeps({
+      'rex window ls': windows('code', 'home'),
+      'rex do --block=block:2': runs('zsh', '/bin/zsh'),
+    });
+    const error = await runSetup('rex', {}, deps).catch((e: unknown) => e);
+    expect((error as CliError).code).toBe('home_tab_taken');
+    expect((error as CliError).message).toContain('runs zsh, not dash: close or rename it');
+    expect(changes(calls)).toEqual([]);
+  });
+
+  test('a home tab Rex cannot describe is not taken over either', async () => {
+    const { deps } = rexDeps({
+      'rex window ls': windows('home'),
+      'rex do': new Error('no such method'),
+    });
+    await expect(runSetup('rex', {}, deps)).rejects.toThrow('may not run dash');
+  });
+
   test('Rex not answering exits 1, without starting a server', async () => {
-    const { deps, calls } = rexDeps({ 'rex --autostart=false whoami': new Error('no server') });
+    const { deps, calls } = rexDeps({ 'rex whoami': new Error('no server') });
     const error = await runSetup('rex', {}, deps).catch((e: unknown) => e);
     expect((error as CliError).exitCode).toBe(EXIT_ERROR);
     expect((error as CliError).message).toContain('Rex could not be reached');
-    expect(calls).toEqual(['rex --autostart=false whoami']);
+    expect(calls).toEqual(['rex whoami']);
   });
 });
 

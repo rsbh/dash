@@ -26,7 +26,8 @@ dash setup herdr --panel left     # or right, or top
 
 1. Starts dash in a Herdr terminal named `dash`, unless one is already running. It has no parent,
    so closing the pane you ran setup from does not end it. `--keep` brings it back after
-   herdr-core restarts, as a shell; run `dash` in it, or set up again.
+   herdr-core restarts, as a shell: run `dash` in it. Setup again would reuse that shell, since
+   it finds the terminal by name; to start over, `hc kill dash`, then run setup with `--force`.
 2. Copies the layout Herdr shows now (say `my-main`) as `dash-panel` and switches to it.
    `my-main` is not changed.
 3. In `dash-panel`, puts the dash terminal next to the tab area: 420 px wide on the left or
@@ -58,7 +59,11 @@ example, already resets the zoom).
 A Herdr layout shows a terminal by its address (`{"terminal": "t12"}`), not by its name, so
 setup looks up the `dash` terminal with `hc ls` and writes its address. If the `dash` terminal
 ends and setup starts a new one, the old layout points at a terminal that is gone. Setup says
-so; run it again with `--force` to rebuild the layout.
+so; run it again with `--force` to rebuild the layout. It says the same when a setup layout has
+no dash in it, as when an earlier setup stopped halfway.
+
+`layout.set` changes whichever layout Herdr shows, so setup checks that its new layout is still
+the one shown just before changing it, and stops if you switched away.
 
 ### Running setup again
 
@@ -84,7 +89,8 @@ dash setup rex
 ```
 
 1. Opens a tab named `home` running dash, in the session you run setup from (or Rex's default
-   session from outside Rex), unless there already is one.
+   session from outside Rex), unless there already is one running dash. A `home` tab running
+   something else is left alone: setup stops and asks you to close or rename it.
 2. Moves it to position 1.
 3. Prints a line for `~/.config/rex/init.lua`:
 

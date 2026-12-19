@@ -43,6 +43,15 @@ export class LayoutError extends Error {
 const isTabNode = (node: LayoutNode) =>
   node.type === 'block' && node.content !== undefined && node.content.tab === 'active';
 
+function findTabNode(node: LayoutNode): LayoutNode | undefined {
+  if (isTabNode(node)) return node;
+  for (const child of node.children ?? []) {
+    const found = findTabNode(child);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 function ids(node: LayoutNode, into = new Set<string>()): Set<string> {
   if (typeof node.id === 'string') into.add(node.id);
   for (const child of node.children ?? []) ids(child, into);
@@ -70,7 +79,14 @@ function replaceTabNode(
       done = true;
       return wrap(node);
     }
-    if (node.children) node.children = node.children.map(visit);
+    if (node.children) {
+      node.children = node.children.map((child) => {
+        const replaced = visit(child);
+        // A stack showing the tab node keeps showing it, now inside the wrapper.
+        if (replaced !== child && node.active === child.id) node.active = replaced.id;
+        return replaced;
+      });
+    }
     return node;
   };
   const result = visit(copy);
@@ -121,7 +137,13 @@ export function dockPanel(tree: LayoutNode, side: PanelSide, terminal: string): 
 /** The tree with the tab area in a stack whose other child is dash at full size. */
 export function homeStack(tree: LayoutNode, terminal: string): { tree: LayoutNode; tabs: string } {
   let tabs = TABS_FALLBACK_ID;
-  const result = replaceTabNode(tree, [HOME_STACK, DASH_NODE], (node) => {
+  // The fallback id is only added when the tab node has none, so only then can it clash.
+  const tabNode = findTabNode(tree);
+  const newIds =
+    tabNode && typeof tabNode.id !== 'string'
+      ? [HOME_STACK, DASH_NODE, TABS_FALLBACK_ID]
+      : [HOME_STACK, DASH_NODE];
+  const result = replaceTabNode(tree, newIds, (node) => {
     const { placement, inner } = takePlacement(node);
     if (typeof inner.id === 'string') tabs = inner.id;
     else inner.id = TABS_FALLBACK_ID;
