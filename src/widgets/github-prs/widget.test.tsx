@@ -816,10 +816,10 @@ widgets:
     await tick(150);
     expect(ui.lastFrame()).toContain('No open PRs');
     // Tab reaches dash again: focus moves to the note, whose frame turns bold.
-    expect(ui.lastFrame()).toMatch(/┃My PRs/);
+    expect(ui.lastFrame()).toMatch(/━ My PRs /);
     await keys(ui, '\t');
-    expect(ui.lastFrame()).toMatch(/┃Note/);
-    expect(ui.lastFrame()).not.toMatch(/┃My PRs/);
+    expect(ui.lastFrame()).toMatch(/━ Note /);
+    expect(ui.lastFrame()).not.toMatch(/━ My PRs /);
   });
 
   test('without Rex or Herdr the tab choices are disabled with why', async () => {

@@ -143,7 +143,7 @@ describe('render sizes', () => {
   test('a small size mounts the component, and one shows the fallback', () => {
     const sizes = (minSize?: { w: number; h: number }) =>
       renderSizes({ ...broken, minSize }).map((s) => `${s.w}x${s.h}`);
-    expect(sizes()).toEqual(['80x20', '3x4', '10x3']);
-    expect(sizes({ w: 12, h: 2 })).toEqual(['80x20', '14x5', '10x3']);
+    expect(sizes()).toEqual(['80x20', '3x3', '10x3']);
+    expect(sizes({ w: 12, h: 2 })).toEqual(['80x20', '14x4', '10x3']);
   });
 });

@@ -170,11 +170,11 @@ updates:
 
 ## `grid`
 
-| Field     | Type                       | Default | Meaning                                         |
-| --------- | -------------------------- | ------- | ----------------------------------------------- |
-| `columns` | number, or list of weights | —       | `4` means 4 equal columns; `[1, 2, 1]` weights. |
-| `rows`    | number, or list of weights | —       | The same, for rows.                             |
-| `gap`     | number (0–4)               | `0`     | Empty cells between widgets.                    |
+| Field     | Type                       | Default | Meaning                                                                  |
+| --------- | -------------------------- | ------- | ------------------------------------------------------------------------ |
+| `columns` | number, or list of weights | —       | `4` means 4 equal columns; `[1, 2, 1]` weights.                          |
+| `rows`    | number, or list of weights | —       | The same, for rows.                                                      |
+| `gap`     | number (0–4)               | `0`     | Empty cells between widgets; with `0`, neighbours share one border line. |
 
 ### How sizes are worked out
 
@@ -186,8 +186,11 @@ rounding go to the columns with the largest remainders. Rows work the same way w
 For example, `columns: 4` on a 120-column terminal gives four columns of 30 cells, and `rows: [1, 2]`
 makes the second row twice as tall as the first, give or take one cell.
 
-Each widget is drawn in a frame: the border takes one cell on each side and the title takes one
-line. A widget that does not fit in its area shows "too small" instead.
+Each widget is drawn in a frame: the border takes one cell on each side, and the title sits in its
+top edge (`╭─ Clock ───╮`). With no gap, widgets that touch share the border between them, joined
+with `┬`, `├`, `┼` and the like. With `borderStyle: none` there is no border: the title takes a line
+and a cell of space surrounds the widget. A widget that does not fit in its area shows "too small"
+instead.
 
 ## `widgets`
 

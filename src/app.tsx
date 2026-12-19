@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { disabledHint, runAction } from './actions/run.js';
 import type { ActionItem } from './actions/template.js';
 import { Footer } from './components/footer.js';
-import { StatusLine, type Status } from './components/status-line.js';
+import type { Status } from './components/status-line.js';
 import { Header } from './components/header.js';
 import { formatIssue, type ConfigIssue } from './config/load.js';
 import type { ConfigSource } from './config/source.js';
@@ -45,8 +45,8 @@ import { parseDuration } from './config/schema.js';
 /** Fallbacks for streams that do not report a size (tests, some pipes). */
 const DEFAULT_COLUMNS = 80;
 const DEFAULT_ROWS = 24;
-/** Header and footer each take two lines (text and a border), plus the status line. */
-const CHROME_ROWS = 5;
+/** The header (with the status) and the footer take a line each. */
+const CHROME_ROWS = 2;
 
 const QUIT: KeyHint = { key: 'q', label: 'quit' };
 const GRID_HINTS: readonly KeyHint[] = [
@@ -607,7 +607,7 @@ export function App({
   return (
     <ThemeProvider name={themeName} theme={theme} monochrome={monochrome}>
       <Box flexDirection="column" width={columns} height={rows}>
-        <Header version={version} width={columns} terminal={adapter.id} />
+        <Header version={version} width={columns} terminal={adapter.id} status={status} />
         {configBanner ? (
           <Banner issues={issues} />
         ) : banner ? (
@@ -647,7 +647,6 @@ export function App({
           <ConfigErrors issues={issues} />
         )}
         {notice ? <NoticeBanner notice={notice} width={columns} /> : null}
-        <StatusLine status={status} width={columns} />
         <Footer hints={hints} width={columns} aside={updatesOn ? updateHint : undefined} />
       </Box>
     </ThemeProvider>
