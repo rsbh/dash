@@ -19,7 +19,7 @@ describe('shared borders', () => {
     const grid = { columns: 2, rows: 2, gap: 0 };
     const widgets = ['a', 'b', 'c', 'd'].map((id, i) => ({
       id,
-      position: { col: i % 2, row: Math.floor(i / 2) },
+      position: { col: i % 2, row: Math.floor(i / 2), colSpan: 1, rowSpan: 1 },
     }));
     const layout = computeLayout(grid, widgets, { width: 21, height: 7 }, { shareBorders: true });
     // Neighbours overlap by one cell, and the grid still ends at the edge.
@@ -39,11 +39,11 @@ describe('shared borders', () => {
 
   test('without shareBorders, or with a gap, boxes stay apart', () => {
     const widgets = [
-      { id: 'a', position: { col: 0, row: 0 } },
-      { id: 'b', position: { col: 1, row: 0 } },
+      { id: 'a', position: { col: 0, row: 0, colSpan: 1, rowSpan: 1 } },
+      { id: 'b', position: { col: 1, row: 0, colSpan: 1, rowSpan: 1 } },
     ];
     const size = { width: 20, height: 3 };
-    expect(computeLayout({ columns: 2, rows: 1 }, widgets, size).get('b')?.x).toBe(10);
+    expect(computeLayout({ columns: 2, rows: 1, gap: 0 }, widgets, size).get('b')?.x).toBe(10);
     expect(
       computeLayout({ columns: 2, rows: 1, gap: 1 }, widgets, size, { shareBorders: true }).get('b')
         ?.x,
