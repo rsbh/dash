@@ -1,4 +1,4 @@
-/* oxlint-disable react/jsx-key -- a missing key, on purpose */
+/* eslint-disable react/jsx-key -- a missing key, on purpose */
 import { Box, Text } from 'ink';
 import type { WidgetProps } from '../../../../src/widgets/types.js';
 

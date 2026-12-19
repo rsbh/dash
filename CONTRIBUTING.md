@@ -8,7 +8,7 @@ By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Setup
 
-You need macOS or Linux, [Bun](https://bun.com) 1.4.5 or newer, and Node.js 22 or
+You need macOS or Linux, [Bun](https://bun.com) 1.5 or newer, and Node.js 24 or
 newer (dash runs on Node).
 
 ```sh

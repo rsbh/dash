@@ -33,7 +33,7 @@
     "prepack": "bun run build",
     "start": "node dist/cli.js",
     "typecheck": "bun check",
-    "lint": "oxlint --max-warnings 0",
+    "lint": "bun lint --max-warnings=0",
     "format": "bun fmt --no-script",
     "pretest": "bun run generate",
     "test": "bun test",
@@ -51,12 +51,11 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.3",
     "ink-testing-library": "^4.0.0",
-    "oxlint": "^1.97.0",
     "typescript": "^7.0.2"
   },
-  "packageManager": "bun@1.4.5"
+  "packageManager": "bun@1.5.0"
 }

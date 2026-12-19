@@ -1,4 +1,5 @@
-# Bun settings for dash. Linting uses oxlint (.oxlintrc.json).
+# Bun settings for dash. bun lint reads its rules from .oxlintrc.json (the oxlint
+# format, which Bun supports), with the dash plugin in lint/.
 
 [fmt]
 printWidth = 100
@@ -8,3 +9,4 @@ trailingComma = "all"
 [test]
 # Widget tests may not reach the network or run programs; see test/setup.ts.
 preload = ["./test/setup.ts"]
+

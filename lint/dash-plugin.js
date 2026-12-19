@@ -1,5 +1,5 @@
 /**
- * Local oxlint plugin for dash.
+ * Local lint plugin for dash, which bun lint loads through .oxlintrc.json.
  *
  * no-literal-colors: color props (`color`, `borderColor`, `backgroundColor`,
  * …) must come from the theme (`useTheme()`), not from string literals, so

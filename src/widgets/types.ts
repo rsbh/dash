@@ -188,7 +188,7 @@ export type WidgetDef<O = unknown, D = undefined> = {
   minSize?: Size;
 };
 
-// oxlint-disable-next-line typescript/no-explicit-any -- the registry holds widgets with different option and data types
+// eslint-disable-next-line typescript/no-explicit-any -- the registry holds widgets with different option and data types
 export type AnyWidgetDef = WidgetDef<any, any>;
 
 /** Declares a widget. The options type flows from the schema into the component's props. */

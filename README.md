@@ -33,7 +33,7 @@ its options, updates and uninstalling.
 
 - macOS or Linux
 - [Node.js](https://nodejs.org) 24 or newer for the npm package (the installer and Homebrew need none)
-- [Bun](https://bun.com) 1.4.5 or newer to develop it
+- [Bun](https://bun.com) 1.5 or newer to develop it
 
 ## Development
 
@@ -48,7 +48,7 @@ bun run start        # run the built app with Node
 | ---------------------- | --------------------------------------------------------- |
 | `bun test`             | run the tests                                             |
 | `bun run typecheck`    | type-check with `bun check`                               |
-| `bun run lint`         | lint with [oxlint](https://oxc.rs)                        |
+| `bun run lint`         | lint with `bun lint`                                      |
 | `bun run format`       | format with `bun fmt`                                     |
 | `bun run format:check` | check formatting without writing                          |
 | `bun run generate`     | regenerate the widget registry, subcommand lists and docs |
