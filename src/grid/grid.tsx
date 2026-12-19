@@ -55,7 +55,7 @@ export type GridProps = {
   /** How the app reaches a widget's mouse handler; absent without the mouse. */
   registerMouse?: (id: string, handler: WidgetMouseHandler) => () => void;
   /** Sends Enter to a widget once it has focus, as if pressed. */
-  pressEnter?: (id: string) => void;
+  pressEnter?: (id: string, still?: () => boolean) => void;
 };
 
 const noStartWork = () => {};
@@ -183,7 +183,7 @@ const Cell = memo(function Cell({
       registerMouse && pressEnter
         ? {
             register: (handler) => registerMouse(widget.id, handler),
-            pressEnter: () => pressEnter(widget.id),
+            pressEnter: (still) => pressEnter(widget.id, still),
           }
         : undefined,
     [registerMouse, pressEnter, widget.id],

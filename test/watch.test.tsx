@@ -184,4 +184,17 @@ describe('no config yet', () => {
       chmodSync(locked, 0o755);
     }
   });
+
+  test('the folder it waits in deleted and made again: a config saved there still loads', async () => {
+    const xdg = join(temp, 'parent-gone', 'xdg');
+    mkdirSync(xdg, { recursive: true });
+    const app = await startWithout(xdg);
+    // dash waits in xdg for a dash/ folder; xdg itself goes, then comes back.
+    rmSync(xdg, { recursive: true });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    mkdirSync(join(xdg, 'dash'), { recursive: true });
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    writeFileSync(join(xdg, 'dash', 'config.yaml'), config('parent made again'));
+    expect(await within2s(() => (app.lastFrame() ?? '').includes('parent made again'))).toBe(true);
+  });
 });

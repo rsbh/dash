@@ -430,19 +430,19 @@ export function App({
   }, []);
   // Enter for a widget a click just focused: sent once that focus is on screen,
   // so the widget's own key handler (not the one focused before) gets it.
-  const enterFor = useRef<string | undefined>(undefined);
+  const enterFor = useRef<{ id: string; still?: () => boolean } | undefined>(undefined);
   const [, setEnterAsked] = useState(0);
-  const pressEnter = useCallback((id: string) => {
-    enterFor.current = id;
+  const pressEnter = useCallback((id: string, still?: () => boolean) => {
+    enterFor.current = { id, still };
     setEnterAsked((n) => n + 1);
   }, []);
   const clicks = useRef(clickTracker());
 
   useEffect(() => {
-    const id = enterFor.current;
-    if (id === undefined) return;
+    const asked = enterFor.current;
+    if (asked === undefined) return;
     enterFor.current = undefined;
-    if (id === focused && dialog === undefined) mouse?.press('\r');
+    if (asked.id === focused && dialog === undefined) mouse?.press('\r', asked.still);
   });
 
   const focusedWidget = config?.widgets.find((w) => w.id === focused);
