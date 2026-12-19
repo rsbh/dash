@@ -15,8 +15,11 @@ export type MouseSource = {
   onMouse: (listener: (report: MouseReport) => void) => () => void;
   /** Turns the terminal's mouse reporting on or off. */
   setReporting: (on: boolean) => void;
-  /** Sends keys to the app as if they were typed (a click on a hint, or Enter on a row). */
-  press: (keys: string) => void;
+  /**
+   * Sends keys to the app as if they were typed (a click on a hint, or Enter on a row).
+   * `still` runs just before the app reads them: false drops them.
+   */
+  press: (keys: string, still?: () => boolean) => void;
 };
 
 /** The real terminal: reports from `stdin`, escape codes to `write`. */
@@ -33,7 +36,7 @@ export function terminalMouse(
   return {
     onMouse: (listener) => stdin.onMouse(listener),
     setReporting,
-    press: (keys) => stdin.type(keys),
+    press: (keys, still) => stdin.type(keys, still),
     /** Leaves the terminal as it was: for exit paths the app's own cleanup may miss. */
     stop: () => setReporting(false),
   };

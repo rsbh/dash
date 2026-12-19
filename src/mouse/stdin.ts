@@ -25,6 +25,9 @@ export const PARTIAL_WAIT_MS = 15;
  */
 export const REPORT_WAIT_MS = 500;
 
+/** Keys the app typed, with the check that must still pass when Ink is about to read them. */
+type Typed = { keys: string; still: () => boolean };
+
 export class MouseStdin extends Readable {
   readonly isTTY: boolean;
   /** Emits `mouse` with each MouseReport. */
@@ -37,7 +40,7 @@ export class MouseStdin extends Readable {
   private readonly onData = (chunk: string | Buffer) =>
     this.feed(typeof chunk === 'string' ? chunk : this.decoder.write(chunk));
   /** Text and reports not yet delivered, in the order they came. */
-  private readonly queue: InputPart[] = [];
+  private readonly queue: (InputPart | Typed)[] = [];
   private draining: ReturnType<typeof setImmediate> | undefined;
 
   constructor(private readonly source: SourceStdin) {
@@ -87,9 +90,13 @@ export class MouseStdin extends Readable {
     }
   }
 
-  /** Keys for Ink as if typed, after everything read before them. */
-  type(keys: string): void {
-    this.queue.push(keys);
+  /**
+   * Keys for Ink as if typed, after everything already in the queue. A mouse report whose
+   * first half has come but not the rest is not in the queue yet, so it comes after them.
+   * `still` runs when the keys reach Ink, after everything before them: false drops them.
+   */
+  type(keys: string, still?: () => boolean): void {
+    this.queue.push(still ? { keys, still } : keys);
     this.drain();
   }
 
@@ -102,11 +109,15 @@ export class MouseStdin extends Readable {
     if (this.draining) return;
     while (this.queue.length > 0) {
       const part = this.queue.shift()!;
-      if (typeof part !== 'string') {
+      // Nothing runs between this push and Ink's read (on the next tick), so a check here
+      // sees what the keys will act on.
+      if (typeof part !== 'string' && 'still' in part) {
+        if (!part.still()) continue;
+        this.push(part.keys);
+      } else if (typeof part !== 'string') {
         this.mouse.emit('mouse', part);
         continue;
-      }
-      this.push(part);
+      } else this.push(part);
       if (this.queue.length > 0) {
         this.draining = setImmediate(() => {
           this.draining = undefined;

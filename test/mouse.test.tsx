@@ -157,6 +157,42 @@ describe('the stdin Ink reads', () => {
     expect(log).toEqual(['j', 'wheel', 'k', 'press']);
   });
 
+  test('typed keys with a check reach Ink only if it still passes when they would be read', async () => {
+    const source = fakeTerminal();
+    const stdin = new MouseStdin(source);
+    const log: string[] = [];
+    // A wheel turn moves the selection; Enter was meant for the row selected before it.
+    let moved = false;
+    stdin.onMouse((report) => {
+      log.push(report.kind);
+      moved = true;
+    });
+    function Keys() {
+      useInput((input, key) => {
+        log.push(key.return ? 'enter' : input);
+      });
+      return <Text>keys</Text>;
+    }
+    const app = render(<Keys />, {
+      stdin: stdin as unknown as NodeJS.ReadStream,
+      stdout: sink() as unknown as NodeJS.WriteStream,
+      patchConsole: false,
+    });
+    unmount = () => app.unmount();
+    await tick();
+    // The wheel report waits behind "j"; the Enter typed now comes after both, and its
+    // check runs then, after the wheel moved the selection.
+    source.write(`j${sgr(64, 2, 2)}`);
+    stdin.type('\r', () => !moved);
+    await tick();
+    expect(log).toEqual(['j', 'wheel']);
+    // With nothing in between, the check passes and Enter arrives.
+    moved = false;
+    stdin.type('\r', () => !moved);
+    await tick();
+    expect(log).toEqual(['j', 'wheel', 'enter']);
+  });
+
   test('a character split across two reads stays whole', async () => {
     const source = fakeTerminal();
     const stdin = new MouseStdin(source);
@@ -607,6 +643,52 @@ describe('useListMouse', () => {
     t.send({ kind: 'click', x: 0, y: 0 });
     t.send({ kind: 'double', x: 0, y: 0 });
     expect(t.log).toEqual(['enter 0', 'enter 0']);
+  });
+
+  test('Enter from a double-click is dropped if the selection leaves the row before it is read', async () => {
+    let handler: WidgetMouseHandler | undefined;
+    let selected = 0;
+    const checks: (() => boolean)[] = [];
+    const mouse: WidgetMouse = {
+      register: (next) => {
+        handler = next;
+        return () => {};
+      },
+      pressEnter: () => {},
+    };
+    function List() {
+      useListMouse({
+        rowAt: (y) => (y >= 0 && y < 3 ? y : undefined),
+        selected: () => selected,
+        select: (row) => {
+          selected = row;
+        },
+        step: (by) => {
+          selected = Math.max(0, Math.min(2, selected + by));
+        },
+      });
+      return <Text>list</Text>;
+    }
+    renderInk(
+      <WidgetInputContext.Provider value={{ focused: true, capturesArrows: true, mouse }}>
+        <List />
+      </WidgetInputContext.Provider>,
+    );
+    await tick();
+    const send = (event: WidgetMouseEvent) =>
+      handler?.(event, {
+        pressEnter: (still) => {
+          if (still) checks.push(still);
+        },
+      });
+    send({ kind: 'click', x: 0, y: 1 });
+    send({ kind: 'double', x: 0, y: 1 });
+    expect(checks).toHaveLength(1);
+    expect(checks[0]!()).toBe(true);
+    // A wheel turn before the Enter is read: the check now fails, so Enter is dropped.
+    send({ kind: 'wheel', direction: 'down', x: 0, y: 1 });
+    expect(selected).toBe(2);
+    expect(checks[0]!()).toBe(false);
   });
 
   test('a double-click whose first click already pressed Enter presses it once', async () => {

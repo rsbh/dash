@@ -156,7 +156,8 @@ export function fakeMouse() {
     setReporting(on: boolean) {
       fake.reporting.push(on);
     },
-    press(keys: string) {
+    press(keys: string, still?: () => boolean) {
+      if (still && !still()) return;
       fake.typeInto?.(keys);
     },
     send(report: MouseReport) {

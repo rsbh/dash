@@ -88,10 +88,13 @@ you save. Keys: `f` next fixture, `l` loading, `m` empty, `e` error, `s` tiny
   clicks, double-clicks and wheel turns over the widget, focused or not, at
   `event.x`, `event.y` inside its content area (0, 0 is the first cell of the
   first line). dash focuses the widget on a click before the handler runs.
-  `pressEnter()` acts as Enter, bound actions included. A list can use
+  `pressEnter()` acts as Enter, bound actions included. Enter arrives a moment
+  later as a key: `pressEnter(still)` drops it if `still()` is false by then
+  (the row it was meant for is no longer selected, say). A list can use
   `useListMouse({ rowAt, selected, select, step, ignore })` instead: a click
-  selects a row, a click on the selected row or a double-click presses Enter,
-  and the wheel moves the selection.
+  selects a row, a click on the selected row or a double-click presses Enter
+  (only if that row is still selected when Enter is read), and the wheel moves
+  the selection.
 - **Fixtures**: one per interesting case (`default.json`, `busy.json`, …), each
   `{ "options": { … }, "data": … }`. `data` is what `load` returns.
 - **Tests** (`widget.test.tsx`): render with `renderWidget(def, { fixture })` from

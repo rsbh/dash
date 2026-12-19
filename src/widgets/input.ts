@@ -8,8 +8,12 @@ export type WidgetMouseEvent =
 
 /** What a widget can do from a mouse handler. */
 export type WidgetMouseActions = {
-  /** Acts as if Enter was pressed on the widget: bound actions, menus and all. */
-  pressEnter: () => void;
+  /**
+   * Acts as if Enter was pressed on the widget: bound actions, menus and all. Enter comes a
+   * moment later, as a key: `still` runs just before it is read, and false (say, the row it
+   * was meant for is no longer selected) drops it.
+   */
+  pressEnter: (still?: () => boolean) => void;
 };
 
 export type WidgetMouseHandler = (event: WidgetMouseEvent, actions: WidgetMouseActions) => void;
@@ -17,7 +21,7 @@ export type WidgetMouseHandler = (event: WidgetMouseEvent, actions: WidgetMouseA
 /** How the grid reaches one widget's mouse handler. */
 export type WidgetMouse = {
   register: (handler: WidgetMouseHandler) => () => void;
-  pressEnter: () => void;
+  pressEnter: WidgetMouseActions['pressEnter'];
 };
 
 /** Set by the grid around each widget. */
@@ -125,7 +129,7 @@ export function useListMouse<Row = number>(list: ListMouse<Row>): void {
       const act = focused && row === list.selected();
       list.select(row);
       lastClick.current = { row, x: event.x, y: event.y, acted: act };
-      if (act) pressEnter();
+      if (act) pressEnter(() => list.selected() === row);
       return;
     }
     // The row the first click picked, even if the list scrolled since; Enter
@@ -134,6 +138,8 @@ export function useListMouse<Row = number>(list: ListMouse<Row>): void {
     const row = half ? half.row : list.rowAt(event.y, event.x);
     if (row === undefined) return;
     list.select(row);
-    if (!half?.acted) pressEnter();
+    // Enter acts on the selection when it is read: drop it if a wheel turn, click or key
+    // moved the selection off this row before then.
+    if (!half?.acted) pressEnter(() => list.selected() === row);
   });
 }

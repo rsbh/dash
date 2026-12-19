@@ -14,6 +14,7 @@ import {
   WidgetInputContext,
   type WidgetMouse,
   type WidgetMouseEvent,
+  type WidgetMouseActions,
   type WidgetMouseHandler,
 } from '../widgets/input.js';
 import type { AnyWidgetDef, Size, WidgetCtx, WidgetProps } from '../widgets/types.js';
@@ -168,7 +169,7 @@ export type RenderWidgetOptions = {
 };
 
 /** Where a test's mouse events go: the widget's useWidgetMouse handler. */
-function mouseLink(pressEnter: () => void) {
+function mouseLink(pressEnter: WidgetMouseActions['pressEnter']) {
   let handler: WidgetMouseHandler | undefined;
   return {
     pressEnter,
@@ -188,7 +189,8 @@ export function renderWidget(def: AnyWidgetDef, options: RenderWidgetOptions = {
   let enters = 0;
   let stdin: { write: (data: string) => void } | undefined;
   // Enter from a click arrives as a key, as in dash.
-  const link = mouseLink(() => {
+  const link = mouseLink((still) => {
+    if (still && !still()) return;
     enters += 1;
     stdin?.write('\r');
   });
