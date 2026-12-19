@@ -75,7 +75,8 @@ export function fileConfigSource(
 
   // With no config yet, a new config file, or any folder on the way to it, reloads, and the
   // reload looks for the file and moves the watchers on. The config folder is watched once
-  // it exists (again if it is replaced); until then, the nearest folder above it that does.
+  // it exists (again whenever the folder above sees it change); until then, the nearest
+  // folder above it that does.
   const startWaiting = () => {
     if (location.kind !== 'none' || !onChange || location.dir === '') return;
     const { dir } = location;
@@ -99,7 +100,15 @@ export function fileConfigSource(
     if (key !== waitAncestor) {
       stopWaitAncestor?.();
       const next = basename(child);
-      stopWaitAncestor = watchDirectory(ancestor, onChange, undefined, (n) => n === next);
+      const changed = onChange;
+      // The config folder came, went or was replaced: watch it afresh on the reload. Its
+      // inode cannot tell (Linux often gives a recreated folder the same number).
+      const onFolder = () => {
+        stopWaitDir?.();
+        stopWaitDir = waitDirIno = undefined;
+        changed();
+      };
+      stopWaitAncestor = watchDirectory(ancestor, onFolder, undefined, (n) => n === next);
       waitAncestor = key;
     }
   };
