@@ -6,7 +6,7 @@ import type { KeyHint } from '../widgets/types.js';
 export type { KeyHint };
 
 /**
- * The key hints, under a border. `aside` (a newer release, say) sits at the
+ * The key hints, on the last line. `aside` (a newer release, say) sits at the
  * right end; hints that do not fit are cut off before it.
  */
 export function Footer({
@@ -20,18 +20,9 @@ export function Footer({
 }) {
   const ui = useTheme();
   return (
-    // One line under the border: hints that do not fit are cut off rather than wrapped,
-    // which would push the grid out of place.
-    <Box
-      width={width}
-      height={2}
-      overflow="hidden"
-      borderStyle="single"
-      borderColor={ui.color.border}
-      borderBottom={false}
-      borderLeft={false}
-      borderRight={false}
-    >
+    // One line: hints that do not fit are cut off rather than wrapped, which
+    // would push the grid out of place.
+    <Box width={width} height={1} overflow="hidden">
       <Box flexGrow={1} flexShrink={1} overflow="hidden" gap={2}>
         {hints.map((hint) =>
           hint.disabled === undefined ? (

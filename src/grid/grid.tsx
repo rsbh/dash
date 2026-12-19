@@ -1,8 +1,9 @@
-import { Box } from 'ink';
+import { Box, Text } from 'ink';
 import { memo, useCallback, useEffect, useMemo, type ReactNode } from 'react';
 import type { Story } from '../start-work/story.js';
 import type { DashConfig, WidgetConfig } from '../config/schema.js';
-import { ThemeOverride } from '../theme/context.js';
+import { ThemeOverride, toUiTheme, useTheme, type UiTheme } from '../theme/context.js';
+import { mergeTheme } from '../theme/tokens.js';
 import { WidgetInputContext } from '../widgets/input.js';
 import { openTab, tabsUnavailable } from '../actions/run.js';
 import { projectForRepo } from '../projects/load.js';
@@ -13,7 +14,8 @@ import type { AnyWidgetDef, DataContext, KeyHint, WidgetCtx } from '../widgets/t
 import { computeLayout, type Rect } from './layout.js';
 import { WidgetBody, type WidgetState } from './widget-body.js';
 import { WidgetBoundary } from './widget-boundary.js';
-import { WidgetFrame } from './widget-frame.js';
+import { drawBorders, type BorderBox, type BorderCell } from './borders.js';
+import { frameStyle, WidgetFrame } from './widget-frame.js';
 
 export type GridProps = {
   config: DashConfig;
@@ -54,6 +56,8 @@ const noRegister = () => () => {};
 const noReport = () => {};
 
 type CellProps = {
+  /** The grid draws the border and title (see BorderLayer); the cell only its inside. */
+  bare: boolean;
   widget: WidgetConfig;
   def: AnyWidgetDef;
   rect: Rect;
@@ -77,6 +81,7 @@ type CellProps = {
 
 /** One widget. Memoized, so a refresh in one widget does not redraw the others. */
 const Cell = memo(function Cell({
+  bare,
   widget,
   def,
   rect,
@@ -191,6 +196,7 @@ const Cell = memo(function Cell({
             rect={rect}
             minSize={def.minSize}
             onTooSmall={onTooSmall}
+            bare={bare}
           >
             {(size) => (
               <WidgetBoundary resetKey={resetKey} onError={onCrash}>
@@ -214,6 +220,77 @@ const Cell = memo(function Cell({
 });
 
 /** Places every widget of the config in a body of `width` × `height` cells. */
+/** Runs of cells that look the same, so a row is a few Text spans. */
+function spans(row: readonly (BorderCell | undefined)[]) {
+  const out: { text: string; cell?: BorderCell }[] = [];
+  for (const cell of row) {
+    const last = out.at(-1);
+    const same =
+      last &&
+      last.cell?.color === cell?.color &&
+      last.cell?.bold === cell?.bold &&
+      last.cell?.inverse === cell?.inverse;
+    if (same) last.text += cell?.char ?? ' ';
+    else out.push({ text: cell?.char ?? ' ', cell });
+  }
+  return out;
+}
+
+/** Every widget's border and title, drawn once so neighbours share their edges. */
+const BorderLayer = memo(function BorderLayer({
+  width,
+  height,
+  boxes,
+}: {
+  width: number;
+  height: number;
+  boxes: readonly BorderBox[];
+}) {
+  const canvas = useMemo(() => drawBorders(width, height, boxes), [width, height, boxes]);
+  return (
+    <Box position="absolute" left={0} top={0} width={width} height={height} flexDirection="column">
+      {canvas.map((row, y) => (
+        <Text key={y} wrap="truncate">
+          {spans(row).map((span, i) => (
+            <Text
+              key={i}
+              color={span.cell?.color}
+              bold={span.cell?.bold}
+              inverse={span.cell?.inverse}
+            >
+              {span.text}
+            </Text>
+          ))}
+        </Text>
+      ))}
+    </Box>
+  );
+});
+
+/** How one widget's box is drawn: its own theme overrides apply to its border too. */
+function borderBox(
+  ui: UiTheme,
+  widget: WidgetConfig,
+  title: string,
+  rect: Rect,
+  focused: boolean,
+): BorderBox | undefined {
+  const own = widget.theme
+    ? toUiTheme(ui.name, mergeTheme(ui.theme, widget.theme), ui.monochrome)
+    : ui;
+  const style = frameStyle(own, focused);
+  if (!style) return undefined;
+  return {
+    rect,
+    title,
+    style,
+    focused,
+    color: focused ? own.color.borderFocused : own.color.border,
+    titleColor: focused ? own.color.borderFocused : own.color.title,
+    inverse: own.monochrome,
+  };
+}
+
 export function Grid({
   config,
   width,
@@ -237,13 +314,35 @@ export function Grid({
   inputBlocked = false,
 }: GridProps) {
   const zoomed = config.widgets.some((w) => w.id === zoomedId) ? zoomedId : undefined;
+  const ui = useTheme();
+  const shareBorders = ui.borderStyle !== 'none';
   const layout = useMemo(
-    () => computeLayout(config.grid, config.widgets, { width, height }),
-    [config, width, height],
+    () => computeLayout(config.grid, config.widgets, { width, height }, { shareBorders }),
+    [config, width, height, shareBorders],
   );
   const full = useMemo(() => ({ x: 0, y: 0, w: width, h: height }), [width, height]);
+  // Each visible widget's box, for the one layer that draws every border.
+  // Keyed by widget: one whose own theme says `borderStyle: none` has no box, and
+  // draws its frame itself.
+  const boxes = useMemo(() => {
+    const list = new Map<string, BorderBox>();
+    if (!shareBorders) return list;
+    for (const widget of config.widgets) {
+      const def = widgetTypes.find((w) => w.type === widget.type);
+      const placed = layout.get(widget.id);
+      if (!def || !placed || (zoomed !== undefined && widget.id !== zoomed)) continue;
+      const rect = widget.id === zoomed ? full : placed;
+      // Too small for a border: the frame shows the title in the space instead.
+      if (rect.w < 4 || rect.h < 3) continue;
+      const box = borderBox(ui, widget, widget.title ?? def.title, rect, widget.id === focusedId);
+      if (box) list.set(widget.id, box);
+    }
+    return list;
+  }, [shareBorders, config.widgets, widgetTypes, layout, zoomed, full, ui, focusedId]);
+  const boxList = useMemo(() => [...boxes.values()], [boxes]);
   return (
     <Box position="relative" width={width} height={height}>
+      {shareBorders ? <BorderLayer width={width} height={height} boxes={boxList} /> : null}
       {config.widgets.map((widget) => {
         const def = widgetTypes.find((w) => w.type === widget.type);
         const placed = layout.get(widget.id);
@@ -252,6 +351,7 @@ export function Grid({
         return (
           <Cell
             key={widget.id}
+            bare={boxes.has(widget.id)}
             widget={widget}
             def={def}
             rect={rect}

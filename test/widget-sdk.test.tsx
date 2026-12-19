@@ -474,8 +474,8 @@ widgets:
         env={{}}
       />,
     );
-    // Without colors the focused frame has a heavy border: ┃ right before its title.
-    const focusedTitle = () => (ui.lastFrame() ?? '').includes('┃Typer');
+    // Without colors the focused frame has a heavy border, title included: ━ Typer ━.
+    const focusedTitle = () => (ui.lastFrame() ?? '').includes('━ Typer ');
     await tick();
     ui.stdin.write('\t');
     await tick();

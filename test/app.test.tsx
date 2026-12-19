@@ -43,13 +43,23 @@ function renderApp(source: ConfigSource = memorySource(twoByTwo).source) {
 
 type RenderedApp = ReturnType<typeof renderApp>;
 
-/** The label of the focused probe: its frame is the only one drawn with ┏. */
+/**
+ * The label of the focused probe: without colors its whole box is drawn with
+ * heavy lines. A probe right below it shares its heavy bottom edge as a top
+ * edge, but that probe's own left edge stays light.
+ */
 function focusedLabel(frame: string): string | undefined {
   const lines = frame.split('\n');
-  const top = lines.findIndex((line) => line.includes('┏'));
-  if (top === -1) return undefined;
-  const column = lines[top]!.indexOf('┏');
-  return /^┃(\w) keys/.exec(lines[top + 2]?.slice(column) ?? '')?.[1];
+  for (const [i, line] of lines.entries()) {
+    for (const match of line.matchAll(/━ Probe /g)) {
+      // The title starts three columns right of the box's left edge.
+      const left = match.index - 1;
+      const below = lines[i + 1] ?? '';
+      if (below[left] !== '┃') continue;
+      return /^(\w) keys/.exec(below.slice(left + 1))?.[1];
+    }
+  }
+  return undefined;
 }
 
 async function press(app: RenderedApp, ...keys: string[]) {

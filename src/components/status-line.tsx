@@ -12,10 +12,10 @@ export function oneLine(text: string): string {
 
 export type Status = { tone: 'info' | 'success' | 'error'; text: string };
 
-/** One line above the footer for what the last action did. Empty lines keep the layout still. */
+/** What the last action did, in the header between dash's name and the terminal. */
 export function StatusLine({ status, width }: { status?: Status; width: number }) {
   const ui = useTheme();
-  if (!status) return <Text> </Text>;
+  if (!status) return null;
   const color =
     status.tone === 'error'
       ? ui.color.error

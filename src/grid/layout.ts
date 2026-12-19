@@ -34,6 +34,8 @@ function weightsOf(spec: GridConfig['columns']): number[] {
  */
 export function effectiveGap(gap: number, count: number, total: number): number {
   if (count <= 1) return 0;
+  // Shared borders: neighbours overlap by one cell.
+  if (gap < 0) return gap;
   return Math.max(0, Math.min(gap, Math.floor((total - count) / (count - 1))));
 }
 
@@ -58,14 +60,20 @@ function span(sizes: readonly number[], gap: number, start: number, count: numbe
   return sizes.slice(start, start + count).reduce((a, b) => a + b, 0) + gap * (count - 1);
 }
 
-/** Where each widget goes in a body of `width` × `height` cells. */
+/**
+ * Where each widget goes in a body of `width` × `height` cells. With
+ * `shareBorders` and no gap, neighbours overlap by one cell, so the border
+ * between them is one line instead of two.
+ */
 export function computeLayout(
   grid: GridConfig,
   widgets: readonly { id: string; position: Position }[],
   size: { width: number; height: number },
+  { shareBorders = false }: { shareBorders?: boolean } = {},
 ): Map<string, Rect> {
-  const colGap = effectiveGap(grid.gap ?? 0, trackCount(grid.columns), size.width);
-  const rowGap = effectiveGap(grid.gap ?? 0, trackCount(grid.rows), size.height);
+  const gap = (grid.gap ?? 0) === 0 && shareBorders ? -1 : (grid.gap ?? 0);
+  const colGap = effectiveGap(gap, trackCount(grid.columns), size.width);
+  const rowGap = effectiveGap(gap, trackCount(grid.rows), size.height);
   const cols = tracksFor(grid.columns, size.width, colGap);
   const rows = tracksFor(grid.rows, size.height, rowGap);
   const colAt = offsets(cols, colGap);

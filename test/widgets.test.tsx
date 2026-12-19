@@ -80,7 +80,8 @@ describe('WidgetFrame', () => {
         </WidgetFrame>,
       ),
     );
-    expect(lastFrame()).toContain('18x2');
+    // The title is in the top border: 2 rows go to the frame.
+    expect(lastFrame()).toContain('18x3');
   });
 
   test('shows "too small" when the area is below the widget minimum', () => {
