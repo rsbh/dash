@@ -20,6 +20,7 @@ export const SUBCOMMANDS: readonly string[] = [
   'open',
   'pane',
   'projects',
+  'setup',
   'skill',
   'start',
   'themes',

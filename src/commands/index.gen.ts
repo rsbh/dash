@@ -7,6 +7,7 @@ import initCommand from './init.js';
 import openCommand from './open.js';
 import paneCommand from './pane.js';
 import projectsCommand from './projects.js';
+import setupCommand from './setup.js';
 import skillCommand from './skill.js';
 import startCommand from './start.js';
 import themesCommand from './themes.js';
@@ -20,6 +21,7 @@ export const commands: readonly AnyCommand[] = [
   openCommand,
   paneCommand,
   projectsCommand,
+  setupCommand,
   skillCommand,
   startCommand,
   themesCommand,

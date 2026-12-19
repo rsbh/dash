@@ -363,6 +363,34 @@ dash projects add ~/code/web --repo acme/web
 dash projects rm web --yes
 \`\`\`
 
+### \`dash setup\`
+
+Keep dash one key away: a panel or home view in Herdr, a home tab in Rex
+
+\`\`\`
+dash setup <herdr|rex> [--panel <left|right|top> | --home] [--force] [--print]
+\`\`\`
+
+Arguments:
+
+- \`terminal\`: herdr or rex
+
+Options:
+
+- \`--panel <left|right|top>\`: Herdr: dock dash on this side, in a new layout dash-panel
+- \`--home\`: Herdr: a new layout dash-home that switches between your tabs and dash
+- \`--force\`: Herdr: rebuild dash-panel or dash-home from the layout shown now
+- \`--print\`: Show the commands and snippets without changing anything
+
+Examples:
+
+\`\`\`sh
+dash setup herdr --panel left
+dash setup herdr --home
+dash setup rex
+dash setup rex --print
+\`\`\`
+
 ### \`dash skill\`
 
 Print the guide for AI agents, or install it as a Claude Code skill
