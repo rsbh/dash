@@ -82,7 +82,16 @@ describe('router: top level', () => {
         color: false,
         yes: false,
       },
+      mouse: true,
     });
+  });
+
+  test('--no-mouse opens the dashboard with the mouse left to the terminal', async () => {
+    expect((await run(['--no-mouse'])).outcome).toMatchObject({ kind: 'tui', mouse: false });
+  });
+
+  test('--no-mouse is only for the dashboard', async () => {
+    expect((await run(['widgets', '--no-mouse'])).code).toBe(2);
   });
 
   test('--version prints the version', async () => {

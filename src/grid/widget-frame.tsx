@@ -19,6 +19,24 @@ export function innerSize(rect: Rect, borderStyle?: BorderStyle): Size {
   return { w: Math.max(0, rect.w - FRAME_COLUMNS), h: Math.max(0, rect.h - rows) };
 }
 
+/**
+ * Where WidgetFrame puts the title and the widget inside `rect`: the title on
+ * the top border (or on the first line inside the padding without one), the
+ * widget one cell in. Too small for a border, there is no content area.
+ */
+export function frameAreas(
+  rect: Rect,
+  borderStyle?: BorderStyle,
+): { titleRow: number; content?: Rect } {
+  if (rect.w < 4 || rect.h < 3) return { titleRow: rect.y };
+  const size = innerSize(rect, borderStyle);
+  const unbordered = borderStyle === 'none';
+  return {
+    titleRow: unbordered ? rect.y + 1 : rect.y,
+    content: { x: rect.x + 1, y: rect.y + (unbordered ? 2 : 1), w: size.w, h: size.h },
+  };
+}
+
 type WidgetFrameProps = {
   title: string;
   focused: boolean;

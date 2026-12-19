@@ -26,8 +26,9 @@ Commands
   widgets   List the available widgets and whether this machine has what each needs
 
 Options
-  --help     Show this help
-  --version  Show the version
+  --help      Show this help
+  --version   Show the version
+  --no-mouse  Leave the mouse to the terminal (overrides the config)
 
 Every command also accepts
   --config <path>                   Use this config file

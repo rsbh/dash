@@ -1,7 +1,7 @@
 import { Box, Text } from 'ink';
 import { useEffect, useRef, useState } from 'react';
 import { useTheme, type UiTheme } from '../../theme/context.js';
-import { useWidgetInput } from '../input.js';
+import { useListMouse, useWidgetInput } from '../input.js';
 import type { KeyHint, WidgetProps } from '../types.js';
 import { ResourceView } from '../use-resource.js';
 import { placeholders, type Board, type Card } from './board.js';
@@ -143,18 +143,23 @@ function BoardView({
         setNotice({ text: error instanceof Error ? error.message : String(error), error: true }),
     );
 
+  /** The card keys and clicks build on, ahead of the next redraw. */
+  const spotNow = () => {
+    const now = pendingRef.current;
+    return spotOf(board, now.id) ?? spotOf(board, selection.id) ?? clampSpot(board, now);
+  };
+  const go = (to: Spot) => {
+    const card = cardAt(board, to);
+    Object.assign(pendingRef.current, { id: card?.identifier, ...to });
+    // Now, not after the redraw: an action key right behind this one acts on it.
+    ctx.setSelection(placeholders(card));
+    setSelection({ id: card?.identifier, ...to });
+  };
+
   useWidgetInput((input, key) => {
     setNotice(undefined);
-    const now = pendingRef.current;
-    const at = spotOf(board, now.id) ?? spotOf(board, selection.id) ?? clampSpot(board, now);
+    const at = spotNow();
     if (!at) return;
-    const go = (to: Spot) => {
-      const card = cardAt(board, to);
-      Object.assign(now, { id: card?.identifier, ...to });
-      // Now, not after the redraw: an action key right behind this one acts on it.
-      ctx.setSelection(placeholders(card));
-      setSelection({ id: card?.identifier, ...to });
-    };
     const column = board.columns[at.col]!;
     if (input === 'j' || key.downArrow) {
       return go({ col: at.col, row: Math.min(column.cards.length - 1, at.row + 1) });
@@ -184,6 +189,41 @@ function BoardView({
   const lines = Math.max(0, size.h - board.warnings.length - (notice ? 1 : 0) - 1);
   const muted = { color: ui.color.muted, dimColor: ui.monochrome };
   const ascii = board.ascii ?? false;
+  // The columns on screen: how many cards each shows, from which.
+  const shownColumns = board.columns
+    .slice(view.first, view.first + view.shown)
+    .map((column, at) => {
+      const col = view.first + at;
+      const hidden = column.total - column.cards.length;
+      const rows = Math.max(0, lines - (hidden > 0 ? 1 : 0));
+      const active = spot?.col === col ? spot.row : -1;
+      // Scroll so the selection stays in view.
+      const top = Math.min(Math.max(0, active - rows + 1), Math.max(0, column.cards.length - rows));
+      return { column, col, at, hidden, rows, top };
+    });
+
+  // Cards below each column's name; the column is found by x, a gap of one between columns.
+  useListMouse<string>({
+    rowAt: (y, x) => {
+      const shown = shownColumns[Math.floor(x / (width + 1))];
+      const line = y - board.warnings.length - 1;
+      if (!shown || x % (width + 1) === width || line < 0 || line >= shown.rows) return undefined;
+      return shown.column.cards[shown.top + line]?.identifier;
+    },
+    selected: () => cardAt(board, spotNow())?.identifier,
+    select: (id) => {
+      const to = spotOf(board, id);
+      if (!to) return;
+      setNotice(undefined);
+      go(to);
+    },
+    step: (by) => {
+      const at = spotNow();
+      if (!at) return;
+      const cards = board.columns[at.col]!.cards.length;
+      go({ col: at.col, row: Math.max(0, Math.min(cards - 1, at.row + by)) });
+    },
+  });
 
   return (
     <Box flexDirection="column" width={size.w}>
@@ -193,18 +233,9 @@ function BoardView({
         </Text>
       ))}
       <Box flexDirection="row" gap={1}>
-        {board.columns.slice(view.first, view.first + view.shown).map((column, at) => {
-          const col = view.first + at;
+        {shownColumns.map(({ column, at, hidden, rows, top }) => {
           const edge = `${at === 0 && before > 0 ? '‹ ' : ''}`;
           const more = at === view.shown - 1 && after > 0 ? ' ›' : '';
-          const hidden = column.total - column.cards.length;
-          const rows = Math.max(0, lines - (hidden > 0 ? 1 : 0));
-          const active = spot?.col === col ? spot.row : -1;
-          // Scroll so the selection stays in view.
-          const top = Math.min(
-            Math.max(0, active - rows + 1),
-            Math.max(0, column.cards.length - rows),
-          );
           return (
             <Box key={column.name} flexDirection="column" width={width} flexShrink={0}>
               <Text bold color={ui.color.accent} wrap="truncate-end">

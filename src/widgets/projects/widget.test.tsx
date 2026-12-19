@@ -8,7 +8,7 @@ import { fixtureContext, readFixtures } from '../../devkit/fixtures.js';
 import { renderWidget } from '../../devkit/harness.js';
 import { findProjects } from '../../projects/load.js';
 import { fileProjectsStore, staticProjectsStore } from '../../projects/store.js';
-import { memorySource, recordingAdapter } from '../../../test/fixtures/widgets.js';
+import { fakeMouse, memorySource, recordingAdapter } from '../../../test/fixtures/widgets.js';
 import { widgetTypes } from '../registry.js';
 import { createSource, type ProjectsData } from './data.js';
 import projects from './index.js';
@@ -78,6 +78,54 @@ describe('projects widget', () => {
     ui.stdin.write('\u001B');
     await tick();
     expect(ui.lastFrame()).toContain('Acme Web');
+  });
+
+  test('a click selects a project; a second click opens it', async () => {
+    const ui = renderWidget(projects, { fixture: fixture('default') });
+    await tick();
+    ui.mouse({ kind: 'click', x: 2, y: 1 });
+    await tick();
+    expect(ui.lastFrame()).not.toContain('opened tab');
+    ui.mouse({ kind: 'click', x: 2, y: 1 });
+    await tick();
+    expect(ui.lastFrame()).toContain('opened tab web');
+  });
+
+  test('unfocused, a click only selects; a double-click opens', async () => {
+    const ui = renderWidget(projects, { fixture: fixture('default'), focused: false });
+    await tick();
+    // API is selected, but the widget is not focused: a click there selects it again.
+    ui.mouse({ kind: 'click', x: 0, y: 0 });
+    expect(ui.enters()).toBe(0);
+    ui.mouse({ kind: 'click', x: 0, y: 2 });
+    expect(ui.enters()).toBe(0);
+    ui.mouse({ kind: 'double', x: 0, y: 2 });
+    expect(ui.enters()).toBe(1);
+  });
+
+  test('a click on a scrolled list picks the row drawn there; the wheel moves the selection', async () => {
+    const ui = renderWidget(projects, { fixture: fixture('default'), size: { w: 40, h: 4 } });
+    await tick();
+    ui.mouse({ kind: 'wheel', direction: 'down', x: 0, y: 0 });
+    ui.mouse({ kind: 'wheel', direction: 'down', x: 0, y: 0 });
+    await tick();
+    // Docs is selected, so the list scrolled one row: web is drawn first.
+    expect(ui.lastFrame()).not.toContain('Acme API');
+    ui.mouse({ kind: 'click', x: 0, y: 0 });
+    ui.mouse({ kind: 'click', x: 0, y: 0 });
+    await tick();
+    expect(ui.lastFrame()).toContain('opened tab web');
+  });
+
+  test('while filtering, clicks are left alone', async () => {
+    const ui = renderWidget(projects, { fixture: fixture('default') });
+    await tick();
+    ui.stdin.write('/');
+    await tick();
+    ui.mouse({ kind: 'double', x: 0, y: 1 });
+    await tick();
+    expect(ui.lastFrame()).toContain('/▏');
+    expect(ui.lastFrame()).not.toContain('opened tab');
   });
 
   test('filtering matches name, id and tags, ignoring case', () => {
@@ -183,6 +231,42 @@ widgets:
     await eventually(() => expect(ui.lastFrame()).toMatch(/docs-name[\s\S]*web-name/));
     await tick(100);
     ui.stdin.write('\r');
+    await eventually(() =>
+      expect(calls.find((c) => c.op === 'openTab')?.args[0]).toMatchObject({ name: 'web' }),
+    );
+  });
+
+  test('in dash, a second click runs the action bound to Enter on that project', async () => {
+    const bound = `actions:
+  show: { kind: tab, name: '{{id}}' }
+grid: { columns: 1, rows: 1 }
+widgets:
+  - { id: projects, type: projects, position: { col: 0, row: 0 }, actions: { enter: show } }
+`;
+    const { adapter, calls } = recordingAdapter();
+    const mouse = fakeMouse();
+    const ui = render(
+      <App
+        version="0.1.0"
+        source={memorySource(bound, widgetTypes).source}
+        widgetTypes={widgetTypes}
+        monochrome
+        terminal={() => adapter}
+        env={{ PATH: '/usr/bin:/bin' }}
+        projects={staticProjectsStore([project('api', temp), project('web', temp)])}
+        mouse={mouse}
+      />,
+    );
+    mouse.typeInto = (keys) => ui.stdin.write(keys);
+    await eventually(() => expect(ui.lastFrame()).toContain('WEB'));
+    await tick(100);
+    const lines = (ui.lastFrame() ?? '').split('\n');
+    const y = lines.findIndex((l) => l.includes('WEB'));
+    const x = lines[y]!.indexOf('WEB');
+    mouse.click(x, y);
+    await tick();
+    expect(calls.filter((c) => c.op === 'openTab')).toEqual([]);
+    mouse.click(x, y);
     await eventually(() =>
       expect(calls.find((c) => c.op === 'openTab')?.args[0]).toMatchObject({ name: 'web' }),
     );

@@ -90,11 +90,11 @@ Prefer these commands to editing `projects.yaml` by hand.
 
 dash keeps its files in `$XDG_CONFIG_HOME/dash/`, or `~/.config/dash/`:
 
-| File                 | What it holds                                                    |
-| -------------------- | ---------------------------------------------------------------- |
-| `config.yaml`        | The grid and its widgets, the theme, actions, agents and updates |
-| `projects.yaml`      | The projects (use `dash projects`)                               |
-| `themes/<name>.yaml` | Custom themes                                                    |
+| File                 | What it holds                                                        |
+| -------------------- | -------------------------------------------------------------------- |
+| `config.yaml`        | The grid and its widgets, the theme, actions, agents, updates, mouse |
+| `projects.yaml`      | The projects (use `dash projects`)                                   |
+| `themes/<name>.yaml` | Custom themes                                                        |
 
 `dash doctor --json` tells you which config file is in use: the `config` check's detail is its
 path, or says that there is none yet and where to create it. With no config file, dash shows a
@@ -133,6 +133,8 @@ widgets:
   <https://github.com/rsbh/dash/blob/main/docs/themes.md>. Projects:
   <https://github.com/rsbh/dash/blob/main/docs/projects.md>.
 - Widgets must fit inside the grid and must not overlap.
+- dash reads the mouse (clicks, the wheel). If the person wants to select text with the mouse
+  without holding Shift, set `mouse: false` at the top level.
 
 After an edit:
 

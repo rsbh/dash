@@ -107,6 +107,14 @@ export const SHARED_FLAGS = {
   help: { type: 'boolean', description: 'Show help for this command' },
 } as const satisfies FlagSpecs;
 
+/** Flags only the dashboard (plain `dash`) takes. */
+export const DASHBOARD_FLAGS = {
+  'no-mouse': {
+    type: 'boolean',
+    description: 'Leave the mouse to the terminal (overrides the config)',
+  },
+} as const satisfies FlagSpecs;
+
 export const YES_FLAG = {
   yes: { type: 'boolean', description: 'Do not ask for confirmation' },
 } as const satisfies FlagSpecs;

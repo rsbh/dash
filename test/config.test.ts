@@ -114,6 +114,14 @@ describe('config validation', () => {
     });
   });
 
+  test('the mouse is on unless turned off', () => {
+    const on = parse(valid);
+    const off = parse(`mouse: false\n${valid}`);
+    expect(on.ok && on.config.mouse).toBe(true);
+    expect(off.ok && off.config.mouse).toBe(false);
+    expect(issuesOf(`mouse: maybe\n${valid}`)[0]?.path).toBe('mouse');
+  });
+
   test('JSON configs work the same', () => {
     const json = JSON.stringify({
       grid: { columns: 1, rows: 1 },

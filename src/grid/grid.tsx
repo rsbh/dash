@@ -4,7 +4,8 @@ import type { Story } from '../start-work/story.js';
 import type { DashConfig, WidgetConfig } from '../config/schema.js';
 import { ThemeOverride, toUiTheme, useTheme, type UiTheme } from '../theme/context.js';
 import { mergeTheme } from '../theme/tokens.js';
-import { WidgetInputContext } from '../widgets/input.js';
+import { WidgetInputContext, type WidgetMouse, type WidgetMouseHandler } from '../widgets/input.js';
+import type { WidgetArea } from '../mouse/hit.js';
 import { openTab, tabsUnavailable } from '../actions/run.js';
 import { projectForRepo } from '../projects/load.js';
 import type { ActionItem } from '../actions/template.js';
@@ -15,7 +16,7 @@ import { computeLayout, type Rect } from './layout.js';
 import { WidgetBody, type WidgetState } from './widget-body.js';
 import { WidgetBoundary } from './widget-boundary.js';
 import { drawBorders, type BorderBox, type BorderCell } from './borders.js';
-import { frameStyle, WidgetFrame } from './widget-frame.js';
+import { frameAreas, frameStyle, WidgetFrame } from './widget-frame.js';
 
 export type GridProps = {
   config: DashConfig;
@@ -49,6 +50,12 @@ export type GridProps = {
   overlay?: { node: ReactNode; width: number };
   /** No widget gets keys (a dialog has them). */
   inputBlocked?: boolean;
+  /** Told where each shown widget is drawn, in grid cells, for clicks. */
+  reportAreas?: (areas: readonly WidgetArea[]) => void;
+  /** How the app reaches a widget's mouse handler; absent without the mouse. */
+  registerMouse?: (id: string, handler: WidgetMouseHandler) => () => void;
+  /** Sends Enter to a widget once it has focus, as if pressed. */
+  pressEnter?: (id: string) => void;
 };
 
 const noStartWork = () => {};
@@ -77,6 +84,8 @@ type CellProps = {
   setTextEntry: GridProps['setTextEntry'];
   startWork: (story: Story) => void;
   inputBlocked: boolean;
+  registerMouse?: GridProps['registerMouse'];
+  pressEnter?: GridProps['pressEnter'];
 };
 
 /** One widget. Memoized, so a refresh in one widget does not redraw the others. */
@@ -100,6 +109,8 @@ const Cell = memo(function Cell({
   setTextEntry,
   startWork,
   inputBlocked,
+  registerMouse,
+  pressEnter,
 }: CellProps) {
   const missing = useMemo(
     () =>
@@ -167,6 +178,16 @@ const Cell = memo(function Cell({
   );
   // A widget that goes away (config reload) stops taking text.
   useEffect(() => () => setTextEntry(widget.id, false), [widget.id, setTextEntry]);
+  const mouse = useMemo<WidgetMouse | undefined>(
+    () =>
+      registerMouse && pressEnter
+        ? {
+            register: (handler) => registerMouse(widget.id, handler),
+            pressEnter: () => pressEnter(widget.id),
+          }
+        : undefined,
+    [registerMouse, pressEnter, widget.id],
+  );
   const input = useMemo(
     () => ({
       // A dialog over the grid has the keys; the frame still shows the focus.
@@ -175,8 +196,10 @@ const Cell = memo(function Cell({
       actionKeys: new Set(Object.keys(widget.actions ?? {})),
       capturesText: focused && capturesText,
       takingText: () => focused && textEntryNow?.() === widget.id,
+      mouse,
     }),
     [
+      mouse,
       focused,
       inputBlocked,
       def.capturesArrows,
@@ -312,6 +335,9 @@ export function Grid({
   startWork = noStartWork,
   overlay,
   inputBlocked = false,
+  reportAreas,
+  registerMouse,
+  pressEnter,
 }: GridProps) {
   const zoomed = config.widgets.some((w) => w.id === zoomedId) ? zoomedId : undefined;
   const ui = useTheme();
@@ -340,6 +366,20 @@ export function Grid({
     return list;
   }, [shareBorders, config.widgets, widgetTypes, layout, zoomed, full, ui, focusedId]);
   const boxList = useMemo(() => [...boxes.values()], [boxes]);
+  // Where each shown widget is, as drawn, for clicks.
+  const areas = useMemo(() => {
+    const list: WidgetArea[] = [];
+    for (const widget of config.widgets) {
+      const placed = layout.get(widget.id);
+      if (!placed || (zoomed !== undefined && widget.id !== zoomed)) continue;
+      if (!widgetTypes.some((w) => w.type === widget.type)) continue;
+      const rect = widget.id === zoomed ? full : placed;
+      const own = widget.theme ? mergeTheme(ui.theme, widget.theme) : ui.theme;
+      list.push({ id: widget.id, rect, ...frameAreas(rect, own.borderStyle) });
+    }
+    return list;
+  }, [config.widgets, layout, zoomed, widgetTypes, full, ui.theme]);
+  useEffect(() => reportAreas?.(areas), [reportAreas, areas]);
   return (
     <Box position="relative" width={width} height={height}>
       {shareBorders ? <BorderLayer width={width} height={height} boxes={boxList} /> : null}
@@ -370,6 +410,8 @@ export function Grid({
             setTextEntry={setTextEntry}
             startWork={startWork}
             inputBlocked={inputBlocked}
+            registerMouse={registerMouse}
+            pressEnter={pressEnter}
           />
         );
       })}

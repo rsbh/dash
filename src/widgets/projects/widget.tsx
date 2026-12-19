@@ -1,7 +1,7 @@
 import { Box, Text } from 'ink';
 import { useEffect, useRef, useState } from 'react';
 import { useTheme } from '../../theme/context.js';
-import { useWidgetInput } from '../input.js';
+import { useListMouse, useWidgetInput } from '../input.js';
 import type { KeyHint, WidgetProps } from '../types.js';
 import { ResourceView } from '../use-resource.js';
 import type { ProjectRow, ProjectsData } from './data.js';
@@ -118,6 +118,25 @@ function List({
     [ctx],
   );
 
+  /** The list keys and clicks act on, and the selected row in it, ahead of the next redraw. */
+  const current = () => {
+    const now = pending.current;
+    const list = filterRows(all, now.filter);
+    // Its project gone (a reload, never a key): what the screen selected in its place.
+    const find = (id: string | undefined) => list.findIndex((r) => r.id === id);
+    const byId = find(now.id) === -1 ? find(selection.id) : find(now.id);
+    const at = byId === -1 ? Math.max(0, Math.min(now.index, list.length - 1)) : byId;
+    return { list, at };
+  };
+  const moveTo = (list: readonly ProjectRow[], to: number) => {
+    const row = list[to];
+    const now = pending.current;
+    now.id = row?.id;
+    now.index = to;
+    setSelection({ id: row?.id, index: to });
+    publish(row);
+  };
+
   useWidgetInput((input, key) => {
     const now = pending.current;
     if (now.typing) {
@@ -133,24 +152,14 @@ function List({
       return setFilter(now.filter + input.replaceAll(/[\r\n]+/g, ''));
     }
     setNotice(undefined);
-    const list = filterRows(all, now.filter);
-    // Its project gone (a reload, never a key): what the screen selected in its place.
-    const find = (id: string | undefined) => list.findIndex((r) => r.id === id);
-    const byId = find(now.id) === -1 ? find(selection.id) : find(now.id);
-    const at = byId === -1 ? Math.max(0, Math.min(now.index, list.length - 1)) : byId;
-    const move = (to: number) => {
-      const row = list[to];
-      now.id = row?.id;
-      now.index = to;
-      setSelection({ id: row?.id, index: to });
-      publish(row);
-    };
+    const { list, at } = current();
+    const move = (to: number) => moveTo(list, to);
     if (input === 'j' || key.downArrow) return move(Math.min(list.length - 1, at + 1));
     if (input === 'k' || key.upArrow) return move(Math.max(0, at - 1));
     if (input === '/') return setTyping(true);
-    const current = list[at];
-    if (key.return && current) {
-      void ctx.openTab({ name: current.id, cwd: current.path }).then(
+    const row = list[at];
+    if (key.return && row) {
+      void ctx.openTab({ name: row.id, cwd: row.path }).then(
         (text) => setNotice({ text, error: false }),
         (error: unknown) =>
           setNotice({ text: error instanceof Error ? error.message : String(error), error: true }),
@@ -163,6 +172,17 @@ function List({
   const rowsShown = Math.max(0, size.h - footer - (notice ? 1 : 0));
   // Scroll so the selection stays in view.
   const first = Math.min(Math.max(0, index - rowsShown + 1), Math.max(0, rows.length - rowsShown));
+
+  useListMouse({
+    rowAt: (y) => (y >= 0 && y < rowsShown && first + y < rows.length ? first + y : undefined),
+    selected: () => current().at,
+    select: (to) => moveTo(current().list, to),
+    step: (by) => {
+      const { list, at } = current();
+      moveTo(list, Math.max(0, Math.min(list.length - 1, at + by)));
+    },
+    ignore: () => pending.current.typing,
+  });
 
   return (
     <Box flexDirection="column">

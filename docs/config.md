@@ -168,6 +168,18 @@ updates:
 
 `DASH_NO_UPDATE_CHECK=1` in the environment turns the check off too.
 
+## `mouse`
+
+dash reads the mouse while it runs: see [Mouse](#mouse) below for what a click does.
+
+```yaml
+mouse: false # leave the mouse to the terminal
+```
+
+While dash reads the mouse, the terminal's own text selection needs a modifier: hold `Shift` while
+dragging (`Option` in iTerm2 and Terminal.app on macOS). `mouse: false`, or `dash --no-mouse` for
+one run, leaves the mouse to the terminal. A saved change applies without a restart.
+
 ## `grid`
 
 | Field     | Type                       | Default | Meaning                                                                  |
@@ -247,6 +259,24 @@ that the terminal cannot run is struck through with the reason, such as `needs R
 Other keys go to the focused widget. A widget that uses the arrow keys itself, such as a list, gets
 `h` `j` `k` `l` and the arrows; then only `Tab` and `Shift+Tab` move focus. The footer shows the
 focused widget's own keys.
+
+## Mouse
+
+| Where                          | Click                               | Double-click                       |
+| ------------------------------ | ----------------------------------- | ---------------------------------- |
+| A widget                       | Focus it                            |                                    |
+| A row in a list                | Focus the widget and select the row | Act on the row, as Enter does      |
+| The selected row, when focused | Act on it, as Enter does            |                                    |
+| A widget's title (top edge)    | Focus it                            | Zoom it to the whole body, or back |
+| A key in the footer            | Press that key                      |                                    |
+
+The lists are projects, todo, terminal tabs, my PRs, reviews and the Linear board. Enter does what
+it does there: a bound `enter` action, the PR menu, or showing the tab. The wheel over a list moves
+its selection, without moving the focus.
+
+Clicks on the widgets wait while one takes text (a filter, a rename, a new todo) and while a dialog
+or the PR menu is open; footer keys still work. In Rex and Herdr, clicks reach dash once its pane
+has focus.
 
 ## Errors
 

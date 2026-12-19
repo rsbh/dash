@@ -656,6 +656,31 @@ const keys = async (ui: { stdin: { write: (s: string) => void } }, ...pressed: s
 describe('the Enter menu', () => {
   const projects = { 'acme/api': '/code/api', 'acme/web': '/code/web' };
 
+  test('a click selects a PR; a second click opens the menu for it; clicks wait while it is open', async () => {
+    const { ctx } = menuCtx(projects);
+    const ui = renderWidget(githubPrs, { fixture: fixture('default'), ctx, monochrome: true });
+    await tick();
+    ui.mouse({ kind: 'click', x: 3, y: 1 });
+    await tick();
+    expect(ui.lastFrame()).not.toContain('Open in browser');
+    ui.mouse({ kind: 'click', x: 3, y: 1 });
+    await tick();
+    expect(ui.lastFrame()).toContain('acme/web#318');
+    expect(ui.lastFrame()).toContain('1 Open in browser');
+    ui.mouse({ kind: 'double', x: 3, y: 3 });
+    expect(ui.enters()).toBe(1);
+  });
+
+  test('the wheel moves the selection', async () => {
+    const { ctx, urls } = menuCtx(projects);
+    const ui = renderWidget(githubPrs, { fixture: fixture('default'), ctx });
+    await tick();
+    for (let i = 0; i < 2; i++) ui.mouse({ kind: 'wheel', direction: 'down', x: 0, y: 0 });
+    ui.mouse({ kind: 'wheel', direction: 'up', x: 0, y: 0 });
+    await keys(ui, 'o');
+    expect(urls).toEqual([expect.stringContaining('/acme/web/pull/318')]);
+  });
+
   test('Enter shows the PR and three choices, the first selected; Esc closes it', async () => {
     const { ctx, opened, urls } = menuCtx(projects);
     const ui = renderWidget(githubPrs, { fixture: fixture('default'), ctx, monochrome: true });

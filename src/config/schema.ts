@@ -107,6 +107,8 @@ export type DashConfig = {
   startWork: StartWorkConfig;
   /** Whether dash looks for a newer release once a day. */
   updates: UpdatesConfig;
+  /** Whether clicks and the wheel act in dash (on by default). */
+  mouse: boolean;
 };
 
 export type UpdatesConfig = { check: boolean };
@@ -151,6 +153,7 @@ export function buildConfigSchema(
       agents: agentsSchema.optional(),
       startWork: startWorkSchema.optional(),
       updates: updatesSchema,
+      mouse: z.boolean().default(true),
     })
     .superRefine((config, ctx) => {
       resolveStartWork(config.agents, config.startWork, (path, message) =>
@@ -265,6 +268,7 @@ export function buildConfigSchema(
     .transform((config): DashConfig => ({
       startWork: resolveStartWork(config.agents, config.startWork),
       updates: config.updates,
+      mouse: config.mouse,
       theme: config.theme,
       terminal: config.terminal,
       actions: config.actions,

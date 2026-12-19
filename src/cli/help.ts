@@ -1,4 +1,10 @@
-import { SHARED_FLAGS, YES_FLAG, type AnyCommand, type FlagSpecs } from './command.js';
+import {
+  DASHBOARD_FLAGS,
+  SHARED_FLAGS,
+  YES_FLAG,
+  type AnyCommand,
+  type FlagSpecs,
+} from './command.js';
 
 function table(rows: [string, string][], indent = '  '): string {
   const width = Math.max(0, ...rows.map(([left]) => left.length));
@@ -48,6 +54,7 @@ export function formatTopHelp(commands: readonly AnyCommand[]): string {
     table([
       ['--help', 'Show this help'],
       ['--version', 'Show the version'],
+      ['--no-mouse', DASHBOARD_FLAGS['no-mouse'].description],
     ]),
     '',
     'Every command also accepts',
