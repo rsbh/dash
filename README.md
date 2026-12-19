@@ -96,6 +96,10 @@ From a coding agent's pane, `dash pane` opens dash beside it, and `dash ctl` dri
 `dash ctl zoom board`, `dash ctl select board ENG-123`, `dash ctl notify "done"`. See
 [docs/live-control.md](docs/live-control.md).
 
+To keep dash one key away, `dash setup herdr --panel left` docks it beside your Herdr tabs,
+`dash setup herdr --home` makes a home view you switch to, and `dash setup rex` keeps a `home`
+tab first in Rex. See [docs/home-screen.md](docs/home-screen.md).
+
 To teach your AI agent all of this, run `dash skill install`: Claude Code then knows how to show
 your dashboard, start work, and change your config. `dash skill` prints the same guide for any
 other agent; see [docs/agent-guide.md](docs/agent-guide.md).

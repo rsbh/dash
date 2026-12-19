@@ -20,6 +20,7 @@ Commands
   open      Show a project's tab, or open one in its folder (in Rex or Herdr)
   pane      Open dash in a pane beside yours (Rex or Herdr), or show the one already there
   projects  List, add or remove your projects (projects.yaml next to the config)
+  setup     Keep dash one key away: a panel or home view in Herdr, a home tab in Rex
   skill     Print the guide for AI agents, or install it as a Claude Code skill
   start     Start work on a story or PR: its branch, in its project, with a coding agent in a new tab
   themes    List the available themes with a sample of their colors
@@ -292,6 +293,39 @@ Examples
   $ dash projects add --tags api,go
   $ dash projects add ~/code/web --repo acme/web
   $ dash projects rm web --yes
+```
+
+### `dash setup`
+
+```
+Keep dash one key away: a panel or home view in Herdr, a home tab in Rex
+
+Usage
+  $ dash setup <herdr|rex> [--panel <left|right|top> | --home] [--force] [--print]
+
+Arguments
+  terminal  herdr or rex
+
+Options
+  --panel <left|right|top>  Herdr: dock dash on this side, in a new layout dash-panel
+  --home                    Herdr: a new layout dash-home that switches between your tabs and dash
+  --force                   Herdr: rebuild dash-panel or dash-home from the layout shown now
+  --print                   Show the commands and snippets without changing anything
+
+Shared options
+  --config <path>                   Use this config file
+  --projects <path>                 Use this projects file
+  --terminal <auto|rex|herdr|none>  Control this terminal instead of the detected one (overrides the config)
+  --json                            Print one JSON document to stdout
+  --no-color                        Do not use colors
+  --verbose                         Print more detail to stderr
+  --help                            Show help for this command
+
+Examples
+  $ dash setup herdr --panel left
+  $ dash setup herdr --home
+  $ dash setup rex
+  $ dash setup rex --print
 ```
 
 ### `dash skill`

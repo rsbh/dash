@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
@@ -91,5 +99,89 @@ describe('review fixes: first config file', () => {
 
     writeFileSync(file, config('and watched'));
     expect(await within2s(() => (app.lastFrame() ?? '').includes('and watched'))).toBe(true);
+  });
+});
+
+describe('no config yet', () => {
+  /** A dashboard started with no config under `xdg`. */
+  async function startWithout(xdg: string) {
+    const env = { XDG_CONFIG_HOME: xdg };
+    const location = findConfig({ env });
+    expect(location.kind).toBe('none');
+    const source = fileConfigSource(location, { find: () => findConfig({ env }) });
+    const app = render(<App terminal={noTerminal} version="0.1.0" source={source} />);
+    expect(app.lastFrame()).toContain('Welcome to dash');
+    // The app starts watching in an effect, after the first frame.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return app;
+  }
+
+  test('saving a config in the existing folder loads it, without R', async () => {
+    const xdg = join(temp, 'saved');
+    mkdirSync(join(xdg, 'dash'), { recursive: true });
+    const app = await startWithout(xdg);
+    writeFileSync(join(xdg, 'dash', 'config.yaml'), config('saved, no key'));
+    expect(await within2s(() => (app.lastFrame() ?? '').includes('saved, no key'))).toBe(true);
+  });
+
+  test('a config folder created later, then a config saved in it, loads too', async () => {
+    const xdg = join(temp, 'no-folder');
+    mkdirSync(xdg);
+    const app = await startWithout(xdg);
+    mkdirSync(join(xdg, 'dash'));
+    // The folder's creation reloads (still no config) and starts watching inside it.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    writeFileSync(join(xdg, 'dash', 'config.yaml'), config('folder made later'));
+    expect(await within2s(() => (app.lastFrame() ?? '').includes('folder made later'))).toBe(true);
+    writeFileSync(join(xdg, 'dash', 'config.yaml'), config('then watched'));
+    expect(await within2s(() => (app.lastFrame() ?? '').includes('then watched'))).toBe(true);
+  });
+
+  test('with no config folder above either, making the whole path and saving loads it', async () => {
+    const xdg = join(temp, 'deep', 'xdg');
+    const app = await startWithout(xdg);
+    mkdirSync(join(xdg, 'dash'), { recursive: true });
+    // Each new folder reloads and moves the watch one folder down.
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    writeFileSync(join(xdg, 'dash', 'config.yaml'), config('whole path made'));
+    expect(await within2s(() => (app.lastFrame() ?? '').includes('whole path made'))).toBe(true);
+  });
+
+  test('a config folder replaced while waiting is watched again', async () => {
+    const xdg = join(temp, 'replaced');
+    mkdirSync(join(xdg, 'dash'), { recursive: true });
+    const app = await startWithout(xdg);
+    rmSync(join(xdg, 'dash'), { recursive: true });
+    mkdirSync(join(xdg, 'dash'));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    writeFileSync(join(xdg, 'dash', 'config.yaml'), config('after replace'));
+    expect(await within2s(() => (app.lastFrame() ?? '').includes('after replace'))).toBe(true);
+  });
+
+  test('a config saved before watching starts is picked up when it does', () => {
+    const xdg = join(temp, 'early');
+    mkdirSync(join(xdg, 'dash'), { recursive: true });
+    const env = { XDG_CONFIG_HOME: xdg };
+    const source = fileConfigSource(findConfig({ env }), { find: () => findConfig({ env }) });
+    source.load();
+    writeFileSync(join(xdg, 'dash', 'config.yaml'), config('early'));
+    let calls = 0;
+    const stop = source.watch!(() => calls++);
+    expect(calls).toBe(1);
+    stop();
+  });
+
+  test('a config folder that cannot be read does not break watching', () => {
+    const locked = join(temp, 'locked');
+    mkdirSync(join(locked, 'xdg'), { recursive: true });
+    chmodSync(locked, 0o000);
+    try {
+      const dir = join(locked, 'xdg', 'dash');
+      const none = { kind: 'none', dir, suggested: join(dir, 'config.yaml') } as const;
+      const source = fileConfigSource(none, { find: () => none });
+      expect(() => source.watch!(() => {})()).not.toThrow();
+    } finally {
+      chmodSync(locked, 0o755);
+    }
   });
 });

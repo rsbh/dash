@@ -5,7 +5,7 @@ import { widgetTypes as builtInTypes } from '../widgets/registry.js';
 import type { AnyWidgetDef } from '../widgets/types.js';
 import { defaultConfig } from './default.js';
 import { loadConfigFile, type ConfigIssue } from './load.js';
-import { findConfig, type ConfigLocation } from './paths.js';
+import { CONFIG_NAMES, findConfig, type ConfigLocation } from './paths.js';
 import type { DashConfig } from './schema.js';
 import { watchDirectory } from './watch.js';
 
@@ -31,6 +31,17 @@ export function themesDir(location: ConfigLocation): string {
   return join(location.kind === 'file' ? dirname(location.path) : location.dir, 'themes');
 }
 
+/** A folder's inode; undefined when it is missing, not a folder, or cannot be read. */
+function dirIno(path: string): number | undefined {
+  try {
+    const stat = statSync(path, { throwIfNoEntry: false });
+    return stat?.isDirectory() ? stat.ino : undefined;
+  } catch {
+    // Watching is best effort: loading reports what is wrong with the folder.
+    return undefined;
+  }
+}
+
 /**
  * Loads custom themes, then the config (whose `theme:` must name one of them
  * or a built-in). While there is no config file, every load (for example `R`)
@@ -50,19 +61,71 @@ export function fileConfigSource(
   let stopThemes: (() => void) | undefined;
   /** The inode of the themes/ folder being watched; a replaced folder has a new one. */
   let themesIno: number | undefined;
+  /** While there is no config: watchers on the config folder and on its nearest existing ancestor. */
+  let stopWaitDir: (() => void) | undefined;
+  let waitDirIno: number | undefined;
+  let stopWaitAncestor: (() => void) | undefined;
+  let waitAncestor: string | undefined;
+
+  const stopWaiting = () => {
+    stopWaitDir?.();
+    stopWaitAncestor?.();
+    stopWaitDir = stopWaitAncestor = waitDirIno = waitAncestor = undefined;
+  };
+
+  // With no config yet, a new config file, or any folder on the way to it, reloads, and the
+  // reload looks for the file and moves the watchers on. The config folder is watched once
+  // it exists (again whenever the folder above sees it change); until then, the nearest
+  // folder above it that does.
+  const startWaiting = () => {
+    if (location.kind !== 'none' || !onChange || location.dir === '') return;
+    const { dir } = location;
+    const ino = dirIno(dir);
+    if (ino !== waitDirIno) {
+      stopWaitDir?.();
+      const names = new Set<string>(CONFIG_NAMES);
+      stopWaitDir =
+        ino === undefined
+          ? undefined
+          : watchDirectory(dir, onChange, undefined, (n) => names.has(n));
+      waitDirIno = ino;
+    }
+    let child = dir;
+    let ancestor = dirname(dir);
+    while (ancestor !== child && dirIno(ancestor) === undefined) {
+      child = ancestor;
+      ancestor = dirname(ancestor);
+    }
+    const key = `${ancestor}\0${dirIno(ancestor)}`;
+    if (key !== waitAncestor) {
+      stopWaitAncestor?.();
+      const next = basename(child);
+      const changed = onChange;
+      // The config folder came, went or was replaced: watch it afresh on the reload. Its
+      // inode cannot tell (Linux often gives a recreated folder the same number).
+      const onFolder = () => {
+        stopWaitDir?.();
+        stopWaitDir = waitDirIno = undefined;
+        changed();
+      };
+      stopWaitAncestor = watchDirectory(ancestor, onFolder, undefined, (n) => n === next);
+      waitAncestor = key;
+    }
+  };
 
   // The config folder is watched for the config file and for themes/ itself, so creating
   // themes/ later triggers a reload, and that reload starts watching the files inside it.
   const startWatching = () => {
-    if (location.kind !== 'file' || !onChange) return;
+    if (location.kind === 'none') return startWaiting();
+    stopWaiting();
+    if (!onChange) return;
     const dir = themesDir(location);
     if (!stopFile) {
       const names = new Set([basename(location.path), basename(dir)]);
       stopFile = watchDirectory(dirname(location.path), onChange, undefined, (n) => names.has(n));
     }
     // fs.watch follows the folder's inode, so a removed or replaced themes/ needs a new watcher.
-    const stat = statSync(dir, { throwIfNoEntry: false });
-    const ino = stat?.isDirectory() ? stat.ino : undefined;
+    const ino = dirIno(dir);
     if (ino !== themesIno) {
       stopThemes?.();
       stopThemes = ino === undefined ? undefined : watchDirectory(dir, onChange);
@@ -70,6 +133,7 @@ export function fileConfigSource(
     }
   };
   const stopWatching = () => {
+    stopWaiting();
     stopFile?.();
     stopThemes?.();
     stopFile = stopThemes = themesIno = undefined;
@@ -96,6 +160,8 @@ export function fileConfigSource(
     watch(listener) {
       onChange = listener;
       startWatching();
+      // A config saved between the first load and now made no event: look once more.
+      if (location.kind === 'none' && find().kind === 'file') listener();
       return () => {
         stopWatching();
         onChange = undefined;

@@ -103,11 +103,13 @@ describe('App shell', () => {
 
 describe('App body', () => {
   test('no config: the default layout suggests dash init, and says where the file goes', () => {
-    const source = fileConfigSource({
+    const none = {
       kind: 'none',
       suggested: `${process.env.HOME}/.config/dash/config.yaml`,
       dir: '',
-    });
+    } as const;
+    // Never the real lookup: this machine may have a config.
+    const source = fileConfigSource(none, { find: () => none });
     const frame = renderApp(source).frame();
     expect(frame).toContain('Clock');
     expect(frame.replaceAll('\n', ' ')).toContain('~/.config/dash/config.yaml');
