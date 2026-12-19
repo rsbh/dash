@@ -11,9 +11,10 @@ const checksums = [
 ].join('\n');
 
 describe('homebrew formula', () => {
-  test('fills in the version, each URL and its checksum', async () => {
+  test('fills in each URL and its checksum; the version comes from the URL', async () => {
     const formula = await renderFormula({ version: 'v0.2.0', checksums });
-    expect(formula).toContain('version "0.2.0"');
+    // brew audit rejects a version line that the URL already gives.
+    expect(formula).not.toMatch(/^\s*version /m);
     expect(formula).toContain(
       'url "https://github.com/rsbh/dash/releases/download/v0.2.0/dash-darwin-arm64.tar.gz"\n      sha256 "' +
         sum(1),
