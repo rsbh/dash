@@ -465,6 +465,9 @@ describe('live theme reload', () => {
       <App terminal={noTerminal} version="0.1.0" source={source} monochrome={false} />,
     );
     expect(app.lastFrame()).toContain(fg('#111111'));
+    // The app starts watching in an effect, after the first frame: a save before
+    // then is never seen. A slow runner can take that long.
+    await tick(300);
     writeFileSync(join(configDir, 'themes', 'night.yaml'), 'extends: dark\naccent: "#222222"\n');
     const end = Date.now() + 2000;
     while (Date.now() < end && !(app.lastFrame() ?? '').includes(fg('#222222'))) await tick(25);
@@ -493,6 +496,8 @@ describe('themes folder created later', () => {
       expect(app.lastFrame()).toContain(fg(hex));
     };
 
+    // As above: let the app start watching before anything changes.
+    await tick(300);
     // Create themes/ with a theme, then point the config at it: no R pressed.
     mkdirSync(join(configDir, 'themes'));
     writeFileSync(join(configDir, 'themes', 'late.yaml'), 'extends: dark\naccent: "#333333"\n');
