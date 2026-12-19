@@ -2,7 +2,7 @@ import { Box, Text } from 'ink';
 import { useEffect, useRef, useState } from 'react';
 import type { Key } from 'ink';
 import { useTheme, type UiTheme } from '../../theme/context.js';
-import { useWidgetInput } from '../input.js';
+import { useListMouse, useWidgetInput } from '../input.js';
 import type { KeyHint, Size, WidgetCtx, WidgetProps } from '../types.js';
 import { ResourceView } from '../use-resource.js';
 import type { CheckState, Pr, PrData, ReviewState } from './api.js';
@@ -221,22 +221,28 @@ function List({
     }
   };
 
-  useWidgetInput((input, key) => {
-    setNotice(undefined);
-    const open = pending.current.menu;
-    if (open) return menuKey(open, input, key);
+  /** The selected PR keys and clicks build on, ahead of the next redraw. */
+  const indexNow = () => {
     const now = pending.current;
     // Its PR gone (a refresh, never a key): what the screen selected in its place.
     const find = (k: string | undefined) => prs.findIndex((pr) => keyOf(pr) === k);
     const byKey = find(now.key) === -1 ? find(selection.key) : find(now.key);
-    const at = byKey === -1 ? Math.max(0, Math.min(now.index, prs.length - 1)) : byKey;
-    const move = (to: number) => {
-      now.index = to;
-      now.key = prs[to] && keyOf(prs[to]);
-      // Now, not after the redraw: an action key right behind this one acts on it.
-      ctx.setSelection(placeholders(prs[to]));
-      select(to);
-    };
+    return byKey === -1 ? Math.max(0, Math.min(now.index, prs.length - 1)) : byKey;
+  };
+  const move = (to: number) => {
+    const now = pending.current;
+    now.index = to;
+    now.key = prs[to] && keyOf(prs[to]);
+    // Now, not after the redraw: an action key right behind this one acts on it.
+    ctx.setSelection(placeholders(prs[to]));
+    select(to);
+  };
+
+  useWidgetInput((input, key) => {
+    setNotice(undefined);
+    const open = pending.current.menu;
+    if (open) return menuKey(open, input, key);
+    const at = indexNow();
     if (input === 'j' || key.downArrow) return move(Math.min(prs.length - 1, at + 1));
     if (input === 'k' || key.upArrow) return move(Math.max(0, at - 1));
     const current = prs[at];
@@ -247,11 +253,23 @@ function List({
     if (input === 's') return ctx.startWork(storyFromPr(current));
   });
 
-  if (menu) return <PrMenu menu={menu} choices={menuChoices(menu.pr, ctx)} size={size} />;
-
   const rows = Math.max(0, size.h - (notice ? 1 : 0));
   // Scroll so the selection stays in view.
   const first = Math.min(Math.max(0, index - rows + 1), Math.max(0, prs.length - rows));
+
+  // The menu keeps its number keys; clicks wait until it closes.
+  useListMouse({
+    rowAt: (y) => (y >= 0 && y < rows && first + y < prs.length ? first + y : undefined),
+    selected: indexNow,
+    select: (to) => {
+      setNotice(undefined);
+      move(to);
+    },
+    step: (by) => move(Math.max(0, Math.min(prs.length - 1, indexNow() + by))),
+    ignore: () => pending.current.menu !== undefined,
+  });
+
+  if (menu) return <PrMenu menu={menu} choices={menuChoices(menu.pr, ctx)} size={size} />;
   const muted = { color: ui.color.muted, dimColor: ui.monochrome };
   return (
     <Box flexDirection="column" width={size.w}>

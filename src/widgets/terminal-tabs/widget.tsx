@@ -1,7 +1,7 @@
 import { Box, Text } from 'ink';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme, type UiTheme } from '../../theme/context.js';
-import { useWidgetInput } from '../input.js';
+import { useListMouse, useWidgetInput } from '../input.js';
 import type { KeyHint, WidgetProps } from '../types.js';
 import { ResourceView } from '../use-resource.js';
 import type { TerminalTabsData } from './data.js';
@@ -162,6 +162,25 @@ function List({
     );
   };
 
+  /** The list keys and clicks act on, and the selected tab in it, ahead of the next redraw. */
+  const selectionNow = () => {
+    const now = pending.current;
+    const list = filterRows(all, now.filter);
+    const find = (k: string | undefined) => list.findIndex((r) => r.key === k);
+    // Its tab gone (a refresh, never a key): what the screen selected in its place.
+    const byKey = find(now.key) === -1 ? find(selection.key) : find(now.key);
+    const at = byKey === -1 ? Math.max(0, Math.min(now.index, list.length - 1)) : byKey;
+    return { list, at };
+  };
+  const moveTo = (list: readonly TabRow[], to: number) => {
+    const row = list[to];
+    const now = pending.current;
+    now.key = row?.key;
+    now.index = to;
+    setSelection({ key: row?.key, index: to });
+    publish(row);
+  };
+
   useWidgetInput((input, key) => {
     const now = pending.current;
     const current = now.mode;
@@ -209,18 +228,8 @@ function List({
     }
 
     setNotice(undefined);
-    const list = filterRows(all, now.filter);
-    const find = (k: string | undefined) => list.findIndex((r) => r.key === k);
-    // Its tab gone (a refresh, never a key): what the screen selected in its place.
-    const byKey = find(now.key) === -1 ? find(selection.key) : find(now.key);
-    const at = byKey === -1 ? Math.max(0, Math.min(now.index, list.length - 1)) : byKey;
-    const move = (to: number) => {
-      const row = list[to];
-      now.key = row?.key;
-      now.index = to;
-      setSelection({ key: row?.key, index: to });
-      publish(row);
-    };
+    const { list, at } = selectionNow();
+    const move = (to: number) => moveTo(list, to);
     if (input === 'j' || key.downArrow) return move(Math.min(list.length - 1, at + 1));
     if (input === 'k' || key.upArrow) return move(Math.max(0, at - 1));
     if (input === '/') return setMode({ kind: 'filter' });
@@ -259,6 +268,26 @@ function List({
     Math.max(0, at - shown + 1, Math.min(at - headerAbove, Math.max(0, at - shown + 1))),
     Math.max(0, lines.length - shown),
   );
+
+  useListMouse({
+    // Group headers are not tabs: a click there selects nothing.
+    rowAt: (y) => {
+      const line = y >= 0 && y < shown ? lines[first + y] : undefined;
+      if (line?.kind !== 'tab') return undefined;
+      const to = rows.findIndex((r) => r.key === line.row.key);
+      return to === -1 ? undefined : to;
+    },
+    selected: () => selectionNow().at,
+    select: (to) => {
+      setNotice(undefined);
+      moveTo(selectionNow().list, to);
+    },
+    step: (by) => {
+      const { list, at: from } = selectionNow();
+      moveTo(list, Math.max(0, Math.min(list.length - 1, from + by)));
+    },
+    ignore: () => pending.current.mode.kind !== 'list',
+  });
 
   return (
     <Box flexDirection="column">

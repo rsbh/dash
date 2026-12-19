@@ -2,7 +2,7 @@ import { Box, Text, useApp, useInput, useWindowSize } from 'ink';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { disabledHint, runAction } from './actions/run.js';
 import type { ActionItem } from './actions/template.js';
-import { Footer } from './components/footer.js';
+import { Footer, footerLayout } from './components/footer.js';
 import type { Status } from './components/status-line.js';
 import { Header } from './components/header.js';
 import { formatIssue, type ConfigIssue } from './config/load.js';
@@ -21,7 +21,11 @@ import { createSystem, type WidgetSystem } from './system/system.js';
 import { createDataContext } from './widgets/context.js';
 import { widgetTypes as builtInTypes } from './widgets/registry.js';
 import { createHost } from './widgets/requirements.js';
-import { keyName } from './widgets/input.js';
+import { keyName, type WidgetMouseHandler } from './widgets/input.js';
+import { clickTracker } from './mouse/clicks.js';
+import { hintKeys, hitTest, shiftAreas, type WidgetArea } from './mouse/hit.js';
+import type { MouseReport } from './mouse/parse.js';
+import type { MouseSource } from './mouse/terminal.js';
 import type { AnyWidgetDef, KeyHint } from './widgets/types.js';
 import { StartWorkDialog, type DialogRequest } from './start-work/dialog.js';
 import { startWork as runStartWork, type Decision } from './start-work/flow.js';
@@ -47,6 +51,8 @@ const DEFAULT_COLUMNS = 80;
 const DEFAULT_ROWS = 24;
 /** The header (with the status) and the footer take a line each. */
 const CHROME_ROWS = 2;
+/** The header, above the grid. */
+const HEADER_ROWS = 1;
 
 const QUIT: KeyHint = { key: 'q', label: 'quit' };
 const GRID_HINTS: readonly KeyHint[] = [
@@ -173,6 +179,8 @@ export type AppProps = {
    * background, unless the config says `updates.check: false`.
    */
   checkForUpdate?: () => Promise<string | undefined>;
+  /** Mouse reports and the terminal's reporting; left out (or `--no-mouse`), dash ignores the mouse. */
+  mouse?: MouseSource;
 };
 
 const DEFAULT_TERMINAL: TerminalConfig = { adapter: 'auto' };
@@ -190,6 +198,7 @@ export function App({
   run = runProgram,
   control,
   checkForUpdate,
+  mouse,
 }: AppProps) {
   const { exit } = useApp();
   const size = useWindowSize();
@@ -400,6 +409,42 @@ export function App({
     [config, adapter, projects, run, env],
   );
 
+  // The mouse: on unless the config turns it off. Reporting is on only while
+  // dash shows, so the shell gets its clicks back on exit.
+  const mouseOn = mouse !== undefined && (config?.mouse ?? true);
+  useEffect(() => {
+    if (!mouse || !mouseOn) return;
+    mouse.setReporting(true);
+    return () => mouse.setReporting(false);
+  }, [mouse, mouseOn]);
+  const widgetAreas = useRef<readonly WidgetArea[]>([]);
+  const reportAreas = useCallback((areas: readonly WidgetArea[]) => {
+    widgetAreas.current = areas;
+  }, []);
+  const mouseHandlers = useRef(new Map<string, WidgetMouseHandler>());
+  const registerMouse = useCallback((id: string, handler: WidgetMouseHandler) => {
+    mouseHandlers.current.set(id, handler);
+    return () => {
+      if (mouseHandlers.current.get(id) === handler) mouseHandlers.current.delete(id);
+    };
+  }, []);
+  // Enter for a widget a click just focused: sent once that focus is on screen,
+  // so the widget's own key handler (not the one focused before) gets it.
+  const enterFor = useRef<string | undefined>(undefined);
+  const [, setEnterAsked] = useState(0);
+  const pressEnter = useCallback((id: string) => {
+    enterFor.current = id;
+    setEnterAsked((n) => n + 1);
+  }, []);
+  const clicks = useRef(clickTracker());
+
+  useEffect(() => {
+    const id = enterFor.current;
+    if (id === undefined) return;
+    enterFor.current = undefined;
+    if (id === focused && dialog === undefined) mouse?.press('\r');
+  });
+
   const focusedWidget = config?.widgets.find((w) => w.id === focused);
   const bindings = Object.entries(focusedWidget?.actions ?? {});
   const runBound = (actionName: string) => {
@@ -604,6 +649,55 @@ export function App({
       ]
     : [QUIT, { key: 'R', label: 'reload config' }, { key: 'T', label: 'theme' }];
 
+  const footerAside = updatesOn ? updateHint : undefined;
+
+  /** One mouse report: a click on a hint, a title or a widget, or a wheel turn over one. */
+  const handleMouse = (report: MouseReport) => {
+    if (!mouseOn) return;
+    const screen = {
+      areas: shiftAreas(widgetAreas.current, HEADER_ROWS + (banner ? 1 : 0)),
+      footerRow: rows - 1,
+      hints: footerLayout(hints, columns, footerAside).placed,
+    };
+    // The grid ignores the mouse while a widget takes text or a dialog is open.
+    const gridBlocked = !config || dialog !== undefined || textEntryNow.current !== undefined;
+    if (report.kind === 'wheel') {
+      if (gridBlocked || (report.direction !== 'up' && report.direction !== 'down')) return;
+      const hit = hitTest(screen, report.x, report.y);
+      if (hit.kind === 'none' || hit.kind === 'hint') return;
+      const at = hit.kind === 'content' ? { x: hit.x, y: hit.y } : { x: -1, y: -1 };
+      mouseHandlers.current.get(hit.id)?.(
+        { kind: 'wheel', direction: report.direction, ...at },
+        { pressEnter: () => pressEnter(hit.id) },
+      );
+      return;
+    }
+    const click = clicks.current(report);
+    if (!click) return;
+    const hit = hitTest(screen, click.x, click.y);
+    if (hit.kind === 'hint') {
+      const keys = hit.hint.disabled === undefined ? hintKeys(hit.hint.key) : undefined;
+      if (keys !== undefined) mouse?.press(keys);
+      return;
+    }
+    if (gridBlocked || hit.kind === 'none') return;
+    setFocusedId(hit.id);
+    if (hit.kind === 'title' && click.kind === 'double') {
+      setZoomedId(zoomed === undefined ? hit.id : undefined);
+    }
+    if (hit.kind === 'content') {
+      mouseHandlers.current.get(hit.id)?.(
+        { kind: click.kind, x: hit.x, y: hit.y },
+        { pressEnter: () => pressEnter(hit.id) },
+      );
+    }
+  };
+  const mouseRef = useRef(handleMouse);
+  useEffect(() => {
+    mouseRef.current = handleMouse;
+  });
+  useEffect(() => mouse?.onMouse((report) => mouseRef.current(report)), [mouse]);
+
   return (
     <ThemeProvider name={themeName} theme={theme} monochrome={monochrome}>
       <Box flexDirection="column" width={columns} height={rows}>
@@ -634,6 +728,9 @@ export function App({
             setTextEntry={setTextEntry}
             startWork={startWork}
             inputBlocked={dialog !== undefined}
+            reportAreas={reportAreas}
+            registerMouse={mouseOn ? registerMouse : undefined}
+            pressEnter={mouseOn ? pressEnter : undefined}
             overlay={
               dialog
                 ? {
@@ -647,7 +744,7 @@ export function App({
           <ConfigErrors issues={issues} />
         )}
         {notice ? <NoticeBanner notice={notice} width={columns} /> : null}
-        <Footer hints={hints} width={columns} aside={updatesOn ? updateHint : undefined} />
+        <Footer hints={hints} width={columns} aside={footerAside} />
       </Box>
     </ThemeProvider>
   );

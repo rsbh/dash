@@ -10,6 +10,7 @@ export function defaultConfig(suggestedPath: string, home?: string): DashConfig 
     actions: {},
     startWork: defaultStartWork(),
     updates: { check: true },
+    mouse: true,
     grid: { columns: [1, 2], rows: 1, gap: 0 },
     widgets: [
       {

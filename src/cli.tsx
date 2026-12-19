@@ -16,6 +16,8 @@ import { runtimeDir } from './control/runtime.js';
 import { installMethod, runningFrom, upgradeCommandFor } from './install/method.js';
 import { findProgram } from './terminal/exec.js';
 import { checkForUpdate, updateCachePath, updateCheckDisabled } from './install/update.js';
+import { MouseStdin } from './mouse/stdin.js';
+import { terminalMouse } from './mouse/terminal.js';
 
 /** The footer hint for a newer release: `0.4.0 available: <upgrade command>`. */
 async function updateHint(): Promise<string | undefined> {
@@ -68,6 +70,15 @@ async function main(): Promise<number> {
     return 1;
   }
 
+  // Ink reads keys from a stdin with the mouse reports taken out; dash reads those.
+  // With --no-mouse, Ink reads the terminal as it is and nothing asks for reports.
+  const mouseStdin = outcome.mouse ? new MouseStdin(process.stdin) : undefined;
+  const mouse = mouseStdin
+    ? terminalMouse(mouseStdin, (text) => process.stdout.write(text))
+    : undefined;
+  // However dash ends (a crash included), the shell must not get mouse reports.
+  if (mouse) process.on('exit', mouse.stop);
+
   const instance = render(
     <App
       version={version}
@@ -79,10 +90,12 @@ async function main(): Promise<number> {
       )}
       control={controlStarter({ dir: runtimeDir(), id: instanceId(), version })}
       checkForUpdate={updateCheckDisabled() ? undefined : updateHint}
+      mouse={mouse}
     />,
     {
       exitOnCtrlC: true,
       alternateScreen: true,
+      ...(mouseStdin ? { stdin: mouseStdin as unknown as NodeJS.ReadStream } : {}),
     },
   );
   // A closed pane (SIGHUP) or a kill (SIGTERM): unmount, so the dashboard
@@ -91,6 +104,7 @@ async function main(): Promise<number> {
     process.once(signal, () => instance.unmount());
   }
   await instance.waitUntilExit();
+  mouse?.stop();
   return 0;
 }
 

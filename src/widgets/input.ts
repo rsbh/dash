@@ -1,5 +1,24 @@
 import { useInput, type Key } from 'ink';
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
+
+/** A click, double-click or wheel turn on a widget, at a cell of its content area (0, 0 at the top left). */
+export type WidgetMouseEvent =
+  | { kind: 'click' | 'double'; x: number; y: number }
+  | { kind: 'wheel'; direction: 'up' | 'down'; x: number; y: number };
+
+/** What a widget can do from a mouse handler. */
+export type WidgetMouseActions = {
+  /** Acts as if Enter was pressed on the widget: bound actions, menus and all. */
+  pressEnter: () => void;
+};
+
+export type WidgetMouseHandler = (event: WidgetMouseEvent, actions: WidgetMouseActions) => void;
+
+/** How the grid reaches one widget's mouse handler. */
+export type WidgetMouse = {
+  register: (handler: WidgetMouseHandler) => () => void;
+  pressEnter: () => void;
+};
 
 /** Set by the grid around each widget. */
 export const WidgetInputContext = createContext<{
@@ -11,6 +30,8 @@ export const WidgetInputContext = createContext<{
   capturesText?: boolean;
   /** Whether it is taking text now, ahead of the next render. */
   takingText?: () => boolean;
+  /** Mouse events for this widget; absent when dash does not read the mouse. */
+  mouse?: WidgetMouse;
 }>({ focused: false, capturesArrows: false });
 
 /** The name an action binding uses for a key press: `enter`, `space` or the character. */
@@ -50,4 +71,69 @@ export function useWidgetInput(handler: (input: string, key: Key) => void): void
     },
     { isActive: focused },
   );
+}
+
+/**
+ * Mouse events on this widget, focused or not. A click also focuses the
+ * widget (the app does that); the handler gets the event after.
+ */
+export function useWidgetMouse(handler: WidgetMouseHandler): void {
+  const { mouse } = useContext(WidgetInputContext);
+  const latest = useRef(handler);
+  useEffect(() => {
+    latest.current = handler;
+  });
+  useEffect(() => mouse?.register((event, actions) => latest.current(event, actions)), [mouse]);
+}
+
+/**
+ * How a list widget's rows answer the mouse; see useListMouse. A row is
+ * whatever the widget selects by: an index, or an id.
+ */
+export type ListMouse<Row = number> = {
+  /** The row drawn at content cell (`x`, `y`), or undefined (a header, a blank, past the end). */
+  rowAt: (y: number, x: number) => Row | undefined;
+  /** The selected row now. */
+  selected: () => Row | undefined;
+  /** Selects a row, as the arrow keys would have. */
+  select: (row: Row) => void;
+  /** One row down (1) or up (-1), as `j` and `k` do. */
+  step: (by: 1 | -1) => void;
+  /** Whether to leave the mouse alone now (taking text, a menu open). */
+  ignore?: () => boolean;
+};
+
+/**
+ * Clicks and the wheel for a list: a click selects a row; a click on the row
+ * already selected in the focused widget, or a double-click, also presses
+ * Enter on it. The wheel moves the selection.
+ */
+export function useListMouse<Row = number>(list: ListMouse<Row>): void {
+  const { focused } = useContext(WidgetInputContext);
+  // The last click: a double-click is its second half, in the same cell.
+  const lastClick = useRef<{ row: Row; x: number; y: number; acted: boolean } | undefined>(
+    undefined,
+  );
+  useWidgetMouse((event, { pressEnter }) => {
+    if (list.ignore?.()) return;
+    if (event.kind === 'wheel') return list.step(event.direction === 'down' ? 1 : -1);
+    const first = lastClick.current;
+    lastClick.current = undefined;
+    if (event.kind === 'click') {
+      const row = list.rowAt(event.y, event.x);
+      if (row === undefined) return;
+      const act = focused && row === list.selected();
+      list.select(row);
+      lastClick.current = { row, x: event.x, y: event.y, acted: act };
+      if (act) pressEnter();
+      return;
+    }
+    // The row the first click picked, even if the list scrolled since; Enter
+    // once per double-click, so not again if that click already pressed it.
+    const half = first && first.x === event.x && first.y === event.y ? first : undefined;
+    const row = half ? half.row : list.rowAt(event.y, event.x);
+    if (row === undefined) return;
+    list.select(row);
+    if (!half?.acted) pressEnter();
+  });
 }

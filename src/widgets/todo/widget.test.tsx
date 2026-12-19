@@ -303,6 +303,48 @@ describe('todo widget', () => {
     expect(selections.at(-1)).toBeUndefined();
   });
 
+  test('a click selects an item, so keys act on it; a second click presses Enter', async () => {
+    const ui = renderWidget(todo, { fixture: fixture('default') });
+    await tick();
+    ui.mouse({ kind: 'click', x: 4, y: 2 });
+    expect(ui.enters()).toBe(0);
+    for (const key of ['d', 'd']) ui.stdin.write(key);
+    await tick(80);
+    expect(ui.lastFrame()).not.toContain('Reply to the CodeRabbit comments');
+    ui.mouse({ kind: 'click', x: 4, y: 0 });
+    ui.mouse({ kind: 'click', x: 4, y: 0 });
+    expect(ui.enters()).toBe(1);
+  });
+
+  test('a click picks the item drawn there, though a delete is not drawn yet', async () => {
+    const ui = renderWidget(todo, { fixture: fixture('default') });
+    await tick();
+    // The first item is deleted, but the screen still shows it, so the second
+    // line still shows "Write the weather widget".
+    ui.stdin.write('d');
+    ui.stdin.write('d');
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(ui.lastFrame()).toContain('Review the widget contract PR');
+    ui.mouse({ kind: 'click', x: 4, y: 1 });
+    await tick(80);
+    ui.stdin.write('e');
+    await tick();
+    expect(ui.lastFrame()).toContain('edit: Write the weather widget');
+  });
+
+  test('the wheel moves the selection; clicks wait while typing', async () => {
+    const ui = renderWidget(todo, { fixture: fixture('default') });
+    await tick();
+    ui.mouse({ kind: 'wheel', direction: 'down', x: 0, y: 0 });
+    for (const key of ['d', 'd']) ui.stdin.write(key);
+    await tick(80);
+    expect(ui.lastFrame()).not.toContain('Write the weather widget');
+    ui.stdin.write('a');
+    await tick();
+    ui.mouse({ kind: 'double', x: 0, y: 0 });
+    expect(ui.enters()).toBe(0);
+  });
+
   test('Backspace removes a whole character', () => {
     expect(dropLastCharacter('Call 🚀')).toBe('Call ');
     expect(dropLastCharacter('café')).toBe('caf');

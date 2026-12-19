@@ -406,6 +406,37 @@ describe('keys', () => {
   });
 });
 
+describe('the mouse on the board', () => {
+  test('a click picks the card under it in any column; a second presses Enter', async () => {
+    const { ctx, copied } = recording();
+    const ui = renderWidget(linearBoard, {
+      fixture: fixture('default'),
+      ctx,
+      size: { w: 140, h: 12 },
+    });
+    await tick();
+    const drawn = (ui.lastFrame() ?? '').split('\n');
+    // In content cells: inside the frame's border.
+    const cellOf = (text: string) => {
+      const y = drawn.findIndex((l) => l.includes(text));
+      return { x: Array.from(drawn[y]!.slice(0, drawn[y]!.indexOf(text))).length - 1, y: y - 1 };
+    };
+    // A column name is not a card.
+    ui.mouse({ kind: 'double', ...cellOf('In Progress') });
+    expect(ui.enters()).toBe(0);
+    ui.mouse({ kind: 'click', ...cellOf('OPS-9') });
+    ui.stdin.write('y');
+    await tick();
+    expect(copied).toEqual(['OPS-9']);
+    ui.mouse({ kind: 'click', ...cellOf('OPS-9') });
+    expect(ui.enters()).toBe(1);
+    ui.mouse({ kind: 'wheel', direction: 'up', x: 0, y: 0 });
+    ui.stdin.write('y');
+    await tick();
+    expect(copied.at(-1)).toBe('ENG-118');
+  });
+});
+
 /** A one-card column's card. */
 const wideCard = (n: number) => ({
   identifier: `A-${n}`,

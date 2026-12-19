@@ -84,6 +84,14 @@ you save. Keys: `f` next fixture, `l` loading, `m` empty, `e` error, `s` tiny
 - **Component** (`widget.tsx`): draw within `size` (the inner size in cells). Take
   colors from `useTheme()` only. Use `useWidgetInput` for keys, `ctx.setKeyHints`
   for the footer, and `ctx.setSelection` so actions can use the selected item.
+- **Mouse** (optional): `useWidgetMouse((event, { pressEnter }) => …)` gets
+  clicks, double-clicks and wheel turns over the widget, focused or not, at
+  `event.x`, `event.y` inside its content area (0, 0 is the first cell of the
+  first line). dash focuses the widget on a click before the handler runs.
+  `pressEnter()` acts as Enter, bound actions included. A list can use
+  `useListMouse({ rowAt, selected, select, step, ignore })` instead: a click
+  selects a row, a click on the selected row or a double-click presses Enter,
+  and the wheel moves the selection.
 - **Fixtures**: one per interesting case (`default.json`, `busy.json`, …), each
   `{ "options": { … }, "data": … }`. `data` is what `load` returns.
 - **Tests** (`widget.test.tsx`): render with `renderWidget(def, { fixture })` from

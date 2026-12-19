@@ -13,6 +13,7 @@ import {
 } from '../../src/terminal/types.js';
 import { builtinCatalog, themeNames } from '../../src/theme/load.js';
 import { useWidgetInput } from '../../src/widgets/input.js';
+import type { MouseReport } from '../../src/mouse/parse.js';
 import { widgetTypes as builtIn } from '../../src/widgets/registry.js';
 import { defineWidget, type AnyWidgetDef } from '../../src/widgets/types.js';
 import { useResource, ResourceView } from '../../src/widgets/use-resource.js';
@@ -138,4 +139,35 @@ export function recordingAdapter(
     closeTab: record('closeTab') as TerminalAdapter['closeTab'],
   };
   return { adapter, calls };
+}
+
+/** A MouseSource for tests: `send` plays reports; `press` types into the app. */
+export function fakeMouse() {
+  const listeners = new Set<(report: MouseReport) => void>();
+  const fake = {
+    reporting: [] as boolean[],
+    typeInto: undefined as ((keys: string) => void) | undefined,
+    onMouse(listener: (report: MouseReport) => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    setReporting(on: boolean) {
+      fake.reporting.push(on);
+    },
+    press(keys: string) {
+      fake.typeInto?.(keys);
+    },
+    send(report: MouseReport) {
+      for (const listener of listeners) listener(report);
+    },
+    /** A left click (press and release) at a screen cell. */
+    click(x: number, y: number) {
+      const base = { button: 'left', x, y, shift: false, meta: false, ctrl: false } as const;
+      fake.send({ kind: 'press', ...base });
+      fake.send({ kind: 'release', ...base });
+    },
+  };
+  return fake;
 }

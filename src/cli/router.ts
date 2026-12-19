@@ -1,5 +1,6 @@
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import {
+  DASHBOARD_FLAGS,
   SHARED_FLAGS,
   YES_FLAG,
   type AnyCommand,
@@ -28,7 +29,7 @@ export type RouterIO = {
 export type RouteOutcome =
   | { kind: 'exit'; code: number }
   /** No command: the caller opens the dashboard with these options. */
-  | { kind: 'tui'; shared: SharedOptions };
+  | { kind: 'tui'; shared: SharedOptions; mouse: boolean };
 
 function toParseOptions(flags: FlagSpecs): ParseArgsOptionsConfig {
   return Object.fromEntries(
@@ -138,7 +139,11 @@ async function runTopLevel(argv: string[], io: RouterIO): Promise<RouteOutcome> 
   let json = hasFlag(argv, '--json');
   let verbose = hasFlag(argv, '--verbose');
   try {
-    const flags = { ...SHARED_FLAGS, version: { type: 'boolean', description: '' } } as FlagSpecs;
+    const flags = {
+      ...SHARED_FLAGS,
+      ...DASHBOARD_FLAGS,
+      version: { type: 'boolean', description: '' },
+    } as FlagSpecs;
     const { values, positionals } = parseOrThrow(argv, flags, true);
     json = values.json === true;
     verbose = values.verbose === true;
@@ -159,7 +164,7 @@ async function runTopLevel(argv: string[], io: RouterIO): Promise<RouteOutcome> 
       print(io, json, { text: io.version, data: { version: io.version } });
       return { kind: 'exit', code: EXIT_OK };
     }
-    return { kind: 'tui', shared: sharedOptions(values, io) };
+    return { kind: 'tui', shared: sharedOptions(values, io), mouse: values['no-mouse'] !== true };
   } catch (error) {
     return { kind: 'exit', code: printError(error, io, json, verbose) };
   }

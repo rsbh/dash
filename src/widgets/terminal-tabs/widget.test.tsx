@@ -219,6 +219,32 @@ describe('the widget', () => {
     await eventually(() => expect(frame()).toContain('Showing server'));
   });
 
+  test('a click selects a tab, a second shows it; group headers are not tabs', async () => {
+    const { ui, calls, frame } = start();
+    await tick();
+    const lines = frame().split('\n');
+    // Content lines start below the frame's top border.
+    const y = (text: string) => lines.findIndex((l) => l.includes(text)) - 1;
+    ui.mouse({ kind: 'double', x: 2, y: y('api (2)') });
+    expect(ui.enters()).toBe(0);
+    ui.mouse({ kind: 'click', x: 4, y: y('server') });
+    ui.mouse({ kind: 'click', x: 4, y: y('server') });
+    await eventually(() =>
+      expect(calls).toEqual([{ op: 'focus', ref: expect.objectContaining({ id: 'tab-2' }) }]),
+    );
+  });
+
+  test('the wheel moves down the tabs as drawn, past group headers', async () => {
+    const { ui, press, frame } = start();
+    await tick();
+    for (let i = 0; i < 2; i++) ui.mouse({ kind: 'wheel', direction: 'down', x: 0, y: 0 });
+    await press('x');
+    expect(frame()).toContain('Close review? [y/N]');
+    // The prompt has the widget's attention: clicks wait.
+    ui.mouse({ kind: 'double', x: 4, y: 1 });
+    expect(ui.enters()).toBe(0);
+  });
+
   test('x asks, and closes only after y', async () => {
     const { calls, press, frame } = start();
     await press('x');

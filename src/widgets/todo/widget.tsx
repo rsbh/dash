@@ -1,7 +1,7 @@
 import { Box, Text } from 'ink';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme, type UiTheme } from '../../theme/context.js';
-import { useWidgetInput } from '../input.js';
+import { useListMouse, useWidgetInput } from '../input.js';
 import type { KeyHint, WidgetProps } from '../types.js';
 import { ResourceView } from '../use-resource.js';
 import type { TodoOptions } from './options.js';
@@ -171,6 +171,21 @@ function TodoList({
     });
   };
 
+  /** The list keys and clicks act on, and the selected item in it, ahead of the next redraw. */
+  const current = () => {
+    const now = pending.current;
+    const list = visibleItems(pendingList.current(), options.showDone);
+    const byId = list.findIndex((i) => i.id === now.id);
+    const at = byId === -1 ? Math.max(0, Math.min(now.index, list.length - 1)) : byId;
+    return { list, at };
+  };
+  /** Moves the selection, which also drops a pending delete. */
+  const moveTo = (list: readonly TodoItem[], to: number) => {
+    pending.current.confirm = undefined;
+    setConfirmDelete(undefined);
+    setSelected(list, to);
+  };
+
   useWidgetInput((input, key) => {
     // From `pending`, not this render: keys can come faster than redraws.
     const now = pending.current;
@@ -192,10 +207,8 @@ function TodoList({
       // A paste can bring several characters, and line breaks.
       return setDraft((d) => d + input.replaceAll(/[\r\n]+/g, ' '));
     }
-    const list = visibleItems(pendingList.current(), options.showDone);
-    const byId = list.findIndex((i) => i.id === now.id);
-    const at = byId === -1 ? Math.max(0, Math.min(now.index, list.length - 1)) : byId;
-    const current = list[at];
+    const { list, at } = current();
+    const item = list[at];
     const deleting = now.confirm;
     now.confirm = undefined;
     setConfirmDelete(undefined);
@@ -205,20 +218,20 @@ function TodoList({
       setDraft('');
       return setMode({ kind: 'add' });
     }
-    if (!current) return;
-    if (input === ' ') return save(changes.advance(current.id));
+    if (!item) return;
+    if (input === ' ') return save(changes.advance(item.id));
     if (input === 'e') {
-      setDraft(current.text);
-      return setMode({ kind: 'edit', id: current.id });
+      setDraft(item.text);
+      return setMode({ kind: 'edit', id: item.id });
     }
     if (input === 'd') {
-      if (deleting === current.id) {
+      if (deleting === item.id) {
         // Whatever takes its place is selected next.
         setSelected(list, at, undefined);
-        return save(changes.remove(current.id));
+        return save(changes.remove(item.id));
       }
-      now.confirm = current.id;
-      return setConfirmDelete(current.id);
+      now.confirm = item.id;
+      return setConfirmDelete(item.id);
     }
   });
 
@@ -227,6 +240,25 @@ function TodoList({
   // Scroll so the selection stays in view.
   const first = Math.min(Math.max(0, index - rows + 1), Math.max(0, items.length - rows));
   const shown = items.slice(first, first + rows);
+
+  // By id: while a save is in flight, the list keys use can differ from the one drawn.
+  useListMouse<string>({
+    rowAt: (y) => (y >= 0 && y < rows ? shown[y]?.id : undefined),
+    selected: () => {
+      const { list, at } = current();
+      return list[at]?.id;
+    },
+    select: (id) => {
+      const { list } = current();
+      const to = list.findIndex((i) => i.id === id);
+      if (to !== -1) moveTo(list, to);
+    },
+    step: (by) => {
+      const { list, at } = current();
+      moveTo(list, Math.max(0, Math.min(list.length - 1, at + by)));
+    },
+    ignore: () => pending.current.mode.kind !== 'list',
+  });
   const muted = { color: ui.color.muted, dimColor: ui.monochrome };
 
   return (
