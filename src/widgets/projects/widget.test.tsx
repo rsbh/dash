@@ -117,6 +117,21 @@ describe('projects widget', () => {
     expect(ui.lastFrame()).toContain('opened tab web');
   });
 
+  test('a double-click acts on the row its first click picked, though the list scrolled between', async () => {
+    const ui = renderWidget(projects, { fixture: fixture('default'), size: { w: 40, h: 4 } });
+    await tick();
+    for (const key of ['j', 'j']) ui.stdin.write(key);
+    await tick();
+    // Web and Docs are drawn; a click on Web scrolls it down a row.
+    expect(ui.lastFrame()).not.toContain('Acme API');
+    ui.mouse({ kind: 'click', x: 0, y: 0 });
+    await tick();
+    expect(ui.lastFrame()).toContain('Acme API');
+    ui.mouse({ kind: 'double', x: 0, y: 0 });
+    await tick();
+    expect(ui.lastFrame()).toContain('opened tab web');
+  });
+
   test('while filtering, clicks are left alone', async () => {
     const ui = renderWidget(projects, { fixture: fixture('default') });
     await tick();

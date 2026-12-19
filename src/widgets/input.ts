@@ -103,9 +103,6 @@ export type ListMouse<Row = number> = {
   ignore?: () => boolean;
 };
 
-/** Second clicks that come this soon after a click acted are its double-click, not another Enter. */
-const ACTED_MS = 1000;
-
 /**
  * Clicks and the wheel for a list: a click selects a row; a click on the row
  * already selected in the focused widget, or a double-click, also presses
@@ -113,20 +110,30 @@ const ACTED_MS = 1000;
  */
 export function useListMouse<Row = number>(list: ListMouse<Row>): void {
   const { focused } = useContext(WidgetInputContext);
-  const acted = useRef<{ row: Row; at: number } | undefined>(undefined);
+  // The last click: a double-click is its second half, in the same cell.
+  const lastClick = useRef<{ row: Row; x: number; y: number; acted: boolean } | undefined>(
+    undefined,
+  );
   useWidgetMouse((event, { pressEnter }) => {
     if (list.ignore?.()) return;
     if (event.kind === 'wheel') return list.step(event.direction === 'down' ? 1 : -1);
-    const row = list.rowAt(event.y, event.x);
+    const first = lastClick.current;
+    lastClick.current = undefined;
+    if (event.kind === 'click') {
+      const row = list.rowAt(event.y, event.x);
+      if (row === undefined) return;
+      const act = focused && row === list.selected();
+      list.select(row);
+      lastClick.current = { row, x: event.x, y: event.y, acted: act };
+      if (act) pressEnter();
+      return;
+    }
+    // The row the first click picked, even if the list scrolled since; Enter
+    // once per double-click, so not again if that click already pressed it.
+    const half = first && first.x === event.x && first.y === event.y ? first : undefined;
+    const row = half ? half.row : list.rowAt(event.y, event.x);
     if (row === undefined) return;
-    const last = acted.current;
-    const again =
-      event.kind === 'double'
-        ? !(last && last.row === row && Date.now() - last.at < ACTED_MS)
-        : focused && row === list.selected();
     list.select(row);
-    if (!again) return;
-    acted.current = { row, at: Date.now() };
-    pressEnter();
+    if (!half?.acted) pressEnter();
   });
 }

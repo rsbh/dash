@@ -12,7 +12,15 @@ import { REPORTING_OFF, REPORTING_ON, terminalMouse } from '../src/mouse/termina
 import { cleanup as cleanupInk, render as renderInk } from 'ink-testing-library';
 import { z } from 'zod';
 import { App } from '../src/app.js';
-import { useWidgetInput, useWidgetMouse } from '../src/widgets/input.js';
+import {
+  useListMouse,
+  useWidgetInput,
+  useWidgetMouse,
+  WidgetInputContext,
+  type WidgetMouse,
+  type WidgetMouseEvent,
+  type WidgetMouseHandler,
+} from '../src/widgets/input.js';
 import { defineWidget } from '../src/widgets/types.js';
 import { fakeMouse, memorySource, noTerminal, testMeta, testTypes } from './fixtures/widgets.js';
 
@@ -124,6 +132,52 @@ describe('the stdin Ink reads', () => {
     expect(text).toEqual([]);
     await tick(PARTIAL_WAIT_MS + 20);
     expect(text).toEqual([ESC]);
+  });
+
+  test('keys and reports in one read reach the app in the order they were made', async () => {
+    const source = fakeTerminal();
+    const stdin = new MouseStdin(source);
+    const log: string[] = [];
+    stdin.onMouse((report) => log.push(report.kind));
+    function Keys() {
+      useInput((input) => {
+        log.push(input);
+      });
+      return <Text>keys</Text>;
+    }
+    const app = render(<Keys />, {
+      stdin: stdin as unknown as NodeJS.ReadStream,
+      stdout: sink() as unknown as NodeJS.WriteStream,
+      patchConsole: false,
+    });
+    unmount = () => app.unmount();
+    await tick();
+    source.write(`j${sgr(64, 2, 2)}k${sgr(0, 1, 1)}`);
+    await tick();
+    expect(log).toEqual(['j', 'wheel', 'k', 'press']);
+  });
+
+  test('a character split across two reads stays whole', async () => {
+    const source = fakeTerminal();
+    const stdin = new MouseStdin(source);
+    const text: string[] = [];
+    stdin.on('data', (chunk: string) => text.push(chunk));
+    stdin.setRawMode(true);
+    const bytes = Buffer.from('é');
+    source.write(bytes.subarray(0, 1));
+    source.write(bytes.subarray(1));
+    await tick();
+    expect(text.join('')).toBe('é');
+  });
+
+  test('the start of a report waits for a slow rest; a lone Escape does not', async () => {
+    const stdin = new MouseStdin(fakeTerminal());
+    const reports: MouseReport[] = [];
+    stdin.onMouse((report) => reports.push(report));
+    stdin.feed(`${ESC}[<0;7`);
+    await tick(PARTIAL_WAIT_MS + 30);
+    stdin.feed(';8M');
+    expect(reports).toHaveLength(1);
   });
 
   test('a report split across reads is put back together', () => {
@@ -501,5 +555,65 @@ describe('terminal reporting', () => {
     stdin.on('data', (chunk: string) => read.push(chunk));
     terminalMouse(stdin, () => {}).press('\r');
     return tick().then(() => expect(read).toEqual(['\r']));
+  });
+});
+
+describe('useListMouse', () => {
+  afterEach(() => cleanupInk());
+
+  /** A three-row list whose clicks and Enters are logged; `focused` is set from outside. */
+  function listProbe(focused: boolean) {
+    const log: string[] = [];
+    let handler: WidgetMouseHandler | undefined;
+    let selected = 0;
+    const mouse: WidgetMouse = {
+      register: (next) => {
+        handler = next;
+        return () => {};
+      },
+      pressEnter: () => log.push(`enter ${selected}`),
+    };
+    function List() {
+      useListMouse({
+        rowAt: (y) => (y >= 0 && y < 3 ? y : undefined),
+        selected: () => selected,
+        select: (row) => {
+          selected = row;
+        },
+        step: () => {},
+      });
+      return <Text>list</Text>;
+    }
+    const view = (isFocused: boolean) => (
+      <WidgetInputContext.Provider value={{ focused: isFocused, capturesArrows: true, mouse }}>
+        <List />
+      </WidgetInputContext.Provider>
+    );
+    const app = renderInk(view(focused));
+    const send = (event: WidgetMouseEvent) =>
+      handler?.(event, { pressEnter: () => log.push(`enter ${selected}`) });
+    return { log, send, focus: (on: boolean) => app.rerender(view(on)) };
+  }
+
+  test('an Enter from an earlier gesture does not swallow a later double-click', async () => {
+    const t = listProbe(true);
+    await tick();
+    // The selected row, clicked in the focused list: Enter.
+    t.send({ kind: 'click', x: 0, y: 0 });
+    expect(t.log).toEqual(['enter 0']);
+    // Focus goes elsewhere; back on the list, a double-click on that row.
+    t.focus(false);
+    await tick();
+    t.send({ kind: 'click', x: 0, y: 0 });
+    t.send({ kind: 'double', x: 0, y: 0 });
+    expect(t.log).toEqual(['enter 0', 'enter 0']);
+  });
+
+  test('a double-click whose first click already pressed Enter presses it once', async () => {
+    const t = listProbe(true);
+    await tick();
+    t.send({ kind: 'click', x: 0, y: 0 });
+    t.send({ kind: 'double', x: 0, y: 0 });
+    expect(t.log).toEqual(['enter 0']);
   });
 });

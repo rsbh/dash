@@ -56,27 +56,45 @@ export function toReport(
   return { kind: final === 'M' ? 'press' : 'release', button, ...cell, ...mods };
 }
 
+/** What was read, in order: text for Ink and mouse reports. */
+export type InputPart = string | MouseReport;
+
 /**
- * Splits what was read into the text for Ink and the mouse reports in it.
+ * Splits what was read into text and mouse reports, in the order they came.
  * `rest` is the start of a report cut off at the end of the read: hold it and
  * put it in front of the next read.
  */
+export function splitInput(input: string): { parts: InputPart[]; rest: string } {
+  const parts: InputPart[] = [];
+  const text = (t: string) => {
+    if (!t) return;
+    const last = parts.at(-1);
+    if (typeof last === 'string') parts[parts.length - 1] = last + t;
+    else parts.push(t);
+  };
+  let at = 0;
+  for (const match of input.matchAll(REPORT)) {
+    text(input.slice(at, match.index));
+    at = match.index + match[0].length;
+    const report = toReport(Number(match[1]), Number(match[2]), Number(match[3]), match[4]!);
+    if (report) parts.push(report);
+  }
+  const tail = input.slice(at);
+  const partial = PARTIAL.exec(tail);
+  text(partial ? tail.slice(0, partial.index) : tail);
+  return { parts, rest: partial ? partial[0] : '' };
+}
+
+/** splitInput with the text joined and the reports apart. */
 export function splitReports(input: string): {
   text: string;
   reports: MouseReport[];
   rest: string;
 } {
-  const reports: MouseReport[] = [];
-  let text = '';
-  let at = 0;
-  for (const match of input.matchAll(REPORT)) {
-    text += input.slice(at, match.index);
-    at = match.index + match[0].length;
-    const report = toReport(Number(match[1]), Number(match[2]), Number(match[3]), match[4]!);
-    if (report) reports.push(report);
-  }
-  const tail = input.slice(at);
-  const partial = PARTIAL.exec(tail);
-  if (!partial) return { text: text + tail, reports, rest: '' };
-  return { text: text + tail.slice(0, partial.index), reports, rest: partial[0] };
+  const { parts, rest } = splitInput(input);
+  return {
+    text: parts.filter((p) => typeof p === 'string').join(''),
+    reports: parts.filter((p) => typeof p !== 'string'),
+    rest,
+  };
 }

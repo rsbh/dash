@@ -75,7 +75,7 @@ Then run `dash` in an interactive terminal to open the dashboard. Change its wid
 
 The mouse works too: click a widget or a row to select it, click it again (or double-click) to act
 on it, and click a key in the footer. `mouse: false` in the config or `dash --no-mouse` turns it
-off; see [docs/config.md](docs/config.md#mouse).
+off; see [docs/config.md](docs/config.md#clicks-and-the-wheel).
 
 `dash --help` lists the commands and options, and `dash --version` prints the version. See
 [docs/cli.md](docs/cli.md) for every command, the `--json` output, and exit codes.

@@ -316,6 +316,22 @@ describe('todo widget', () => {
     expect(ui.enters()).toBe(1);
   });
 
+  test('a click picks the item drawn there, though a delete is not drawn yet', async () => {
+    const ui = renderWidget(todo, { fixture: fixture('default') });
+    await tick();
+    // The first item is deleted, but the screen still shows it, so the second
+    // line still shows "Write the weather widget".
+    ui.stdin.write('d');
+    ui.stdin.write('d');
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(ui.lastFrame()).toContain('Review the widget contract PR');
+    ui.mouse({ kind: 'click', x: 4, y: 1 });
+    await tick(80);
+    ui.stdin.write('e');
+    await tick();
+    expect(ui.lastFrame()).toContain('edit: Write the weather widget');
+  });
+
   test('the wheel moves the selection; clicks wait while typing', async () => {
     const ui = renderWidget(todo, { fixture: fixture('default') });
     await tick();

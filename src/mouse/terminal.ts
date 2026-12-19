@@ -33,7 +33,7 @@ export function terminalMouse(
   return {
     onMouse: (listener) => stdin.onMouse(listener),
     setReporting,
-    press: (keys) => stdin.push(keys),
+    press: (keys) => stdin.type(keys),
     /** Leaves the terminal as it was: for exit paths the app's own cleanup may miss. */
     stop: () => setReporting(false),
   };

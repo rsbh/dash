@@ -170,7 +170,8 @@ updates:
 
 ## `mouse`
 
-dash reads the mouse while it runs: see [Mouse](#mouse) below for what a click does.
+dash reads the mouse while it runs: see [Clicks and the wheel](#clicks-and-the-wheel) for what a
+click does.
 
 ```yaml
 mouse: false # leave the mouse to the terminal
@@ -260,7 +261,7 @@ Other keys go to the focused widget. A widget that uses the arrow keys itself, s
 `h` `j` `k` `l` and the arrows; then only `Tab` and `Shift+Tab` move focus. The footer shows the
 focused widget's own keys.
 
-## Mouse
+## Clicks and the wheel
 
 | Where                          | Click                               | Double-click                       |
 | ------------------------------ | ----------------------------------- | ---------------------------------- |

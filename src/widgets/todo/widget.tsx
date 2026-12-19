@@ -241,10 +241,18 @@ function TodoList({
   const first = Math.min(Math.max(0, index - rows + 1), Math.max(0, items.length - rows));
   const shown = items.slice(first, first + rows);
 
-  useListMouse({
-    rowAt: (y) => (y >= 0 && y < rows && first + y < items.length ? first + y : undefined),
-    selected: () => current().at,
-    select: (to) => moveTo(current().list, to),
+  // By id: while a save is in flight, the list keys use can differ from the one drawn.
+  useListMouse<string>({
+    rowAt: (y) => (y >= 0 && y < rows ? shown[y]?.id : undefined),
+    selected: () => {
+      const { list, at } = current();
+      return list[at]?.id;
+    },
+    select: (id) => {
+      const { list } = current();
+      const to = list.findIndex((i) => i.id === id);
+      if (to !== -1) moveTo(list, to);
+    },
     step: (by) => {
       const { list, at } = current();
       moveTo(list, Math.max(0, Math.min(list.length - 1, at + by)));
