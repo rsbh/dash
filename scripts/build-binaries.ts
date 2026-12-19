@@ -66,7 +66,9 @@ const noDevtools: BunPlugin = {
 export async function buildBinary(target: Target, outfile: string): Promise<void> {
   const result = await Bun.build({
     entrypoints: [join(root, 'src', 'binary.ts')],
-    compile: { target: `bun-${target}`, outfile },
+    // trim: leave out the bun CLI (install, test, build…), which Bun 1.5 otherwise
+    // puts in every executable: about half the size, and dash never runs it.
+    compile: { target: `bun-${target}`, outfile, trim: true },
     define: { 'process.env.DASH_INSTALL_KIND': JSON.stringify('binary') },
     plugins: [noDevtools],
     minify: true,

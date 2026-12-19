@@ -33,7 +33,7 @@ its options, updates and uninstalling.
 
 - macOS or Linux
 - [Node.js](https://nodejs.org) 24 or newer for the npm package (the installer and Homebrew need none)
-- [Bun](https://bun.com) 1.4.5 or newer to develop it
+- [Bun](https://bun.com) 1.5 or newer to develop it
 
 ## Development
 
