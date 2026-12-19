@@ -5,7 +5,7 @@ import { widgetTypes as builtInTypes } from '../widgets/registry.js';
 import type { AnyWidgetDef } from '../widgets/types.js';
 import { defaultConfig } from './default.js';
 import { loadConfigFile, type ConfigIssue } from './load.js';
-import { findConfig, type ConfigLocation } from './paths.js';
+import { CONFIG_NAMES, findConfig, type ConfigLocation } from './paths.js';
 import type { DashConfig } from './schema.js';
 import { watchDirectory } from './watch.js';
 
@@ -50,11 +50,40 @@ export function fileConfigSource(
   let stopThemes: (() => void) | undefined;
   /** The inode of the themes/ folder being watched; a replaced folder has a new one. */
   let themesIno: number | undefined;
+  /** While there is no config: watchers on the config folder and on the folder above it. */
+  let stopWaitDir: (() => void) | undefined;
+  let stopWaitParent: (() => void) | undefined;
+
+  const stopWaiting = () => {
+    stopWaitDir?.();
+    stopWaitParent?.();
+    stopWaitDir = stopWaitParent = undefined;
+  };
+
+  // With no config yet, a new config file (or the config folder itself) reloads, and the
+  // reload finds it. The folder is watched once it exists, so creating it then saving the
+  // file both count.
+  const startWaiting = () => {
+    if (location.kind !== 'none' || !onChange) return;
+    const { dir } = location;
+    stopWaitParent ??= watchDirectory(
+      dirname(dir),
+      onChange,
+      undefined,
+      (n) => n === basename(dir),
+    );
+    if (!stopWaitDir && statSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
+      const names = new Set<string>(CONFIG_NAMES);
+      stopWaitDir = watchDirectory(dir, onChange, undefined, (n) => names.has(n));
+    }
+  };
 
   // The config folder is watched for the config file and for themes/ itself, so creating
   // themes/ later triggers a reload, and that reload starts watching the files inside it.
   const startWatching = () => {
-    if (location.kind !== 'file' || !onChange) return;
+    if (location.kind === 'none') return startWaiting();
+    stopWaiting();
+    if (!onChange) return;
     const dir = themesDir(location);
     if (!stopFile) {
       const names = new Set([basename(location.path), basename(dir)]);
@@ -70,6 +99,7 @@ export function fileConfigSource(
     }
   };
   const stopWatching = () => {
+    stopWaiting();
     stopFile?.();
     stopThemes?.();
     stopFile = stopThemes = themesIno = undefined;
