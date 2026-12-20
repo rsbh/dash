@@ -267,6 +267,7 @@ function List({
     },
     step: (by) => move(Math.max(0, Math.min(prs.length - 1, indexNow() + by))),
     ignore: () => pending.current.menu !== undefined,
+    idOf: (row) => (prs[row] ? keyOf(prs[row]) : undefined),
   });
 
   if (menu) return <PrMenu menu={menu} choices={menuChoices(menu.pr, ctx)} size={size} />;

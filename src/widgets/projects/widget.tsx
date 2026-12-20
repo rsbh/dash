@@ -182,6 +182,7 @@ function List({
       moveTo(list, Math.max(0, Math.min(list.length - 1, at + by)));
     },
     ignore: () => pending.current.typing,
+    idOf: (row) => current().list[row]?.id,
   });
 
   return (

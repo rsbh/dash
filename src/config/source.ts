@@ -61,7 +61,10 @@ export function fileConfigSource(
   let stopThemes: (() => void) | undefined;
   /** The inode of the themes/ folder being watched; a replaced folder has a new one. */
   let themesIno: number | undefined;
-  /** While there is no config: watchers on the config folder and on its nearest existing ancestor. */
+  /**
+   * While there is no config: watchers on the config folder, on its nearest existing
+   * ancestor, and on the folder above that one.
+   */
   let stopWaitDir: (() => void) | undefined;
   let waitDirIno: number | undefined;
   let stopWaitAncestor: (() => void) | undefined;
@@ -108,7 +111,22 @@ export function fileConfigSource(
         stopWaitDir = waitDirIno = undefined;
         changed();
       };
-      stopWaitAncestor = watchDirectory(ancestor, onFolder, undefined, (n) => n === next);
+      // The watched folder itself can go too (a watcher on it then hears nothing more): the
+      // folder above it hears that, and every waiting watcher starts over.
+      const onAbove = () => {
+        stopWaiting();
+        changed();
+      };
+      const above = dirname(ancestor);
+      const watchers = [
+        watchDirectory(ancestor, onFolder, undefined, (n) => n === next),
+        above === ancestor
+          ? () => {}
+          : watchDirectory(above, onAbove, undefined, (n) => n === basename(ancestor)),
+      ];
+      stopWaitAncestor = () => {
+        for (const stop of watchers) stop();
+      };
       waitAncestor = key;
     }
   };
