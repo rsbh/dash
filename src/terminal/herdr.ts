@@ -62,10 +62,21 @@ export function splitArgv(cwd: string | undefined, argv: readonly string[] | und
 
 /** The argv of each Herdr call. Exported for tests. */
 export const herdrArgs = {
-  openTab: (o: OpenTabOptions) =>
+  /** A tab in the shown space, or in the space with id `space` (shown unless focus is false). */
+  openTab: (o: OpenTabOptions, space?: string) =>
     doArgs('tab.new', {
       name: o.name,
+      space,
       folder: o.cwd,
+      argv: o.argv?.length ? o.argv : undefined,
+      focus: o.focus === false ? false : undefined,
+    }),
+  /** A space named after the workspace, whose first tab is the one asked for. */
+  openSpace: (group: string, o: OpenTabOptions) =>
+    doArgs('space.new', {
+      name: group,
+      folder: o.cwd,
+      tab: o.name,
       argv: o.argv?.length ? o.argv : undefined,
       focus: o.focus === false ? false : undefined,
     }),
@@ -119,7 +130,7 @@ export function parseHerdrTabs(lsText: string, hcText?: string): TabInfo[] {
   );
 }
 
-type Created = { pane?: string; terminal?: string; tab?: string };
+type Created = { pane?: string; terminal?: string; tab?: string; space?: string };
 
 /**
  * Herdr, through `herdr-app do` (the window: tabs, panes) and `hc` (the
@@ -224,12 +235,25 @@ export function createHerdrAdapter(
     id: 'herdr',
     supports: allCapabilities(true),
     async openTab(options) {
-      const result = parseJson<Created>(
-        await exec('herdrApp', herdrArgs.openTab(options)),
-        '`tab.new`',
-      );
-      if (!result.terminal) throw new TerminalError('bad_output', '`tab.new` returned no terminal');
-      return { kind: 'pane', adapter: 'herdr', id: result.terminal, tab: result.tab };
+      const { group } = options;
+      let args = herdrArgs.openTab(options);
+      let what = '`tab.new`';
+      if (group !== undefined) {
+        // The workspace is the first space with that name; a missing one comes with the tab.
+        const spaces = parseJson<HerdrLs>(await ls(), '`herdr-app ls`').spaces;
+        const space = spaces.find((s) => s.name === group);
+        if (space) args = herdrArgs.openTab(options, space.id);
+        else [args, what] = [herdrArgs.openSpace(group, options), '`space.new`'];
+      }
+      const result = parseJson<Created>(await exec('herdrApp', args), what);
+      if (!result.terminal) throw new TerminalError('bad_output', `${what} returned no terminal`);
+      return {
+        kind: 'pane',
+        adapter: 'herdr',
+        id: result.terminal,
+        tab: result.tab,
+        ...(group !== undefined && result.space ? { group: result.space } : {}),
+      };
     },
     async split(options) {
       const beside = options.target?.id ?? self();

@@ -642,7 +642,7 @@ function menuCtx(projects: Record<string, string>, unavailable?: string) {
       const path = projects[repo.toLowerCase()];
       return path === undefined
         ? undefined
-        : { id: 'p', name: 'P', repo, path, tags: [], defaultBranch: 'main' };
+        : { id: 'p', name: 'P', repo, path, tags: [], defaultBranch: 'main', workspace: 'default' };
     },
   };
   return { ctx, opened, urls };
@@ -874,6 +874,7 @@ widgets:
             path: '/code/api',
             tags: [],
             defaultBranch: 'main',
+            workspace: 'default',
           },
         ])}
       />,
@@ -911,6 +912,7 @@ widgets:
             path: '/code/api',
             tags: [],
             defaultBranch: 'main',
+            workspace: 'default',
           },
         ])}
       />,

@@ -27,6 +27,7 @@ import {
 import { SHARED_FLAGS } from '../src/cli/command.js';
 import { buildConfigSchema } from '../src/config/schema.js';
 import { DETECTORS } from '../src/terminal/detect.js';
+import { requiredCapabilities } from '../src/actions/run.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const temp = realpathSync(mkdtempSync(join(tmpdir(), 'dash-terminal-')));
@@ -250,6 +251,23 @@ describe('none adapter', () => {
     expect(createAdapter('none').id).toBe('none');
     expect(createAdapter('rex', { exec: fakeExec().exec, env: {} }).id).toBe('rex');
     expect(createAdapter('herdr', { exec: fakeExec().exec, env: {} }).id).toBe('herdr');
+  });
+});
+
+describe('workspaces', () => {
+  test('only Herdr opens tabs in a workspace; none needs it to open one', () => {
+    const { exec } = fakeExec();
+    expect(createHerdrAdapter(exec, {}).supports.group).toBe(true);
+    expect(createRexAdapter(exec, {}).supports.group).toBe(false);
+    expect(requiredCapabilities({ kind: 'tab', focus: true })).not.toContain('group');
+  });
+
+  test('an adapter without workspaces opens the tab as if none were named', async () => {
+    const { exec, calls } = fakeExec({
+      'rex window new': '{"window_id":"window:9","block_ids":["block:9"]}',
+    });
+    await createRexAdapter(exec, { REX_BLOCK: 'b0' }).openTab({ name: 'api', group: 'shop' });
+    expect(calls.map(([, args]) => args.join(' ')).join('\n')).not.toContain('shop');
   });
 });
 
@@ -487,6 +505,52 @@ describe('herdr adapter', () => {
       'x; y',
     ]);
     expect(splitArgv(undefined, undefined)).toBeUndefined();
+  });
+
+  test('a workspace: a tab in the first space with that name, shown unless focus is false', async () => {
+    const ls = JSON.stringify({
+      spaces: [
+        { id: 'spc1', name: 'work', active: true, tabs: [] },
+        { id: 'spc2', name: 'shop', active: false, tabs: [] },
+        { id: 'spc3', name: 'shop', active: false, tabs: [] },
+      ],
+    });
+    const { exec, calls } = fakeExec({
+      'herdrApp ls': ls,
+      'herdrApp do tab.new': '{"space":"spc2","tab":"tb9","terminal":"t9"}',
+    });
+    const herdr = createHerdrAdapter(exec, { HC_TERMINAL_ID: 't7' });
+    const pane = await herdr.openTab({ name: 'api', cwd: '/code/api', group: 'shop' });
+    expect(pane).toEqual({ kind: 'pane', adapter: 'herdr', id: 't9', tab: 'tb9', group: 'spc2' });
+    expect(calls.at(-1)).toEqual([
+      'herdrApp',
+      ['do', 'tab.new', '{"name":"api","space":"spc2","folder":"/code/api"}'],
+    ]);
+    await herdr.openTab({ name: 'web', group: 'shop', focus: false });
+    expect(JSON.parse(calls.at(-1)![1][2]!)).toEqual({ name: 'web', space: 'spc2', focus: false });
+  });
+
+  test('a missing workspace comes with the tab: one space.new, no stray shell tab', async () => {
+    const { exec, calls } = fakeExec({
+      'herdrApp ls': '{"spaces":[{"id":"spc1","name":"work","active":true,"tabs":[]}]}',
+      'herdrApp do space.new': '{"space":"spc5","tab":"tb5","terminal":"t5"}',
+    });
+    const herdr = createHerdrAdapter(exec, { HC_TERMINAL_ID: 't7' });
+    const pane = await herdr.openTab({
+      name: 'api',
+      cwd: '/code/api',
+      argv: ['claude'],
+      group: 'shop',
+    });
+    expect(pane).toMatchObject({ id: 't5', tab: 'tb5', group: 'spc5' });
+    const ops = calls.filter(([, args]) => args[0] === 'do').map(([, args]) => args[1]);
+    expect(ops).toEqual(['space.new']);
+    expect(JSON.parse(calls.at(-1)![1][2]!)).toEqual({
+      name: 'shop',
+      folder: '/code/api',
+      tab: 'api',
+      argv: ['claude'],
+    });
   });
 
   test('opens a tab and returns its terminal', async () => {

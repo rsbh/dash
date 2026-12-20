@@ -181,7 +181,13 @@ export async function startWork(
   const prompt = renderPrompt(deps.config.prompt, story, { branch, project: project.id });
   const launch = launchPlan(deps.config.agents[agent]!, prompt);
   try {
-    const pane = await adapter.openTab({ name: tab, cwd, argv: launch.argv, focus: true });
+    const pane = await adapter.openTab({
+      name: tab,
+      cwd,
+      argv: launch.argv,
+      focus: true,
+      group: project.workspace,
+    });
     if (launch.send !== undefined) await adapter.send(pane, launch.send);
   } catch (error) {
     if (error instanceof TerminalError) {

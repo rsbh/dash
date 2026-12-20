@@ -19,6 +19,7 @@ const WHAT: Record<Capability, string> = {
   list: 'listing tabs',
   rename: 'renaming tabs',
   close: 'closing tabs',
+  group: 'opening tabs in a workspace',
 };
 
 /** Why the adapter cannot run the action, or undefined when it can. */
@@ -77,6 +78,8 @@ export type TabRequest = {
   send?: string;
   /** Bring it on screen (default). */
   focus?: boolean;
+  /** The workspace to open it in (a Herdr space, a Rex session), made when missing. */
+  group?: string;
 };
 
 /**
@@ -92,24 +95,36 @@ export async function openOrFocusTab(
   const focus = tab.focus ?? true;
   const say = (text: string) => (label ? `${label}: ${text}` : text);
   const open = async () => {
-    const pane = await adapter.openTab({ name: tab.name, cwd: tab.cwd, argv: tab.argv, focus });
+    const pane = await adapter.openTab({
+      name: tab.name,
+      cwd: tab.cwd,
+      argv: tab.argv,
+      focus,
+      group: tab.group,
+    });
     if (tab.send !== undefined) await adapter.send(pane, tab.send);
     return say(`opened ${tab.name === undefined ? 'a tab' : `tab ${tab.name}`}`);
   };
   const name = tab.name;
-  if (name === undefined || !adapter.supports.list) return open();
-  // A tab with this name is already open: reuse it rather than opening a second
-  // one (and running its command twice).
-  return oneAtATime(adapter, name, async () => {
-    const existing = await adapter.findTab(name);
-    if (!existing) return open();
-    // focus: false (or a terminal that cannot focus) leaves the screen as it is.
-    if (!focus || !adapter.supports.focus) return say(`tab ${name} is already open`);
-    if (await adapter.focus(existing.ref)) return say(`showed the open tab ${name}`);
-    return say(
-      `tab ${name} is open in ${existing.group || 'another session'}, which ${adapter.id} could not bring on screen`,
-    );
-  });
+  const openOrShow = () => {
+    if (name === undefined || !adapter.supports.list) return open();
+    // A tab with this name is already open: reuse it rather than opening a second
+    // one (and running its command twice).
+    return oneAtATime(adapter, name, async () => {
+      const existing = await adapter.findTab(name);
+      if (!existing) return open();
+      // focus: false (or a terminal that cannot focus) leaves the screen as it is.
+      if (!focus || !adapter.supports.focus) return say(`tab ${name} is already open`);
+      if (await adapter.focus(existing.ref)) return say(`showed the open tab ${name}`);
+      return say(
+        `tab ${name} is open in ${existing.group || 'another session'}, which ${adapter.id} could not bring on screen`,
+      );
+    });
+  };
+  // Two opens into a workspace not made yet: the second waits, then finds the space the
+  // first made instead of making another with the same name.
+  if (tab.group === undefined || !adapter.supports.group) return openOrShow();
+  return oneAtATime(adapter, `\0workspace ${tab.group}`, openOrShow);
 }
 
 /** Why widgets cannot open tabs with this adapter ("Needs Rex or Herdr"), or undefined. */
@@ -122,7 +137,7 @@ export function tabsUnavailable(adapter: TerminalAdapter): string | undefined {
 /** For widgets (`ctx.openTab`): shows the named tab or opens it, focused. */
 export async function openTab(
   adapter: TerminalAdapter,
-  tab: { name: string; cwd: string; argv?: string[] },
+  tab: { name: string; cwd: string; argv?: string[]; group?: string },
 ): Promise<string> {
   const reason = unsupportedReason({ kind: 'tab', focus: true }, adapter);
   if (reason) throw new ActionError(`Can't open ${tab.name}: ${reason}`);

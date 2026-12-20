@@ -34,8 +34,24 @@ describe('story references', () => {
 });
 
 const projects: Project[] = [
-  { id: 'api', name: 'API', repo: 'acme/api', path: '/code/api', tags: [], defaultBranch: 'main' },
-  { id: 'web', name: 'Web', repo: 'acme/web', path: '/code/web', tags: [], defaultBranch: 'main' },
+  {
+    id: 'api',
+    name: 'API',
+    repo: 'acme/api',
+    path: '/code/api',
+    tags: [],
+    defaultBranch: 'main',
+    workspace: 'default',
+  },
+  {
+    id: 'web',
+    name: 'Web',
+    repo: 'acme/web',
+    path: '/code/web',
+    tags: [],
+    defaultBranch: 'main',
+    workspace: 'default',
+  },
 ];
 
 /** A Linear answering with ENG-123, or with "not found". */

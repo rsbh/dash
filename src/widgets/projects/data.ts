@@ -9,6 +9,8 @@ export type ProjectRow = {
   repo: string;
   path: string;
   tags: string[];
+  /** The Herdr space or Rex session it opens in. */
+  workspace?: string;
   branch?: string;
   warnings: string[];
 };
@@ -37,6 +39,7 @@ export function createSource(options: ProjectsOptions, ctx: DataContext): DataSo
           repo: p.repo,
           path: p.path,
           tags: p.tags,
+          workspace: p.workspace,
           branch: statuses[i]?.branch,
           warnings: statuses[i]?.warnings ?? [],
         })),

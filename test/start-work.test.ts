@@ -41,6 +41,7 @@ const project = (id: string, extra: Partial<Project> = {}): Project => ({
   path: `/code/${id}`,
   tags: [],
   defaultBranch: 'main',
+  workspace: 'default',
   ...extra,
 });
 const story: Story = {
@@ -798,6 +799,16 @@ describe('the flow', () => {
     const ops = f.calls.map((c) => c.op);
     expect(ops.slice(-2)).toEqual(['openTab', 'send']);
     expect(f.calls.at(-1)!.args[1]).toContain('Work on ENG-123');
+  });
+
+  test("the agent's tab opens in the project's workspace", async () => {
+    const f = flow({ projects: [project('api', { workspace: 'shop' })] });
+    f.deps.choose = (_, list) => Promise.resolve(list[0]);
+    await startWork(story, f.deps);
+    expect(f.calls.find((c) => c.op === 'openTab')?.args[0]).toMatchObject({
+      name: 'ENG-123',
+      group: 'shop',
+    });
   });
 
   test('no Rex or Herdr: stops before anything', async () => {

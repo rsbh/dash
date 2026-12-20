@@ -67,7 +67,14 @@ async function list(location: ProjectsLocation, env: Env) {
   return { data, text: table([['ID', 'NAME', 'REPO', 'PATH', 'BRANCH', 'TAGS'], ...rows]) };
 }
 
-type AddFlags = { id?: string; name?: string; repo?: string; tags?: string; agent?: string };
+type AddFlags = {
+  id?: string;
+  name?: string;
+  repo?: string;
+  tags?: string;
+  agent?: string;
+  workspace?: string;
+};
 
 /** The folder itself, symlinks followed, when it exists; else the path as written. */
 function canonical(path: string): string {
@@ -135,6 +142,7 @@ function addLocked(location: ProjectsLocation, facts: RepoFacts, flags: AddFlags
       ? { defaultBranch: facts.defaultBranch }
       : {}),
     ...(flags.agent ? { agent: flags.agent } : {}),
+    ...(flags.workspace?.trim() ? { workspace: flags.workspace.trim() } : {}),
   };
   const file = written(() => addProject(location, entry));
   return {
@@ -218,6 +226,11 @@ export default defineCommand({
     },
     tags: { type: 'string', valueName: '<a,b>', description: 'add: tags, separated by commas' },
     agent: { type: 'string', valueName: '<agent>', description: 'add: the coding agent to use' },
+    workspace: {
+      type: 'string',
+      valueName: '<name>',
+      description: 'add: the Herdr space or Rex session it opens in (default: default)',
+    },
   },
   confirms: true,
   run: ({ args, flags, shared, env, confirm }) => {

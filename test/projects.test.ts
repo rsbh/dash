@@ -81,13 +81,22 @@ const issues = (value: unknown) => {
 const minimal = { id: 'api', name: 'API', repo: 'acme/api', path: '~/code/api' };
 
 describe('the projects file', () => {
-  test('a minimal project gets defaultBranch main and no tags', () => {
+  test('a minimal project gets defaultBranch main, no tags and the default workspace', () => {
     const result = parse({ projects: [minimal] });
     expect(result.success && result.data.projects[0]).toEqual({
       ...minimal,
       tags: [],
       defaultBranch: 'main',
+      workspace: 'default',
     });
+  });
+
+  test('workspace: a name, trimmed; an empty one is a problem on that project', () => {
+    const result = parse({ projects: [{ ...minimal, workspace: ' shop ' }] });
+    expect(result.success && result.data.projects[0]?.workspace).toBe('shop');
+    expect(issues({ projects: [{ ...minimal, workspace: '' }] })).toEqual([
+      'projects.0.workspace: name the space or session, or leave workspace out',
+    ]);
   });
 
   test('id, name, repo and path are required; repo is owner/name; ids are kebab-case', () => {
@@ -168,7 +177,7 @@ describe('the projects file', () => {
 
   test('finding a project: by id or name ignoring case, and by repo', () => {
     const list = [
-      { ...minimal, tags: [], defaultBranch: 'main', path: '/a' },
+      { ...minimal, tags: [], defaultBranch: 'main', workspace: 'default', path: '/a' },
       {
         ...minimal,
         id: 'web',
@@ -176,6 +185,7 @@ describe('the projects file', () => {
         repo: 'Acme/Web',
         tags: [],
         defaultBranch: 'main',
+        workspace: 'default',
         path: '/w',
       },
     ];
@@ -211,7 +221,14 @@ describe('git facts', () => {
     };
     const dirs = Array.from({ length: 20 }, (_, i) => folder(`p${i}`));
     const statuses = await probeProjects(
-      dirs.map((path, i) => ({ ...minimal, id: `p${i}`, path, tags: [], defaultBranch: 'main' })),
+      dirs.map((path, i) => ({
+        ...minimal,
+        id: `p${i}`,
+        path,
+        tags: [],
+        defaultBranch: 'main',
+        workspace: 'default',
+      })),
       slowGit,
     );
     expect(most).toBe(8);
@@ -296,7 +313,10 @@ describe('dash projects', () => {
       branch: 'main',
       warnings: [],
       defaultBranch: 'main',
+      workspace: 'default',
     });
+    // The default is not written: only a workspace given with --workspace is.
+    expect(readFileSync(file, 'utf8')).not.toContain('workspace');
     expect((await dash(['projects'], { config: added.config })).stdout).toMatch(
       /ID\s+NAME\s+REPO\s+PATH\s+BRANCH\s+TAGS\napi-\d+\s+api-\d+\s+acme\/api/,
     );
@@ -311,11 +331,13 @@ describe('dash projects', () => {
       '# my projects\nprojects:\n  # the website\n  - { id: web, name: Web, repo: acme/web, path: /w }\n',
     );
     const api = repo('svc', 'https://github.com/acme/svc');
-    expect((await dash(['projects', 'add', '--id', 'svc'], { config, cwd: api })).code).toBe(0);
+    const args = ['projects', 'add', '--id', 'svc', '--workspace', 'shop'];
+    expect((await dash(args, { config, cwd: api })).code).toBe(0);
     const text = readFileSync(file, 'utf8');
     expect(text).toContain('# my projects');
     expect(text).toContain('# the website');
     expect(text).toContain('id: svc');
+    expect(text).toContain('workspace: shop');
 
     const again = await dash(['projects', 'add', api], { config });
     expect(again.code).toBe(1);
@@ -365,7 +387,7 @@ describe('dash projects', () => {
 
 describe('dash open', () => {
   const list = [
-    { ...minimal, tags: [], defaultBranch: 'main', path: '/code/api' },
+    { ...minimal, tags: [], defaultBranch: 'main', workspace: 'default', path: '/code/api' },
     {
       ...minimal,
       id: 'web',
@@ -373,6 +395,7 @@ describe('dash open', () => {
       repo: 'acme/web',
       tags: [],
       defaultBranch: 'main',
+      workspace: 'default',
       path: '/code/web',
     },
   ];
@@ -383,7 +406,45 @@ describe('dash open', () => {
     expect(calls.find((c) => c.op === 'openTab')?.args[0]).toMatchObject({
       name: 'web',
       cwd: '/code/web',
+      group: 'default',
     });
+  });
+
+  test('a new tab goes to the project workspace; an open one is shown where it is', async () => {
+    const shop = list.map((p) => ({ ...p, workspace: 'shop' }));
+    const { adapter, calls } = recordingAdapter();
+    await openProject(shop, 'api', adapter);
+    expect(calls.find((c) => c.op === 'openTab')?.args[0]).toMatchObject({ group: 'shop' });
+
+    const tab = {
+      ref: { kind: 'tab' as const, adapter: 'rex' as const, id: 'tab:4' },
+      name: 'api',
+      group: 'elsewhere',
+      active: false,
+      panes: [],
+    };
+    const open = recordingAdapter({ tabs: [tab] });
+    expect((await openProject(shop, 'api', open.adapter)).text).toBe('showed the open tab api');
+    expect(open.calls.some((c) => c.op === 'openTab')).toBe(false);
+  });
+
+  test('two projects opened at once into a new workspace make it once', async () => {
+    const spaces = new Set<string>();
+    let made = 0;
+    const { adapter } = recordingAdapter();
+    adapter.openTab = async (options) => {
+      // Herdr: look the space up, then make it with the tab when missing.
+      const missing = options.group !== undefined && !spaces.has(options.group);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      if (missing) {
+        spaces.add(options.group!);
+        made += 1;
+      }
+      return { kind: 'pane', adapter: 'rex', id: options.name ?? '' };
+    };
+    const shop = list.map((p) => ({ ...p, workspace: 'shop' }));
+    await Promise.all([openProject(shop, 'api', adapter), openProject(shop, 'web', adapter)]);
+    expect(made).toBe(1);
   });
 
   test('a tab already named after the project is shown, not opened again', async () => {

@@ -276,6 +276,7 @@ Options
   --repo <owner/name>  add: the GitHub repository (default: from the origin remote)
   --tags <a,b>         add: tags, separated by commas
   --agent <agent>      add: the coding agent to use
+  --workspace <name>   add: the Herdr space or Rex session it opens in (default: default)
   --yes                Do not ask for confirmation
 
 Shared options

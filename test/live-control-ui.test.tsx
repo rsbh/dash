@@ -74,6 +74,7 @@ async function dash(config = CONFIG) {
           path: `/code/${name}`,
           tags: [],
           defaultBranch: 'main',
+          workspace: 'default',
         })),
       )}
       run={() => Promise.resolve('{"project":"api","reason":"test"}')}
