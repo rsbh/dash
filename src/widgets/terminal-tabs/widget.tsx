@@ -287,6 +287,7 @@ function List({
       moveTo(list, Math.max(0, Math.min(list.length - 1, from + by)));
     },
     ignore: () => pending.current.mode.kind !== 'list',
+    idOf: (row) => selectionNow().list[row]?.key,
   });
 
   return (

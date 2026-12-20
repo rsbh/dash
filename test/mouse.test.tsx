@@ -691,6 +691,48 @@ describe('useListMouse', () => {
     expect(checks[0]!()).toBe(false);
   });
 
+  test('Enter is dropped if a refresh put another item at the clicked row', async () => {
+    let handler: WidgetMouseHandler | undefined;
+    const checks: (() => boolean)[] = [];
+    const mouse: WidgetMouse = {
+      register: (next) => {
+        handler = next;
+        return () => {};
+      },
+      pressEnter: () => {},
+    };
+    function List({ items }: { items: string[] }) {
+      useListMouse({
+        rowAt: (y) => (y >= 0 && y < items.length ? y : undefined),
+        selected: () => 0,
+        select: () => {},
+        step: () => {},
+        idOf: (row) => items[row],
+      });
+      return <Text>{items.join(',')}</Text>;
+    }
+    const view = (items: string[]) => (
+      <WidgetInputContext.Provider value={{ focused: true, capturesArrows: true, mouse }}>
+        <List items={items} />
+      </WidgetInputContext.Provider>
+    );
+    const app = renderInk(view(['alpha', 'beta']));
+    await tick();
+    const send = (event: WidgetMouseEvent) =>
+      handler?.(event, {
+        pressEnter: (still) => {
+          if (still) checks.push(still);
+        },
+      });
+    // The selected row clicked: Enter, meant for alpha.
+    send({ kind: 'click', x: 0, y: 0 });
+    expect(checks[0]!()).toBe(true);
+    // A refresh before Enter is read: row 0 is still selected, but it is gamma now.
+    app.rerender(view(['gamma', 'beta']));
+    await tick();
+    expect(checks[0]!()).toBe(false);
+  });
+
   test('a double-click whose first click already pressed Enter presses it once', async () => {
     const t = listProbe(true);
     await tick();

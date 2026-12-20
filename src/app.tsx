@@ -668,7 +668,7 @@ export function App({
       const at = hit.kind === 'content' ? { x: hit.x, y: hit.y } : { x: -1, y: -1 };
       mouseHandlers.current.get(hit.id)?.(
         { kind: 'wheel', direction: report.direction, ...at },
-        { pressEnter: () => pressEnter(hit.id) },
+        { pressEnter: (still) => pressEnter(hit.id, still) },
       );
       return;
     }
@@ -688,7 +688,7 @@ export function App({
     if (hit.kind === 'content') {
       mouseHandlers.current.get(hit.id)?.(
         { kind: click.kind, x: hit.x, y: hit.y },
-        { pressEnter: () => pressEnter(hit.id) },
+        { pressEnter: (still) => pressEnter(hit.id, still) },
       );
     }
   };
