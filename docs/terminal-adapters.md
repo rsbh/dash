@@ -18,8 +18,8 @@ needs no widget changes.
 ```ts
 interface TerminalAdapter {
   id: 'rex' | 'herdr' | 'none';
-  supports: { tab; split; send; focus; list; rename; close: boolean };
-  openTab(o: { name?; cwd?; argv?; focus? }): Promise<PaneRef>;
+  supports: { tab; split; send; focus; list; rename; close; group: boolean };
+  openTab(o: { name?; cwd?; argv?; focus?; group? }): Promise<PaneRef>; // group: a workspace
   split(o: { direction?; cwd?; argv?; focus? }): Promise<PaneRef>; // beside dash's pane
   send(pane, text): Promise<void>; // types text and presses Enter
   focus(tabOrPane): Promise<void>; // in any session or space
@@ -32,6 +32,28 @@ interface TerminalAdapter {
 
 Refs (`PaneRef`, `TabRef`) carry the terminal's own IDs and are only read by
 the adapter that made them.
+
+## Workspaces
+
+A project's `workspace` reaches the adapter as `openTab`'s `group`: the name of
+the space or session the tab opens in. An adapter whose `supports.group` is
+false opens the tab as if no group were given, so no action is disabled for it.
+
+**Herdr** (checked against herdr-app 0.1.21 with herdr-core 0.1.23):
+
+- `herdr-app ls` lists spaces with `id` and `name`; names need not be unique,
+  and dash takes the first match.
+- `tab.new {name, space, folder, argv, focus}` opens a tab in that space. With
+  `focus` left out it shows the space; with `focus: false` the shown space stays.
+- `space.new {name, folder, tab, argv, focus}` makes a space whose first tab is
+  named `tab` and runs `argv`, and returns `{space, tab, terminal}`. It shows the
+  new space unless `focus` is false. So a missing workspace and the project's tab
+  come in one call, with no stray shell tab.
+
+**Rex**: a workspace is the session with that label (`rex ls --json`). Not
+checked yet on a machine with Rex: the command that creates a session with a
+label and a folder, and whether it returns at once or attaches. Guides describe
+`rex new <session> -c <dir> --window <name> -- <command>`.
 
 ## Adding an adapter
 

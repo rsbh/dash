@@ -43,6 +43,7 @@ const project = (id: string, path: string, tags: string[] = []) => ({
   path,
   tags,
   defaultBranch: 'main',
+  workspace: 'default',
 });
 
 describe('projects widget', () => {
@@ -215,6 +216,7 @@ widgets:
       expect(calls.find((c) => c.op === 'openTab')?.args[0]).toMatchObject({
         name: 'api',
         cwd: temp,
+        group: 'default',
       }),
     );
   });

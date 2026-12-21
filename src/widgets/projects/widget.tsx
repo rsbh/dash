@@ -159,7 +159,7 @@ function List({
     if (input === '/') return setTyping(true);
     const row = list[at];
     if (key.return && row) {
-      void ctx.openTab({ name: row.id, cwd: row.path }).then(
+      void ctx.openTab({ name: row.id, cwd: row.path, group: row.workspace }).then(
         (text) => setNotice({ text, error: false }),
         (error: unknown) =>
           setNotice({ text: error instanceof Error ? error.message : String(error), error: true }),

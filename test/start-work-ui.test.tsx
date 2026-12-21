@@ -28,6 +28,7 @@ const project = (id: string, extra: Partial<Project> = {}): Project => ({
   path: `/code/${id}`,
   tags: [],
   defaultBranch: 'main',
+  workspace: 'default',
   ...extra,
 });
 const projects = [project('api'), project('web'), project('worker', { agent: 'codex' })];

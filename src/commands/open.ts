@@ -50,7 +50,14 @@ export async function openProject(
     );
   }
   try {
-    return { project, text: await openTab(adapter, { name: project.id, cwd: project.path }) };
+    return {
+      project,
+      text: await openTab(adapter, {
+        name: project.id,
+        cwd: project.path,
+        group: project.workspace,
+      }),
+    };
   } catch (error) {
     if (error instanceof ActionError) {
       throw new CliError('cannot_open', `${error.message} (${displayPath(project.path)})`);

@@ -150,7 +150,8 @@ export function createRexAdapter(exec: Exec, env: Env): TerminalAdapter {
 
   return {
     id: 'rex',
-    supports: allCapabilities(true),
+    // Workspaces wait for the command that makes a session to be checked on Rex.
+    supports: { ...allCapabilities(true), group: false },
     async openTab(options) {
       const pane = created(await exec('rex', rexArgs.openTab(options)), '`rex window new`');
       if (options.name?.startsWith('-') && pane.tab) {

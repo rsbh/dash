@@ -55,7 +55,13 @@ export type WidgetCtx = {
    * else a shell). Resolves with what happened, for the widget to show; rejects
    * when the terminal cannot open tabs.
    */
-  openTab: (tab: { name: string; cwd: string; argv?: string[] }) => Promise<string>;
+  openTab: (tab: {
+    name: string;
+    cwd: string;
+    argv?: string[];
+    /** The workspace (a Herdr space; Rex ignores it) to open it in, made when missing. */
+    group?: string;
+  }) => Promise<string>;
   /**
    * Why `openTab` cannot work here ("Needs Rex or Herdr"), or undefined when
    * it can, so a widget can show the choice disabled before it is picked.

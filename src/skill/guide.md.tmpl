@@ -79,7 +79,9 @@ dash projects add ~/code/web --json  # add a repository (id, name and repo are w
 dash projects rm web --yes           # ask the person first
 ```
 
-Prefer these commands to editing `projects.yaml` by hand.
+Prefer these commands to editing `projects.yaml` by hand. A project's `workspace` (default
+`default`) is the Herdr space its tabs open in: `dash open` and `dash start` make that space when
+it is missing. `dash projects add --workspace acme` sets it; projects sharing one share the space.
 
 ## Changing the setup
 

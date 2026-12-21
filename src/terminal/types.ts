@@ -28,7 +28,20 @@ export type TabRef = { kind: 'tab'; adapter: AdapterId; id: string; group?: stri
 
 export type SplitDirection = 'right' | 'left' | 'above' | 'below';
 
-export const CAPABILITIES = ['tab', 'split', 'send', 'focus', 'list', 'rename', 'close'] as const;
+/**
+ * What an adapter can do. `group`: open a tab in a named space or session (a project's
+ * workspace); without it the tab opens where tabs open, so no action needs it.
+ */
+export const CAPABILITIES = [
+  'tab',
+  'split',
+  'send',
+  'focus',
+  'list',
+  'rename',
+  'close',
+  'group',
+] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 export type Capabilities = Record<Capability, boolean>;
 
@@ -39,6 +52,11 @@ export type OpenTabOptions = {
   argv?: readonly string[];
   /** Show the new tab (default true); false leaves the current one shown. */
   focus?: boolean;
+  /**
+   * The space or session to open it in, by name, made when missing (a project's
+   * workspace). Ignored by an adapter without the `group` capability.
+   */
+  group?: string;
 };
 
 export type SplitOptions = {

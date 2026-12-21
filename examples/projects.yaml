@@ -9,9 +9,11 @@ projects:
     description: Payments and auth service (Go)
     defaultBranch: main
     linear: { teams: [ENG], labels: [backend] }
+    workspace: acme # the Herdr space its tabs open in (default: default)
 
   - id: web
     name: Acme Web
     repo: acme/web
     path: ~/code/web
     tags: [frontend]
+    workspace: acme # shares the acme space with api
