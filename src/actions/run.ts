@@ -78,7 +78,7 @@ export type TabRequest = {
   send?: string;
   /** Bring it on screen (default). */
   focus?: boolean;
-  /** The workspace to open it in (a Herdr space, a Rex session), made when missing. */
+  /** The workspace to open it in (a Herdr space; Rex ignores it), made when missing. */
   group?: string;
 };
 
@@ -121,10 +121,7 @@ export async function openOrFocusTab(
       );
     });
   };
-  // Two opens into a workspace not made yet: the second waits, then finds the space the
-  // first made instead of making another with the same name.
-  if (tab.group === undefined || !adapter.supports.group) return openOrShow();
-  return oneAtATime(adapter, `\0workspace ${tab.group}`, openOrShow);
+  return openOrShow();
 }
 
 /** Why widgets cannot open tabs with this adapter ("Needs Rex or Herdr"), or undefined. */

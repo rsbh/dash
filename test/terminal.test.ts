@@ -530,6 +530,30 @@ describe('herdr adapter', () => {
     expect(JSON.parse(calls.at(-1)![1][2]!)).toEqual({ name: 'web', space: 'spc2', focus: false });
   });
 
+  test('opens into one workspace from any caller run one at a time: one space, not two', async () => {
+    // A Herdr whose ls shows the spaces made so far, and whose space.new takes a moment.
+    const spaces: { id: string; name: string }[] = [];
+    const ops: string[] = [];
+    const exec: Exec = async (_key, args) => {
+      if (args[0] === 'ls') {
+        return JSON.stringify({
+          spaces: spaces.map((s) => ({ ...s, active: false, tabs: [] })),
+        });
+      }
+      ops.push(args[1]!);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      if (args[1] === 'space.new') spaces.push({ id: `spc${spaces.length}`, name: 'shop' });
+      return '{"space":"spc0","tab":"tb1","terminal":"t1"}';
+    };
+    const herdr = createHerdrAdapter(exec, { HC_TERMINAL_ID: 't7' });
+    // Say the projects widget and start work, at the same moment.
+    await Promise.all([
+      herdr.openTab({ name: 'api', group: 'shop' }),
+      herdr.openTab({ name: 'ENG-1', group: 'shop' }),
+    ]);
+    expect(ops).toEqual(['space.new', 'tab.new']);
+  });
+
   test('a missing workspace comes with the tab: one space.new, no stray shell tab', async () => {
     const { exec, calls } = fakeExec({
       'herdrApp ls': '{"spaces":[{"id":"spc1","name":"work","active":true,"tabs":[]}]}',

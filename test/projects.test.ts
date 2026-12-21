@@ -95,7 +95,7 @@ describe('the projects file', () => {
     const result = parse({ projects: [{ ...minimal, workspace: ' shop ' }] });
     expect(result.success && result.data.projects[0]?.workspace).toBe('shop');
     expect(issues({ projects: [{ ...minimal, workspace: '' }] })).toEqual([
-      'projects.0.workspace: name the space or session, or leave workspace out',
+      'projects.0.workspace: name the space, or leave workspace out',
     ]);
   });
 
@@ -426,25 +426,6 @@ describe('dash open', () => {
     const open = recordingAdapter({ tabs: [tab] });
     expect((await openProject(shop, 'api', open.adapter)).text).toBe('showed the open tab api');
     expect(open.calls.some((c) => c.op === 'openTab')).toBe(false);
-  });
-
-  test('two projects opened at once into a new workspace make it once', async () => {
-    const spaces = new Set<string>();
-    let made = 0;
-    const { adapter } = recordingAdapter();
-    adapter.openTab = async (options) => {
-      // Herdr: look the space up, then make it with the tab when missing.
-      const missing = options.group !== undefined && !spaces.has(options.group);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      if (missing) {
-        spaces.add(options.group!);
-        made += 1;
-      }
-      return { kind: 'pane', adapter: 'rex', id: options.name ?? '' };
-    };
-    const shop = list.map((p) => ({ ...p, workspace: 'shop' }));
-    await Promise.all([openProject(shop, 'api', adapter), openProject(shop, 'web', adapter)]);
-    expect(made).toBe(1);
   });
 
   test('a tab already named after the project is shown, not opened again', async () => {

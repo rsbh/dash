@@ -7,7 +7,7 @@ export const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$
 
 const names = z.array(z.string().trim().min(1));
 
-/** Where a project without `workspace` opens: the Herdr space or Rex session of this name. */
+/** Where a project without `workspace` opens: the Herdr space of this name (Rex ignores it). */
 export const DEFAULT_WORKSPACE = 'default';
 
 /** One project as written in the file. */
@@ -30,11 +30,11 @@ export const projectSchema = z.strictObject({
   jira: z.strictObject({ projects: names.default([]) }).optional(),
   /** A coding agent from the main config's `agents`. */
   agent: z.string().trim().min(1).optional(),
-  /** The Herdr space or Rex session its tabs open in; projects with the same one share it. */
+  /** The Herdr space its tabs open in; projects with the same one share it. Rex ignores it. */
   workspace: z
     .string()
     .trim()
-    .min(1, 'name the space or session, or leave workspace out')
+    .min(1, 'name the space, or leave workspace out')
     .default(DEFAULT_WORKSPACE),
 });
 

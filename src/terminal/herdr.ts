@@ -149,6 +149,22 @@ export function createHerdrAdapter(
     return env.HC_TERMINAL_ID;
   };
   const ls = async () => exec('herdrApp', herdrArgs.ls());
+  /**
+   * Opens into one workspace, one at a time, from any caller of this adapter (widgets,
+   * start work): the second finds the space the first made instead of making another.
+   */
+  const workspaceQueue = new Map<string, Promise<unknown>>();
+  const inWorkspace = async <T>(group: string, work: () => Promise<T>) => {
+    const current = (workspaceQueue.get(group) ?? Promise.resolve())
+      .catch(() => undefined)
+      .then(work);
+    workspaceQueue.set(group, current);
+    try {
+      return await current;
+    } finally {
+      if (workspaceQueue.get(group) === current) workspaceQueue.delete(group);
+    }
+  };
 
   /** Where a terminal is shown: its pane and tab, or undefined when no pane shows it. */
   const locate = async (terminal: string) => {
@@ -236,24 +252,27 @@ export function createHerdrAdapter(
     supports: allCapabilities(true),
     async openTab(options) {
       const { group } = options;
-      let args = herdrArgs.openTab(options);
-      let what = '`tab.new`';
-      if (group !== undefined) {
-        // The workspace is the first space with that name; a missing one comes with the tab.
-        const spaces = parseJson<HerdrLs>(await ls(), '`herdr-app ls`').spaces;
-        const space = spaces.find((s) => s.name === group);
-        if (space) args = herdrArgs.openTab(options, space.id);
-        else [args, what] = [herdrArgs.openSpace(group, options), '`space.new`'];
-      }
-      const result = parseJson<Created>(await exec('herdrApp', args), what);
-      if (!result.terminal) throw new TerminalError('bad_output', `${what} returned no terminal`);
-      return {
-        kind: 'pane',
-        adapter: 'herdr',
-        id: result.terminal,
-        tab: result.tab,
-        ...(group !== undefined && result.space ? { group: result.space } : {}),
+      const open = async () => {
+        let args = herdrArgs.openTab(options);
+        let what = '`tab.new`';
+        if (group !== undefined) {
+          // The workspace is the first space with that name; a missing one comes with the tab.
+          const spaces = parseJson<HerdrLs>(await ls(), '`herdr-app ls`').spaces;
+          const space = spaces.find((s) => s.name === group);
+          if (space) args = herdrArgs.openTab(options, space.id);
+          else [args, what] = [herdrArgs.openSpace(group, options), '`space.new`'];
+        }
+        const result = parseJson<Created>(await exec('herdrApp', args), what);
+        if (!result.terminal) throw new TerminalError('bad_output', `${what} returned no terminal`);
+        return {
+          kind: 'pane' as const,
+          adapter: 'herdr' as const,
+          id: result.terminal,
+          tab: result.tab,
+          ...(group !== undefined && result.space ? { group: result.space } : {}),
+        };
       };
+      return group === undefined ? open() : inWorkspace(group, open);
     },
     async split(options) {
       const beside = options.target?.id ?? self();

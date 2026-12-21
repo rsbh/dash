@@ -229,7 +229,7 @@ export default defineCommand({
     workspace: {
       type: 'string',
       valueName: '<name>',
-      description: 'add: the Herdr space or Rex session it opens in (default: default)',
+      description: 'add: the Herdr space it opens in (default: default; Rex ignores it)',
     },
   },
   confirms: true,

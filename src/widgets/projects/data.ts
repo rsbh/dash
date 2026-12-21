@@ -9,7 +9,7 @@ export type ProjectRow = {
   repo: string;
   path: string;
   tags: string[];
-  /** The Herdr space or Rex session it opens in. */
+  /** The Herdr space it opens in (Rex ignores it). */
   workspace?: string;
   branch?: string;
   warnings: string[];

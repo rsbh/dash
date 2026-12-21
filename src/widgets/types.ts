@@ -59,7 +59,7 @@ export type WidgetCtx = {
     name: string;
     cwd: string;
     argv?: string[];
-    /** The workspace (Herdr space, Rex session) to open it in, made when missing. */
+    /** The workspace (a Herdr space; Rex ignores it) to open it in, made when missing. */
     group?: string;
   }) => Promise<string>;
   /**
