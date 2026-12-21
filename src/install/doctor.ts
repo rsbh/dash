@@ -44,8 +44,16 @@ export type DoctorDeps = {
   run: (bin: string, args: readonly string[]) => Promise<string>;
   config: {
     location: ConfigLocation;
+    /** Loads the user widgets, for `load` to check the config against. */
+    prepare?: () => Promise<void>;
     load: () => { ok: true } | { ok: false; issues: ConfigIssue[] };
   };
+  /** The user widgets folder: how many loaded, and the ones that did not. */
+  userWidgets?: () => Promise<{
+    dir: string;
+    count: number;
+    problems: readonly { type: string; file: string; message: string }[];
+  }>;
   projects: () => { ok: true; count: number; path?: string } | { ok: false; issues: ConfigIssue[] };
   /** Where to look for the system dash after PATH (default /bin/dash, /usr/bin/dash). */
   shellFallbacks?: readonly string[];
@@ -326,6 +334,25 @@ async function integrationChecks(deps: DoctorDeps): Promise<Check[]> {
 }
 
 /** The agent skill: absent is fine, older than this dash is worth fixing. */
+/** User widgets that did not load; nothing at all without a widgets folder. */
+async function userWidgetChecks(deps: DoctorDeps): Promise<Check[]> {
+  if (!deps.userWidgets) return [];
+  const { dir, count, problems } = await deps.userWidgets();
+  if (count === 0 && problems.length === 0) return [];
+  if (problems.length === 0) {
+    return [
+      { id: 'user-widgets', name: 'User widgets', status: 'ok', detail: `${count} in ${dir}` },
+    ];
+  }
+  return problems.map((p) => ({
+    id: 'user-widgets',
+    name: `User widget ${p.type}`,
+    status: 'warning' as const,
+    detail: `did not load (${p.file}): ${p.message}`,
+    fix: `fix it, then run dash widgets check ${p.type} (see docs/user-widgets.md)`,
+  }));
+}
+
 async function skillChecks(deps: DoctorDeps): Promise<Check[]> {
   if (!deps.skill) return [];
   const skill = await deps.skill();
@@ -367,9 +394,13 @@ async function skillChecks(deps: DoctorDeps): Promise<Check[]> {
 
 export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
   const method = installMethod(deps.running);
+  const install = await installChecks(deps, method);
+  // The config may use user widgets: load them before it is checked.
+  await deps.config.prepare?.();
   return [
-    ...(await installChecks(deps, method)),
+    ...install,
     ...fileChecks(deps),
+    ...(await userWidgetChecks(deps)),
     ...(await integrationChecks(deps)),
     ...(await skillChecks(deps)),
   ];

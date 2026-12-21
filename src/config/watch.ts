@@ -11,17 +11,21 @@ export function watchConfig(file: string, onChange: () => void, debounceMs = 300
   return watchDirectory(dirname(file), onChange, debounceMs, (changed) => changed === name);
 }
 
-/** Calls `onChange` after files in `dir` change (all files, or those `accept` lets through). */
+/**
+ * Calls `onChange` after files in `dir` change (all files, or those `accept` lets through),
+ * and with `recursive`, files in the folders inside it too.
+ */
 export function watchDirectory(
   dir: string,
   onChange: () => void,
   debounceMs = 300,
   accept: (name: string) => boolean = () => true,
+  recursive = false,
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let watcher: ReturnType<typeof watch>;
   try {
-    watcher = watch(dir, (_event, changed) => {
+    watcher = watch(dir, { recursive }, (_event, changed) => {
       if (changed !== null && !accept(changed.toString())) return;
       clearTimeout(timer);
       timer = setTimeout(onChange, debounceMs);

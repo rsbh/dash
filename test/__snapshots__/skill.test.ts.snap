@@ -93,6 +93,7 @@ dash keeps its files in \`$XDG_CONFIG_HOME/dash/\`, or \`~/.config/dash/\`:
 | \`config.yaml\`        | The grid and its widgets, the theme, actions, agents, updates, mouse |
 | \`projects.yaml\`      | The projects (use \`dash projects\`)                                   |
 | \`themes/<name>.yaml\` | Custom themes                                                        |
+| \`widgets/<type>/\`    | The person's own widgets (\`dash widgets new\`)                        |
 
 \`dash doctor --json\` tells you which config file is in use: the \`config\` check's detail is its
 path, or says that there is none yet and where to create it. With no config file, dash shows a
@@ -141,6 +142,29 @@ After an edit:
 2. A running dashboard applies a saved change within about a second; \`dash ctl reload\` makes it
    read the files again now. If the new file is broken, it keeps the old layout and shows the
    error, which \`dash ctl status --json\` lists under \`issues\`.
+
+## Make your own widget
+
+When the person wants a widget dash does not have (their on-call rota, a build status, a count
+from an API), make one in their \`widgets/\` folder:
+
+1. \`dash widgets new <type> --json\` writes \`widgets/<type>/widget.js\` (a working widget that shows
+   the lines a command prints), \`fixture.json\`, and \`widgets/dash-widget.d.ts\`. The type is
+   kebab-case and not a built-in one. Its \`files\` are the paths.
+2. Read \`dash-widget.d.ts\`, then change \`widget.js\`. It is plain JavaScript that imports nothing:
+   it exports \`(api) => api.defineWidget({ api: 1, type, … })\`, and makes elements with
+   \`h(Text, { color: ui.color.text }, 'text')\` instead of JSX. \`Box\`, \`Text\`, \`z\`, \`useTheme\`,
+   \`ResourceView\` and the React hooks come from \`api\`.
+3. Load data in \`data: (options, ctx) => ({ load(signal) })\`, only through \`ctx.exec\` (a program,
+   no shell) and \`ctx.fetch\`. List the programs in \`requires.bins\` and any token's variable in
+   \`requires.env\`; never put a secret in options. Colors come from \`useTheme()\` only.
+4. Put what \`load\` would return in \`fixture.json\`'s \`data\`, then run \`dash widgets check <type>\`.
+   It exits with 1 and says what to fix, or prints the widget drawn in its frame; read that and
+   change the widget until it looks right (\`--size 40x8\` draws it smaller).
+5. Add it to the config's \`widgets:\` (the command printed an entry) and run \`dash doctor\`. A
+   running dashboard loads it on save.
+
+The full reference: <https://github.com/rsbh/dash/blob/main/docs/user-widgets.md>.
 
 ## Checking the install
 
@@ -463,17 +487,29 @@ dash themes --json
 
 ### \`dash widgets\`
 
-List the available widgets and whether this machine has what each needs
+List widgets, or make and check your own (widgets/ next to the config)
 
 \`\`\`
-dash widgets [--json]
+dash widgets [list | new <type> | check [type]] [--size <WxH>] [--json]
 \`\`\`
+
+Arguments:
+
+- \`action\`: list (default), new or check (optional)
+- \`type\`: new, check: the user widget type (optional)
+
+Options:
+
+- \`--size <WxH>\`: check: the size to draw at, frame included (default: 60x12)
 
 Examples:
 
 \`\`\`sh
 dash widgets
 dash widgets --json
+dash widgets new oncall
+dash widgets check oncall
+dash widgets check --size 40x8
 \`\`\`
 "
 `;

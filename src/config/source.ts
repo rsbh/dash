@@ -3,6 +3,12 @@ import { basename, dirname, join } from 'node:path';
 import { builtinCatalog, loadThemeCatalog, themeNames, type ThemeCatalog } from '../theme/load.js';
 import { widgetTypes as builtInTypes } from '../widgets/registry.js';
 import type { AnyWidgetDef } from '../widgets/types.js';
+import {
+  loadUserWidgets,
+  userWidgetsDir,
+  type UserWidgetProblem,
+  type UserWidgets,
+} from '../user-widgets/load.js';
 import { defaultConfig } from './default.js';
 import { loadConfigFile, type ConfigIssue } from './load.js';
 import { CONFIG_NAMES, findConfig, type ConfigLocation } from './paths.js';
@@ -10,12 +16,24 @@ import type { DashConfig } from './schema.js';
 import { watchDirectory } from './watch.js';
 
 export type SourceResult =
-  { ok: true; config: DashConfig; themes: ThemeCatalog } | { ok: false; issues: ConfigIssue[] };
+  | {
+      ok: true;
+      config: DashConfig;
+      themes: ThemeCatalog;
+      /** The widget types the config was checked against: built-in and user. */
+      widgetTypes?: readonly AnyWidgetDef[];
+    }
+  | { ok: false; issues: ConfigIssue[] };
 
 /** Where the app gets its config and themes, and how it hears about changes. Tests pass their own. */
 export type ConfigSource = {
   location: ConfigLocation;
   load: () => SourceResult;
+  /**
+   * Does the slow part of a load (importing user widgets), for `load` to use.
+   * Called before the first load and before a reload; `watch` calls it itself.
+   */
+  prepare?: () => Promise<void>;
   /** Starts watching; returns a function that stops. */
   watch?: (onChange: () => void) => () => void;
 };
@@ -24,11 +42,27 @@ export type FileConfigSourceOptions = {
   widgetTypes?: readonly AnyWidgetDef[];
   /** Looks for a config file again; used while none exists. Defaults to the standard lookup. */
   find?: () => ConfigLocation;
+  /** Loads the user widgets in a folder. Defaults to importing them. */
+  loadWidgets?: (dir: string, builtins: readonly AnyWidgetDef[]) => Promise<UserWidgets>;
 };
+
+/** The folder the config file is in (or would be, while there is none yet). */
+const configDir = (location: ConfigLocation) =>
+  location.kind === 'file' ? dirname(location.path) : location.dir;
 
 /** The `themes/` folder next to the config file (or in the config directory when there is none yet). */
 export function themesDir(location: ConfigLocation): string {
-  return join(location.kind === 'file' ? dirname(location.path) : location.dir, 'themes');
+  return join(configDir(location), 'themes');
+}
+
+/** The `widgets/` folder of user widgets next to the config file. */
+export function widgetsDir(location: ConfigLocation): string {
+  return userWidgetsDir(configDir(location));
+}
+
+/** How a config that names a user widget which did not load reports it. */
+export function brokenWidgetMessage(problem: UserWidgetProblem): string {
+  return `user widget ${problem.type} did not load (${problem.file}): ${problem.message}`;
 }
 
 /** A folder's inode; undefined when it is missing, not a folder, or cannot be read. */
@@ -54,6 +88,17 @@ export function fileConfigSource(
 ): ConfigSource {
   const widgetTypes = options.widgetTypes ?? builtInTypes;
   const find = options.find ?? (() => findConfig());
+  const loadWidgets =
+    options.loadWidgets ?? ((dir, builtins) => loadUserWidgets(dir, { builtins }));
+  /** The user widgets from the last prepare. */
+  let user: UserWidgets = { widgets: [], problems: [] };
+  /** Counts prepares, so a slow one that finishes after a newer one is dropped. */
+  let prepared = 0;
+  const prepare = async () => {
+    const run = ++prepared;
+    const loaded = await loadWidgets(widgetsDir(location), widgetTypes);
+    if (run === prepared) user = loaded;
+  };
 
   let location = initial;
   let onChange: (() => void) | undefined;
@@ -61,6 +106,8 @@ export function fileConfigSource(
   let stopThemes: (() => void) | undefined;
   /** The inode of the themes/ folder being watched; a replaced folder has a new one. */
   let themesIno: number | undefined;
+  let stopWidgets: (() => void) | undefined;
+  let widgetsIno: number | undefined;
   /**
    * While there is no config: watchers on the config folder, on its nearest existing
    * ancestor, and on the folder above that one.
@@ -138,8 +185,9 @@ export function fileConfigSource(
     stopWaiting();
     if (!onChange) return;
     const dir = themesDir(location);
+    const widgets = widgetsDir(location);
     if (!stopFile) {
-      const names = new Set([basename(location.path), basename(dir)]);
+      const names = new Set([basename(location.path), basename(dir), basename(widgets)]);
       stopFile = watchDirectory(dirname(location.path), onChange, undefined, (n) => names.has(n));
     }
     // fs.watch follows the folder's inode, so a removed or replaced themes/ needs a new watcher.
@@ -149,12 +197,23 @@ export function fileConfigSource(
       stopThemes = ino === undefined ? undefined : watchDirectory(dir, onChange);
       themesIno = ino;
     }
+    // widgets/ holds a folder per widget: watch it all the way down.
+    const wIno = dirIno(widgets);
+    if (wIno !== widgetsIno) {
+      stopWidgets?.();
+      stopWidgets =
+        wIno === undefined
+          ? undefined
+          : watchDirectory(widgets, onChange, undefined, undefined, true);
+      widgetsIno = wIno;
+    }
   };
   const stopWatching = () => {
     stopWaiting();
     stopFile?.();
     stopThemes?.();
-    stopFile = stopThemes = themesIno = undefined;
+    stopWidgets?.();
+    stopFile = stopThemes = themesIno = stopWidgets = widgetsIno = undefined;
   };
 
   return {
@@ -172,14 +231,20 @@ export function fileConfigSource(
       if (location.kind === 'none') {
         return { ok: true, config: defaultConfig(location.suggested), themes: themes.catalog };
       }
-      const result = loadConfigFile(location.path, widgetTypes, themeNames(themes.catalog));
-      return result.ok ? { ...result, themes: themes.catalog } : result;
+      const types = [...widgetTypes, ...user.widgets.map((w) => w.def)];
+      const broken = new Map(user.problems.map((p) => [p.type, brokenWidgetMessage(p)]));
+      const result = loadConfigFile(location.path, types, themeNames(themes.catalog), broken);
+      return result.ok ? { ...result, themes: themes.catalog, widgetTypes: types } : result;
     },
+    prepare,
     watch(listener) {
-      onChange = listener;
+      // A change may be to a widget: load the widgets again before the listener reloads.
+      onChange = () => {
+        void prepare().then(listener, listener);
+      };
       startWatching();
       // A config saved between the first load and now made no event: look once more.
-      if (location.kind === 'none' && find().kind === 'file') listener();
+      if (location.kind === 'none' && find().kind === 'file') onChange();
       return () => {
         stopWatching();
         onChange = undefined;

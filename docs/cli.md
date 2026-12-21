@@ -24,7 +24,7 @@ Commands
   skill     Print the guide for AI agents, or install it as a Claude Code skill
   start     Start work on a story or PR: its branch, in its project, with a coding agent in a new tab
   themes    List the available themes with a sample of their colors
-  widgets   List the available widgets and whether this machine has what each needs
+  widgets   List widgets, or make and check your own (widgets/ next to the config)
 
 Options
   --help      Show this help
@@ -418,10 +418,17 @@ Examples
 ### `dash widgets`
 
 ```
-List the available widgets and whether this machine has what each needs
+List widgets, or make and check your own (widgets/ next to the config)
 
 Usage
-  $ dash widgets [--json]
+  $ dash widgets [list | new <type> | check [type]] [--size <WxH>] [--json]
+
+Arguments
+  action  list (default), new or check (optional)
+  type    new, check: the user widget type (optional)
+
+Options
+  --size <WxH>  check: the size to draw at, frame included (default: 60x12)
 
 Shared options
   --config <path>                   Use this config file
@@ -435,4 +442,7 @@ Shared options
 Examples
   $ dash widgets
   $ dash widgets --json
+  $ dash widgets new oncall
+  $ dash widgets check oncall
+  $ dash widgets check --size 40x8
 ```

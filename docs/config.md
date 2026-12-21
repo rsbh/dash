@@ -241,6 +241,9 @@ them all and shows whether this machine has what each one needs. A widget that i
 something (a program, an environment variable, a terminal) says what and how to fix it in its
 frame instead of loading.
 
+Your own widgets, in `widgets/` next to the config, are types too: see
+[user-widgets.md](user-widgets.md).
+
 ## Keys
 
 | Key                     | Action                                              |

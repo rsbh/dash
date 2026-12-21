@@ -1,7 +1,8 @@
 import { homedir } from 'node:os';
 import { defineCommand } from '../cli/command.js';
 import { findConfig } from '../config/paths.js';
-import { fileConfigSource } from '../config/source.js';
+import { fileConfigSource, widgetsDir } from '../config/source.js';
+import { loadUserWidgets } from '../user-widgets/load.js';
 import { findProjects, loadProjects } from '../projects/load.js';
 import { formatDoctor, runDoctor } from '../install/doctor.js';
 import { runningFrom } from '../install/method.js';
@@ -16,6 +17,7 @@ export default defineCommand({
   examples: ['dash doctor', 'dash doctor --json'],
   run: async ({ shared, env }) => {
     const location = findConfig({ explicit: shared.config, env });
+    const source = fileConfigSource(location);
     const checks = await runDoctor({
       version,
       running: await runningFrom(),
@@ -25,7 +27,13 @@ export default defineCommand({
       run: (bin, args) => runFile(bin, args, { env }),
       config: {
         location,
-        load: () => fileConfigSource(location).load(),
+        prepare: () => source.prepare?.() ?? Promise.resolve(),
+        load: () => source.load(),
+      },
+      userWidgets: async () => {
+        const dir = widgetsDir(location);
+        const loaded = await loadUserWidgets(dir);
+        return { dir, count: loaded.widgets.length, problems: loaded.problems };
       },
       skill: () => installedSkill(userSkillDir(env.HOME || homedir())),
       projects: () => {

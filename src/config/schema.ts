@@ -134,6 +134,8 @@ export function trackCount(spec: GridConfig['columns']): number {
 export function buildConfigSchema(
   widgetTypes: readonly AnyWidgetDef[],
   themeNames: readonly string[] = [...builtinThemes.keys()],
+  /** User widgets that did not load, by type: why, reported instead of "unknown type". */
+  brokenTypes: ReadonlyMap<string, string> = new Map(),
 ) {
   const byType = new Map(widgetTypes.map((w) => [w.type, w]));
   const known = [...byType.keys()].toSorted().join(', ');
@@ -188,7 +190,10 @@ export function buildConfigSchema(
         }
 
         const def = byType.get(widget.type);
-        if (!def) {
+        const broken = def ? undefined : brokenTypes.get(widget.type);
+        if (broken !== undefined) {
+          ctx.addIssue({ code: 'custom', path: at('type'), message: broken });
+        } else if (!def) {
           ctx.addIssue({
             code: 'custom',
             path: at('type'),

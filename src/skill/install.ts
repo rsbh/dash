@@ -16,7 +16,7 @@ const MARKER = /<!-- managed-by: dash (\S+) -->/;
 export const SKILL_DESCRIPTION =
   'Use when the person wants to see their dashboard, open dash beside you, start work on a ' +
   'Linear story or PR, open a project, check PRs, reviews or stories in Rex or Herdr, or change ' +
-  "dash's config (widgets, layout, themes, projects).";
+  "dash's config (widgets, layout, themes, projects), or make their own dash widget.";
 
 /** The SKILL.md dash installs, for this version of dash. */
 export function renderStub(version: string): string {

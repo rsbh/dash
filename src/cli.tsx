@@ -79,10 +79,14 @@ async function main(): Promise<number> {
   // However dash ends (a crash included), the shell must not get mouse reports.
   if (mouse) process.on('exit', mouse.stop);
 
+  // User widgets are imported before the first frame, so a config using one loads at once.
+  const source = fileConfigSource(location);
+  await source.prepare?.();
+
   const instance = render(
     <App
       version={version}
-      source={fileConfigSource(location)}
+      source={source}
       monochrome={!outcome.shared.color}
       terminal={terminalFactory(outcome.shared.terminal)}
       projects={fileProjectsStore(() =>
