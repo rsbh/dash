@@ -85,7 +85,9 @@ dash runs, and `dash themes` to list them. See [docs/themes.md](docs/themes.md) 
 custom themes.
 
 `dash widgets` lists the widgets and whether this machine has what each one needs;
-[docs/widgets](docs/widgets/README.md) has a page per widget.
+[docs/widgets](docs/widgets/README.md) has a page per widget. To make your own, run
+`dash widgets new <type>`, or ask your coding agent: see
+[docs/user-widgets.md](docs/user-widgets.md).
 
 Your projects (name, GitHub repository and folder) live in
 `~/.config/dash/projects.yaml`. `dash projects add` in a repository adds it,

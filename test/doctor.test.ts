@@ -55,6 +55,50 @@ describe('dash doctor', () => {
     expect(formatDoctor(checks)).toEndWith('All good');
   });
 
+  test('user widgets: none is no line, loaded ones are ok, broken ones are warnings', async () => {
+    expect((await runDoctor(healthy())).some((c) => c.id === 'user-widgets')).toBe(false);
+    const dir = '/home/ana/.config/dash/widgets';
+    const fine = await runDoctor(
+      healthy({ userWidgets: async () => ({ dir, count: 2, problems: [] }) }),
+    );
+    expect(byId(fine, 'user-widgets')).toMatchObject({ status: 'ok', detail: `2 in ${dir}` });
+    const file = `${dir}/oncall/widget.js`;
+    const broken = await runDoctor(
+      healthy({
+        userWidgets: async () => ({
+          dir,
+          count: 0,
+          problems: [{ type: 'oncall', file, message: 'it does not load: oops' }],
+        }),
+      }),
+    );
+    expect(byId(broken, 'user-widgets')).toMatchObject({
+      name: 'User widget oncall',
+      status: 'warning',
+      detail: `did not load (${file}): it does not load: oops`,
+      fix: 'fix it, then run dash widgets check oncall (see docs/user-widgets.md)',
+    });
+  });
+
+  test('the config is checked after the user widgets load', async () => {
+    const order: string[] = [];
+    await runDoctor(
+      healthy({
+        config: {
+          location: { kind: 'file', path: '/home/ana/.config/dash/config.yaml', explicit: false },
+          prepare: async () => {
+            order.push('prepare');
+          },
+          load: () => {
+            order.push('load');
+            return { ok: true };
+          },
+        },
+      }),
+    );
+    expect(order).toEqual(['prepare', 'load']);
+  });
+
   test('GitHub is the token the widgets read, not gh’s login', async () => {
     const ran: string[] = [];
     const checks = await runDoctor(

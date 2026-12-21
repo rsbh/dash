@@ -92,6 +92,8 @@ type ConfigState = {
   sessionTheme?: string;
   /** Problems from the last load: full-screen without a config, else a banner. */
   issues: ConfigIssue[];
+  /** The widget types of the config on screen (built-in and user), when the source says. */
+  widgetTypes?: readonly AnyWidgetDef[];
 };
 
 function loadState(source: ConfigSource, previous?: ConfigState): ConfigState {
@@ -100,6 +102,7 @@ function loadState(source: ConfigSource, previous?: ConfigState): ConfigState {
     ? {
         config: result.config,
         themes: result.themes,
+        widgetTypes: result.widgetTypes,
         issues: [],
         sessionTheme:
           result.config.theme === previous?.config?.theme ? previous?.sessionTheme : undefined,
@@ -107,6 +110,7 @@ function loadState(source: ConfigSource, previous?: ConfigState): ConfigState {
     : {
         config: previous?.config,
         themes: previous?.themes ?? builtinCatalog,
+        widgetTypes: previous?.widgetTypes,
         sessionTheme: previous?.sessionTheme,
         issues: result.issues,
       };
@@ -188,7 +192,7 @@ const DEFAULT_TERMINAL: TerminalConfig = { adapter: 'auto' };
 export function App({
   version,
   source,
-  widgetTypes = builtInTypes,
+  widgetTypes: widgetTypesProp = builtInTypes,
   monochrome = (process.env.NO_COLOR ?? '') !== '',
   terminal = terminalAdapter,
   env = process.env,
@@ -222,11 +226,15 @@ export function App({
     };
   }, [projects]);
   const reload = useCallback(() => {
-    reloadConfig();
+    // `R` loads the user widgets again too, then the config.
+    const prepared = source.prepare?.();
+    if (prepared) void prepared.then(reloadConfig, reloadConfig);
+    else reloadConfig();
     projects.reload();
-  }, [reloadConfig, projects]);
+  }, [source, reloadConfig, projects]);
 
   const { config, issues, themes, sessionTheme } = state;
+  const widgetTypes = state.widgetTypes ?? widgetTypesProp;
 
   // A newer release, shown in the footer: checked once the config allows it.
   // The answer is kept even if `updates.check` is turned off meanwhile (the

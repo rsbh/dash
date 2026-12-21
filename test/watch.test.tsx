@@ -158,7 +158,7 @@ describe('no config yet', () => {
     expect(await within2s(() => (app.lastFrame() ?? '').includes('after replace'))).toBe(true);
   });
 
-  test('a config saved before watching starts is picked up when it does', () => {
+  test('a config saved before watching starts is picked up when it does', async () => {
     const xdg = join(temp, 'early');
     mkdirSync(join(xdg, 'dash'), { recursive: true });
     const env = { XDG_CONFIG_HOME: xdg };
@@ -167,6 +167,9 @@ describe('no config yet', () => {
     writeFileSync(join(xdg, 'dash', 'config.yaml'), config('early'));
     let calls = 0;
     const stop = source.watch!(() => calls++);
+    // The reload first loads the user widgets, so it is called back a moment later.
+    const called = () => calls > 0;
+    for (let i = 0; i < 100 && !called(); i++) await new Promise((r) => setTimeout(r, 10));
     expect(calls).toBe(1);
     stop();
   });

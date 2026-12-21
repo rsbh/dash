@@ -158,7 +158,8 @@ export function loadConfigFile(
   file: string,
   widgetTypes: readonly AnyWidgetDef[],
   themeNames?: readonly string[],
+  brokenTypes?: ReadonlyMap<string, string>,
 ): LoadResult {
-  const result = loadDataFile(file, buildConfigSchema(widgetTypes, themeNames));
+  const result = loadDataFile(file, buildConfigSchema(widgetTypes, themeNames, brokenTypes));
   return result.ok ? { ok: true, config: result.data } : result;
 }
